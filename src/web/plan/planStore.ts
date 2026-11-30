@@ -190,7 +190,8 @@ export const usePlan = create<PlanState>()(
         return next ? { plan: next, future: s.future.slice(1), past: [...s.past, s.plan], selection: null } : s
       }),
       setTool: (tool) => set((s) => (s.viewOnly ? s : { tool, draft: [], selection: null, areaType: null })),
-      select: (selection) => set((s) => (s.viewOnly ? s : { selection })),
+      // la pieza elegida (una viga, un parante) sólo queda si sigue elegido su rack
+      select: (selection) => set((s) => (s.viewOnly ? s : { selection, piece: s.piece && selection?.kind === 'rack' && selection.id === s.piece.rack ? s.piece : null })),
       setDraft: (draft) => set({ draft }),
       setSnap: (snap) => set({ snap }),
       setSnapStep: (snapStep) => set({ snapStep }),

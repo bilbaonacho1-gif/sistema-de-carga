@@ -127,7 +127,7 @@ export function PlanStage({ rackLayer, racks, summary }: { rackLayer?: PlanRackL
         {view3d && !isoOn && !walk && !placing && tool !== 'rackpaste' && tool !== 'object' && (
           <p className="plan-stage__hint">{viewOnly || lock3d
             ? 'Arrastrá para apuntar (también para arriba) · Adelante (o W) va hacia la cruz · la rueda avanza hacia el mouse · doble clic en un rack para ir hasta él'
-            : 'Tocá algo para elegirlo y arrastralo para moverlo · arrastrá el fondo para apuntar · Adelante (o W) va hacia la cruz'}</p>
+            : 'Tocá algo para elegirlo y arrastralo para moverlo · con el rack elegido, otro toque elige una viga o un parante (Supr la saca) · arrastrá el fondo para apuntar · Adelante (o W) va hacia la cruz'}</p>
         )}
       </div>
     </section>

@@ -438,6 +438,10 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
   const isSel = (kind: string, id: string | number) => (!!selection && selection.kind === kind && ('id' in selection ? selection.id : 'index' in selection ? selection.index : undefined) === id)
     || (selection?.kind === 'many' && typeof id === 'string' && isPicked(selection, kind, id))
   const selRacks = useMemo(() => new Set(selectedRackIds(selection)), [selection])
+  // un solo rack elegido: se dibuja aparte, con sus piezas para tocar
+  const selOne = selection?.kind === 'rack' ? selection.id : null
+  const pickRack = selOne && shown === racks ? shown.find((r) => r.placement.id === selOne) ?? null : null
+  const bakedRacks = useMemo(() => (pickRack ? shown.filter((r) => r !== pickRack) : shown), [shown, pickRack])
   const isRackSel = (id: string) => selRacks.has(id)
   const es = edges(plan.outline)
   const handle = Math.max(0.18, span * 0.006)
@@ -630,7 +634,11 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
       {/* todos juntos: horneados (se ven igual, en pocas pasadas); uno visto solo: vivo, para tocar sus piezas */}
       {!simple && !hidden.racks && (shown !== racks
         ? shown.map((r) => <PickableRack key={r.placement.id} rack={r} showLoads={showLoads} />)
-        : <BakedRacks racks={shown} showLoads={showLoads} />)}
+        : <>
+          <BakedRacks racks={bakedRacks} showLoads={showLoads} />
+          {/* el rack elegido va "vivo": con otro toque se elige una viga o un parante suyo (y Supr saca sólo esa pieza) */}
+          {pickRack && <PickableRack key={pickRack.placement.id} rack={pickRack} showLoads={showLoads} />}
+        </>)}
       {/* viendo un rack solo no hay caja para agarrarlo: se tocan sus piezas (vigas y parantes) */}
       {!simple && !hidden.racks && shown === racks && shown.map(({ placement: p, structure }) => {
         const b = placementRect(p)

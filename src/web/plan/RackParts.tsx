@@ -197,6 +197,7 @@ export function RackParts({ r, rackLayer, config }: { r: RackPlacement; rackLaye
           <Switch label="Base de atrás" checked={f.bases[1]} onChange={(v) => setFrameParts(k, { noBaseBack: v ? undefined : true })} />
           {(ownH !== undefined || op) && <button type="button" className="link-btn" onClick={() => { const fh = { ...r.frameHeights }, fp = { ...r.frameParts }; delete fh[k]; delete fp[k]; set({ frameHeights: Object.keys(fh).length ? fh : undefined, frameParts: Object.keys(fp).length ? fp : undefined }) }}>Dejar este pórtico como el resto</button>}
           <p className="muted small">El fondo y el perfil de las columnas son iguales en todo el rack: se cambian abajo, en "Todo este rack".</p>
+          <p className="muted small">Un pórtico solo no se saca (sostiene dos módulos): para achicar el rack, elegí un módulo y sacalo.</p>
         </section>
       )
     }
