@@ -243,3 +243,16 @@ describe('cuánto aguanta cada viga, puesto a mano', () => {
     expect(calculateRackStructure({ ...base, beamLoads: { nada: 3000 } }).config.beamLoads).toBeUndefined()
   })
 })
+
+describe('garra de cada viga', () => {
+  it('cada plano puede ir con garra tope; la lista de materiales la separa', async () => {
+    const { calculateRackStructure } = await import('./calculateRackStructure')
+    const base: RackConfiguration = { ...DEFAULT_CONFIGURATION, levels: 4, floorStorage: true, positions: 6 }
+    const s = calculateRackStructure({ ...base, levelClaws: ['tope', null, null] })
+    expect(s.modules[0].levels.filter((l) => l.hasBeam).map((l) => l.claw ?? 'normal')).toEqual(['tope', 'normal', 'normal'])
+    const vigas = s.materials.filter((l) => l.code.startsWith('VIGA-'))
+    expect(vigas.map((l) => l.name.includes('garra tope'))).toEqual(expect.arrayContaining([true, false]))
+    expect(vigas.find((l) => l.name.includes('garra tope'))!.qty).toBe(2 * s.modules.length)
+    expect(calculateRackStructure({ ...base, levelClaws: ['cualquiera' as 'tope'] }).config.levelClaws).toBeUndefined()
+  })
+})

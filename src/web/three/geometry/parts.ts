@@ -120,11 +120,13 @@ export function beamGeometry(beam: BeamProfile) {
  *  - ala frontal: apoya sobre la cara del parante y tapa la columna de ranuras (ganchos)
  *  - ala lateral: corre por el costado del parante; ahí se suelda la viga
  */
-export function connectorGeometry(side: 1 | -1, profile: UprightProfile, beam: BeamProfile, color: string = COLORS.red) {
-  return cached(store, `conn-${color}-${side}-${profile.id}:${profile.faceWidth}x${profile.depth}x${profile.thickness}-${beam.id}:${beam.height}x${beam.depth}`, () => {
+export function connectorGeometry(side: 1 | -1, profile: UprightProfile, beam: BeamProfile, color: string = COLORS.red, claw: 'normal' | 'tope' = 'normal') {
+  return cached(store, `conn-${color}-${side}-${claw}-${profile.id}:${profile.faceWidth}x${profile.depth}x${profile.thickness}-${beam.id}:${beam.height}x${beam.depth}`, () => {
     const e = 0.005
     const H = m(VISUAL.connectorHeight)
-    const y0 = 0.02 - H
+    // garra normal: baja desde arriba de la viga; tope: sube desde abajo de la viga
+    const y0 = claw === 'tope' ? -m(beam.height) - 0.02 : 0.02 - H
+    const top = y0 + H
     const width = m(profile.faceWidth) / 2 - m(VISUAL.groove.halfWidth) - 0.002 + e
     const bd = m(beam.depth)
     const parts = [
@@ -132,9 +134,9 @@ export function connectorGeometry(side: 1 | -1, profile: UprightProfile, beam: B
       paint(box([-side * e / 2, y0 + H / 2, -(bd - e) / 2 + e / 2], [e, H, bd]), color),
     ]
     const xc = side * (m(profile.faceWidth) / 2 - m(profile.faceWidth * VISUAL.holes.columnOffsetRatio))
-    for (const dy of [-0.03, -0.11, -0.19])
-      parts.push(paint(box([xc, dy, e + 0.0004], [0.013, 0.011, 0.001]), COLORS.dark))
-    parts.push(paint(hexNut([xc, -0.075, e + 0.003], 0.007, 0.006, 'z'), COLORS.galvanized))
+    for (const dy of [0.05, 0.13, 0.21])
+      parts.push(paint(box([xc, top - dy, e + 0.0004], [0.013, 0.011, 0.001]), COLORS.dark))
+    parts.push(paint(hexNut([xc, top - 0.095, e + 0.003], 0.007, 0.006, 'z'), COLORS.galvanized))
     return merge(parts)
   })
 }

@@ -27,19 +27,21 @@ export function buildMaterials(s: RackStructure): MaterialLine[] {
   add({ code: `RIENDA-H-${config.depth}`, group: 'Estructura', qty: counts.horizontals, name: 'Rienda horizontal', detail: `Para pórtico de ${metros(config.depth)} de fondo` })
 
   // vigas: por perfil y largo
-  const beams = new Map<string, { qty: number; name: string; length: number; id: string }>()
+  const beams = new Map<string, { qty: number; name: string; length: number; id: string; tope?: boolean }>()
   for (const mod of s.modules)
     for (const lv of mod.levels) {
       if (!lv.hasBeam) continue
       // cada nivel con su perfil (el propio, o el del módulo)
       const b = lv.beam ?? mod.beam
-      const key = `${b.id}-${mod.width}`
-      const prev = beams.get(key) ?? { qty: 0, name: b.name, length: mod.width, id: b.id }
+      // con garra tope es otra pieza
+      const tope = lv.claw === 'tope'
+      const key = `${b.id}-${mod.width}${tope ? '-T' : ''}`
+      const prev = beams.get(key) ?? { qty: 0, name: tope ? `${b.name} · garra tope` : b.name, length: mod.width, id: tope ? `${b.id}-T` : b.id, tope }
       prev.qty += DESIGN_RULES.beamsPerLevel
       beams.set(key, prev)
     }
   for (const b of [...beams.values()].sort((a, c) => a.length - c.length))
-    add({ code: `VIGA-${b.id}-${b.length}`, group: 'Estructura', qty: b.qty, name: `${b.name} · ${metros(b.length)}`, detail: `Pintada ${colorName(acc.beamColor).toLowerCase()}, con conectores soldados en ambos extremos` })
+    add({ code: `VIGA-${b.id}-${b.length}`, group: 'Estructura', qty: b.qty, name: b.tope ? `${b.name.replace(' · garra tope', '')} · ${metros(b.length)} · garra tope` : `${b.name} · ${metros(b.length)}`, detail: `Pintada ${colorName(acc.beamColor).toLowerCase()}, con ${b.tope ? 'garras tope' : 'garras normales'} soldadas en ambos extremos` })
 
   add({ code: 'PAS-SEG', group: 'Fijación', qty: counts.safetyPins, name: 'Pasador de seguridad', detail: '2 por viga' })
   add({ code: 'ANC-M12', group: 'Fijación', qty: counts.anchorBolts, name: 'Anclaje al piso M12', detail: `${DESIGN_RULES.anchorBoltsPerPlate} por placa base` })

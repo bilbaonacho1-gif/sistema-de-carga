@@ -95,6 +95,8 @@ export function sanitizeConfiguration(c: RackConfiguration): RackConfiguration {
     palletWeight: clamp(Math.round(num(c.palletWeight)) || 0, L.palletWeight.min, L.palletWeight.max),
     palletsPerModule: c.palletsPerModule === 'auto' ? 'auto' : range(c.palletsPerModule, { min: 1, max: 4 }),
     levelBeamIds,
+    // garra de cada plano de vigas: sólo vale "tope" (el resto, normal)
+    levelClaws: Array.isArray(c.levelClaws) && c.levelClaws.some((x) => x === 'tope') ? c.levelClaws.slice(0, L.levels.max).map((x) => (x === 'tope' ? 'tope' : null)) : undefined,
     // cuánto aguanta cada viga puesto a mano: sólo vigas que existen, dentro de lo razonable
     beamLoads: c.beamLoads && typeof c.beamLoads === 'object' && Object.keys(c.beamLoads).some((id) => all.beams.some((b) => b.id === id))
       ? Object.fromEntries(Object.entries(c.beamLoads).filter(([id, v]) => all.beams.some((b) => b.id === id) && Number.isFinite(v) && v > 0).map(([id, v]) => [id, Math.round(Math.min(Math.max(v, 100), 50_000))]))
@@ -142,6 +144,8 @@ function computeLevels(
   custom?: number[],
   /** Perfil propio de cada plano de vigas (de abajo hacia arriba), si lo tiene. */
   ownBeams?: (BeamProfile | undefined)[],
+  /** Garra de cada plano de vigas (de abajo hacia arriba). */
+  claws?: ('normal' | 'tope' | null)[],
 ): { levels: LevelLayout[]; tight: boolean } {
   const bh = (i: number) => ownBeams?.[i]?.height ?? beamHeight
   const R = DESIGN_RULES
@@ -178,7 +182,8 @@ function computeLevels(
     const plane = floorStorage ? index - 1 : index
     const clearHeight = next !== undefined ? next - bh(plane + 1) - elevation : Infinity
     const own = elevation > 0 ? ownBeams?.[plane] : undefined
-    return { index, elevation, hasBeam: elevation > 0, clearHeight, loadHeight: 0, ...(own ? { beam: own } : {}) }
+    const tope = elevation > 0 && claws?.[plane] === 'tope'
+    return { index, elevation, hasBeam: elevation > 0, clearHeight, loadHeight: 0, ...(own ? { beam: own } : {}), ...(tope ? { claw: 'tope' as const } : {}) }
   })
 
   let tight = false
@@ -263,7 +268,7 @@ export function calculateRackStructure(
     const ownBeams = !sec.beamId && config.levelBeamIds
       ? config.levelBeamIds.map((id) => (id ? catalog.beams.find((b) => b.id === id) : undefined))
       : undefined
-    const { levels, tight } = computeLevels(sec.height, sec.levels, floor, pallet, beam.height, sec.beamElevations ?? config.beamElevations, ownBeams)
+    const { levels, tight } = computeLevels(sec.height, sec.levels, floor, pallet, beam.height, sec.beamElevations ?? config.beamElevations, ownBeams, config.levelClaws)
     // cada plano con perfil propio también tiene que aguantar la carga del nivel
     // (se nombran como en la pantalla: Viga 1 es la más baja)
     levels.filter((lv) => lv.hasBeam).forEach((lv, k) => {

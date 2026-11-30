@@ -264,6 +264,13 @@ export function BeamHeights({ s }: { s: RackStructure }) {
     arr[i] = id || null
     update({ levelBeamIds: arr.some(Boolean) ? arr : undefined })
   }
+  // garra de cada viga: normal (sin valor) o tope
+  const claws = config.levelClaws ?? []
+  const setClawAt = (i: number, tope: boolean) => {
+    const arr = beams.map((_, k) => (claws[k] === 'tope' ? 'tope' as const : null))
+    arr[i] = tope ? 'tope' : null
+    update({ levelClaws: arr.some(Boolean) ? arr : undefined })
+  }
   const setAt = (i: number, v: number) => {
     const arr = beams.map((b) => b.elevation)
     arr[i] = v
@@ -273,8 +280,8 @@ export function BeamHeights({ s }: { s: RackStructure }) {
   }
   return (
     <details className="plan-more beam-heights" open={pickedBeam !== null || custom}>
-      <summary>Cada viga: altura y perfil{custom ? ' (a mano)' : ''}</summary>
-      <p className="muted small">De abajo hacia arriba: a qué altura va cada viga (desde el piso) y qué perfil lleva. También podés tocar una viga en el 3D.</p>
+      <summary>Cada viga: altura, perfil y garra{custom ? ' (a mano)' : ''}</summary>
+      <p className="muted small">De abajo hacia arriba: a qué altura va cada viga (desde el piso), qué perfil lleva y con qué garra (normal o tope). También podés tocar una viga en el 3D.</p>
       {/* el piso también es un nivel: se saca con su tacho y abajo queda libre (las vigas no se mueven) */}
       {config.floorStorage ? (
         <div className="beam-heights__row beam-heights__row--x beam-heights__floor">
@@ -307,6 +314,10 @@ export function BeamHeights({ s }: { s: RackStructure }) {
                   {catalog.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
                 </Select>
               )}</Field>
+              <Field label="Garra" hint={claws[i] === 'tope' ? 'Tope: la garra sube desde la viga (la viga queda abajo de la garra).' : 'Normal: la garra baja desde la viga.'}>{() => (
+                <Segmented label={`Garra de la viga ${i + 1}`} value={claws[i] === 'tope' ? 'tope' : 'normal'} onChange={(v) => setClawAt(i, v === 'tope')}
+                  options={[{ value: 'normal', label: 'Normal' }, { value: 'tope', label: 'Tope' }]} />
+              )}</Field>
               {/* el peso que aguanta la viga de este nivel (cada perfil con el suyo) */}
               <BeamLoadField beamId={(lv.beam ?? s.beam).id} beamName={(lv.beam ?? s.beam).name} s={s} label={`Cuánto aguanta (${(lv.beam ?? s.beam).name})`} />
             </div>
@@ -315,7 +326,8 @@ export function BeamHeights({ s }: { s: RackStructure }) {
               title={beams.length <= 1 ? 'Es la última viga' : 'Sacar esta viga (queda un nivel menos)'}
               onClick={() => {
                 const ids = beams.map((_, k) => ownIds[k] ?? null).filter((_, k) => k !== i)
-                update({ levels: config.levels - 1, beamElevations: beams.filter((_, k) => k !== i).map((x) => x.elevation), levelBeamIds: ids.some(Boolean) ? ids : undefined }); pickBeam(null)
+                const cl = beams.map((_, k) => (claws[k] === 'tope' ? 'tope' as const : null)).filter((_, k) => k !== i)
+                update({ levels: config.levels - 1, beamElevations: beams.filter((_, k) => k !== i).map((x) => x.elevation), levelBeamIds: ids.some(Boolean) ? ids : undefined, levelClaws: cl.some(Boolean) ? cl : undefined }); pickBeam(null)
               }}>
               <Trash2 size={15} aria-hidden />
             </button>

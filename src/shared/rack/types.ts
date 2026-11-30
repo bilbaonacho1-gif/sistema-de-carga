@@ -50,6 +50,8 @@ export interface RackConfiguration {
    * abajo puede ser más fuerte y la de arriba más liviana.
    */
   levelBeamIds?: (string | null)[]
+  /** Garra de cada plano de vigas (de abajo hacia arriba): normal (sin valor) o tope. */
+  levelClaws?: ('normal' | 'tope' | null)[]
   /**
    * Cuánto aguanta el par de vigas de cada perfil (id → kg), puesto a mano para este módulo: reemplaza
    * la tabla de fábrica (sirve, por ejemplo, para un largo que la tabla no cubre).
@@ -66,7 +68,7 @@ export interface RackConfiguration {
    * levels…) son los del módulo que se está editando (`moduleId`); los demás esperan acá.
    */
   moduleTypes?: { id: string; name: string; spec: Pick<RackConfiguration, 'width' | 'depth' | 'height' | 'levels' | 'floorStorage' | 'beamElevations' | 'uprightId' | 'beamId' | 'frameDefault' | 'accessories'>
-    & Partial<Pick<RackConfiguration, 'levelBeamIds' | 'beamLoads'>>
+    & Partial<Pick<RackConfiguration, 'levelBeamIds' | 'levelClaws' | 'beamLoads'>>
     // el pallet y la carga de ese módulo (los guardados antes de esto no los traen: usan los del que se edita)
     & Partial<Pick<RackConfiguration, 'palletTypeId' | 'customPallet' | 'palletWeight' | 'palletsPerModule' | 'load'>> }[]
   moduleId?: string
@@ -261,6 +263,8 @@ export interface LevelLayout {
   clearHeight: number
   /** Perfil propio de las vigas de este nivel (si no, el del módulo: ModuleLayout.beam). */
   beam?: BeamProfile
+  /** Garra de las vigas de este nivel: sin esto, normal (baja desde la viga); "tope", sube desde la viga. */
+  claw?: 'tope'
   /** Altura de la carga dibujada sobre el pallet. */
   loadHeight: number
 }

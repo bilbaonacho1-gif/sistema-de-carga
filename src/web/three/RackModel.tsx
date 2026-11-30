@@ -328,8 +328,9 @@ function BeamLevel({ structure, mod, plane }: { structure: RackStructure; mod: M
   const bd = m(beam.depth)
   const geo = beamGeometry(beam)
   const acc = structure.accessories
-  const left = connectorGeometry(-1, upright, beam, paintHex(acc.beamColor))
-  const right = connectorGeometry(1, upright, beam, paintHex(acc.beamColor))
+  const claw = mod.levels.filter((l) => l.hasBeam)[plane]?.claw ?? 'normal'
+  const left = connectorGeometry(-1, upright, beam, paintHex(acc.beamColor), claw)
+  const right = connectorGeometry(1, upright, beam, paintHex(acc.beamColor), claw)
   // la viga tocada se marca en amarillo (o en celeste si las vigas ya son amarillas)
   const beamMat = picked ? (acc.beamColor === 'amarillo' ? PICK_BLUE : MATERIALS.yellow) : paintMaterial(acc.beamColor)
   const zFront = -(bd / 2 - 0.005)

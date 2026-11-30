@@ -13,7 +13,7 @@ import type { BeamProfile, RackConfiguration, UprightProfile } from './types'
 
 /** Lo del pallet y la carga, que también es de cada módulo. */
 export const LOAD_KEYS = ['palletTypeId', 'customPallet', 'palletWeight', 'palletsPerModule', 'load'] as const
-export const SPEC_KEYS = ['width', 'depth', 'height', 'levels', 'floorStorage', 'beamElevations', 'levelBeamIds', 'beamLoads', 'uprightId', 'beamId', 'frameDefault', 'accessories', ...LOAD_KEYS] as const
+export const SPEC_KEYS = ['width', 'depth', 'height', 'levels', 'floorStorage', 'beamElevations', 'levelBeamIds', 'levelClaws', 'beamLoads', 'uprightId', 'beamId', 'frameDefault', 'accessories', ...LOAD_KEYS] as const
 export type ModuleSpec = NonNullable<RackConfiguration['moduleTypes']>[number]['spec']
 export interface ModuleType { id: string; name: string; spec: ModuleSpec }
 
@@ -25,7 +25,7 @@ export const moduleLetter = (n: number) => String.fromCharCode(65 + (n % 26)) + 
 export function specOf(c: RackConfiguration): ModuleSpec {
   return {
     width: c.width, depth: c.depth, height: c.height, levels: c.levels, floorStorage: c.floorStorage,
-    beamElevations: c.beamElevations, levelBeamIds: c.levelBeamIds, beamLoads: c.beamLoads, uprightId: c.uprightId, beamId: c.beamId, frameDefault: c.frameDefault,
+    beamElevations: c.beamElevations, levelBeamIds: c.levelBeamIds, levelClaws: c.levelClaws, beamLoads: c.beamLoads, uprightId: c.uprightId, beamId: c.beamId, frameDefault: c.frameDefault,
     // los accesorios y los colores también son de cada módulo
     accessories: c.accessories,
     // y también el pallet y la carga
@@ -64,7 +64,7 @@ export const moduleName = (c: RackConfiguration, id: string | undefined): string
 function withSpec(c: RackConfiguration, spec: ModuleSpec): RackConfiguration {
   const own = spec.palletWeight !== undefined
   return {
-    ...c, beamElevations: undefined, levelBeamIds: undefined, beamLoads: undefined, uprightId: undefined, beamId: undefined, frameDefault: undefined,
+    ...c, beamElevations: undefined, levelBeamIds: undefined, levelClaws: undefined, beamLoads: undefined, uprightId: undefined, beamId: undefined, frameDefault: undefined,
     ...(own ? { customPallet: undefined, load: undefined } : {}),
     ...spec, accessories: spec.accessories ?? c.accessories,
   }
