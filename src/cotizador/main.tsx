@@ -8,6 +8,7 @@ import { ToastProvider } from '../web/components/overlays'
 import '../web/styles/app.css'
 import '../web/styles/pages.css'
 import './cotizador.css'
+import './compact.css'
 import { CotizadorApp } from './CotizadorApp'
 import { ClientView, enterViewMode, viewCode } from './ClientView'
 

@@ -94,6 +94,8 @@ export function DepotFlow() {
   const selKey = !editing || !selection ? '' : `${selection.kind}:${'id' in selection ? selection.id : 'ids' in selection ? selection.ids.join() : 'items' in selection ? selection.items.map((i) => i.id).join() : 'index' in selection ? selection.index : ''}`
   useEffect(() => {
     if (!selKey) return
+    // lo que se toca en el plano siempre se ve: su panel se abre
+    useDock.getState().set('editar', { collapsed: false })
     const t = requestAnimationFrame(() => {
       const el = document.querySelector<HTMLElement>('[data-dock-id="editar"]'), col = el?.closest<HTMLElement>('.dock-col__scroll')
       if (!el || !col) return
@@ -142,11 +144,10 @@ export function DepotFlow() {
     openSaved: () => usePlan.getState().setSection('proyectos'),
   } : null), [user, noProject, projectName, toast])
   const modules = MODULES[flowStep]
-  const panelsMoved = useDock((st) => Object.keys(st.panels).length > 0)
+  const panelsMoved = useDock((st) => Object.values(st.panels).some((x) => x.place !== undefined))
   const defs: { id: string; title: string; collapsed?: boolean; body: React.ReactNode }[] = [
     { id: 'pasos', title: `Paso ${FLOW.indexOf(flowStep) + 1} · ${META[flowStep].title}`, body: <>
       <Steps />
-      <StepNav />
       {/* sólo si se movió o se achicó algún panel */}
       {panelsMoved && <button type="button" className="link-btn dock-reset" onClick={() => useDock.getState().reset()}>Volver a ordenar los paneles</button>}
     </> },
@@ -188,7 +189,12 @@ export function DepotFlow() {
   const place = useDockLayout(defs.map((d) => d.id))
   const cols = useDock((st) => st.cols)
   const byId = new Map(defs.map((d) => [d.id, d]))
-  const panel = (id: string) => { const d = byId.get(id)!; return <DockPanel key={id} id={id} title={d.title} defaultCollapsed={d.collapsed}>{d.body}</DockPanel> }
+  // cuántas cosas hay para revisar (se ve aunque el panel esté cerrado)
+  const toCheck = checks.filter((c) => c.level !== 'consejo').length
+  const panel = (id: string) => {
+    const d = byId.get(id)!
+    return <DockPanel key={id} id={id} title={d.title} defaultCollapsed={d.collapsed} solo={id !== 'pasos'} badge={id === 'revision' && toCheck > 0 ? toCheck : undefined}>{d.body}</DockPanel>
+  }
   const hasL = place.left.length > 0, hasR = place.right.length > 0
 
   return (
@@ -217,36 +223,41 @@ export function DepotFlow() {
 /** Los módulos de cada paso (además de "Pasos" y, si hay algo elegido, "Editando"). */
 const MODULES: Record<FlowStep, { id: string; title: string; collapsed?: boolean }[]> = {
   deposito: [
-    { id: 'herramientas', title: 'Herramientas' }, { id: 'deposito-datos', title: 'Datos del depósito' },
+    { id: 'herramientas', title: 'Herramientas' }, { id: 'deposito-datos', title: 'Datos del depósito', collapsed: true },
     { id: 'calco', title: 'Calcar un plano', collapsed: true }, { id: 'capas', title: 'Capas', collapsed: true },
-    { id: 'revision', title: 'Revisión del plano' }, { id: 'exportar', title: 'Exportar', collapsed: true },
+    { id: 'revision', title: 'Revisión del plano', collapsed: true }, { id: 'exportar', title: 'Exportar', collapsed: true },
   ],
-  rack: [{ id: 'paso', title: 'Módulos del proyecto' }, { id: 'carga', title: 'Pallet y carga' }, { id: 'accesorios', title: 'Accesorios' }],
+  rack: [{ id: 'paso', title: 'Módulos del proyecto' }, { id: 'carga', title: 'Pallet y carga', collapsed: true }, { id: 'accesorios', title: 'Accesorios', collapsed: true }],
   distribucion: [
-    { id: 'marcar', title: 'Dónde van los racks' }, { id: 'paso', title: 'Distribución' },
+    { id: 'paso', title: 'Distribución' }, { id: 'marcar', title: 'Dónde van los racks', collapsed: true },
     { id: 'herramientas', title: 'Herramientas', collapsed: true }, { id: 'capas', title: 'Capas', collapsed: true },
-    { id: 'revision', title: 'Revisión del plano' }, { id: 'exportar', title: 'Exportar', collapsed: true },
+    { id: 'revision', title: 'Revisión del plano', collapsed: true }, { id: 'exportar', title: 'Exportar', collapsed: true },
   ],
-  resumen: [{ id: 'paso', title: 'Resumen y materiales' }, { id: 'revision', title: 'Revisión del plano' }, { id: 'exportar', title: 'Exportar' }],
+  resumen: [{ id: 'paso', title: 'Resumen y materiales' }, { id: 'revision', title: 'Revisión del plano', collapsed: true }, { id: 'exportar', title: 'Exportar', collapsed: true }],
 }
 
 /* ------------------------------ Pasos ------------------------------ */
 
 /** Cambiar de paso a mano: lo que estaba elegido en el plano se suelta (cada paso arranca limpio). */
-const goStep = (id: FlowStep) => { const s = usePlan.getState(); s.select(null); s.setFlowStep(id) }
+const goStep = (id: FlowStep) => {
+  const s = usePlan.getState(); s.select(null); s.setFlowStep(id)
+  // cada paso arranca ordenado: abierto su panel principal y cerrados los demás
+  const d = useDock.getState()
+  for (const m of MODULES[id]) d.set(m.id, { collapsed: !!m.collapsed })
+}
 
 function Steps() {
   const flowStep = usePlan((s) => s.flowStep)
   const i = FLOW.indexOf(flowStep)
   // la ayuda del paso se puede esconder (queda como se dejó); en una pantalla baja arranca escondida para dejar lugar
   const [help, setHelp] = useState(() => {
-    const roomy = typeof window === 'undefined' || window.innerHeight >= 720
-    try { const saved = localStorage.getItem('sdc-ayuda-paso'); return saved === null ? roomy : saved === '1' } catch { return roomy }
+    try { return localStorage.getItem('sdc-ayuda-paso') === '1' } catch { return false }
   })
   const toggleHelp = () => { setHelp(!help); try { localStorage.setItem('sdc-ayuda-paso', help ? '0' : '1') } catch { /* sin memoria */ } }
+  const next = FLOW[i + 1]
   return (
     <>
-      <ol className="cot-steps" aria-label="Pasos">
+      <ol className="cot-steps cot-steps--bar" aria-label="Pasos">
         {FLOW.map((id, j) => (
           <li key={id}>
             <button type="button" className={`cot-step${j === i ? ' is-current' : ''}${j < i ? ' is-done' : ''}`} aria-current={j === i ? 'step' : undefined} onClick={() => goStep(id)} title={META[id].title}>
@@ -256,23 +267,15 @@ function Steps() {
           </li>
         ))}
       </ol>
-      {help
-        ? <p className="cot-help"><Lightbulb size={16} aria-hidden /><span>{META[flowStep].help}</span>
-            <button type="button" className="cot-help__x" onClick={toggleHelp} aria-label="Esconder la ayuda de este paso" title="Esconder la ayuda">×</button></p>
-        : <button type="button" className="cot-help-more" onClick={toggleHelp}><Lightbulb size={14} aria-hidden /> ¿Qué hago en este paso?</button>}
+      {/* una sola fila: volver, la ayuda del paso y seguir */}
+      <div className="cot-nav">
+        <Button size="sm" variant="ghost" icon={ChevronLeft} disabled={i === 0} onClick={() => goStep(FLOW[i - 1])}>Anterior</Button>
+        <button type="button" className={`cot-help-more${help ? ' is-on' : ''}`} onClick={toggleHelp} aria-pressed={help} title="Qué se hace en este paso"><Lightbulb size={14} aria-hidden /> Ayuda</button>
+        {next && <Button size="sm" variant="primary" onClick={() => goStep(next)}>{META[next].short} <ChevronRight size={15} aria-hidden /></Button>}
+      </div>
+      {help && <p className="cot-help"><Lightbulb size={15} aria-hidden /><span>{META[flowStep].help}</span>
+        <button type="button" className="cot-help__x" onClick={toggleHelp} aria-label="Esconder la ayuda de este paso" title="Esconder la ayuda">×</button></p>}
     </>
-  )
-}
-
-function StepNav() {
-  const flowStep = usePlan((s) => s.flowStep)
-  const i = FLOW.indexOf(flowStep)
-  const next = FLOW[i + 1]
-  return (
-    <div className="cot-nav">
-      <Button variant="ghost" icon={ChevronLeft} disabled={i === 0} onClick={() => goStep(FLOW[i - 1])}>Anterior</Button>
-      {next && <Button variant="primary" onClick={() => goStep(next)}>{META[next].short} <ChevronRight size={16} aria-hidden /></Button>}
-    </div>
   )
 }
 

@@ -1,22 +1,31 @@
 /* Paneles por módulos (como en Photoshop): ver dock.tsx */
 /* panel del cotizador por módulos (como en Photoshop): en columna o sueltos donde uno quiera */
 .dock-col { position: sticky; top: calc(var(--topbar) + 12px); align-self: start; min-width: 0; }
-.dock-col__scroll { position: relative; display: flex; flex-direction: column; gap: 10px; max-height: calc(100dvh - var(--topbar) - 40px); overflow-y: auto; overscroll-behavior: contain; padding: 0 2px 2px 0; }
-.dock { flex: none; display: flex; flex-direction: column; background: #fff; border: 1px solid var(--line); border-radius: 12px; min-width: 0; }
-.dock__bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 6px; background: #fff; border-bottom: 1px solid var(--line-2); border-radius: 12px 12px 0 0; user-select: none; }
-.dock.is-collapsed .dock__bar { border-bottom: 0; border-radius: 12px; }
-.dock__toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 6px; border: 0; background: none; color: var(--ink); font: 700 11.5px var(--f-body); text-transform: uppercase; letter-spacing: .07em; text-align: left; cursor: pointer; }
+.dock-col__scroll { position: relative; display: flex; flex-direction: column; gap: 6px; max-height: calc(100dvh - var(--topbar) - 24px); overflow-y: auto; overscroll-behavior: contain; padding: 0 2px 2px 0; }
+/* abierto: barra oscura con filete rojo y sombra · cerrado: una barra gris, baja */
+.dock { flex: none; display: flex; flex-direction: column; background: #fff; border: 1px solid var(--line); border-radius: 8px; min-width: 0; box-shadow: var(--shadow); }
+.dock.is-collapsed { box-shadow: none; }
+.dock__bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 0; min-height: 32px; padding: 0 3px 0 0; background: var(--bar, #2a2d32); border-radius: 7px 7px 0 0; box-shadow: inset 3px 0 0 var(--red); user-select: none; }
+.dock.is-collapsed .dock__bar { background: var(--soft, #f0f1f3); border-radius: 7px; box-shadow: none; }
+.dock.is-collapsed .dock__bar:hover { background: #e4e6ea; }
+/* lo que se está editando en el plano: barra roja */
+.dock[data-dock-id="editar"]:not(.is-collapsed) .dock__bar { background: var(--red); box-shadow: none; }
+.dock[data-dock-id="editar"]:not(.is-collapsed) { border-color: var(--red); }
+.dock__toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 8px 6px 8px 11px; border: 0; background: none; color: #fff; font: 700 11.5px var(--f-body); text-transform: uppercase; letter-spacing: .07em; text-align: left; cursor: pointer; }
 .dock__toggle span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dock__btn { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 8px; background: none; color: var(--ink-2); cursor: pointer; }
-.dock__btn:hover, .dock__toggle:hover { color: var(--red); }
-.dock__btn:hover { background: var(--red-tint); }
-.dock__body { display: flex; flex-direction: column; gap: 14px; padding: 14px 16px 16px; min-width: 0; }
+.dock__btn { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: 5px; background: none; color: #a9afb6; cursor: pointer; }
+.dock__btn:hover { background: rgba(255, 255, 255, .14); color: #fff; }
+.dock.is-collapsed .dock__toggle { color: var(--ink-2); }
+.dock.is-collapsed .dock__toggle:hover { color: var(--ink); }
+.dock.is-collapsed .dock__btn { color: var(--ink-3); opacity: 0; }
+.dock.is-collapsed:hover .dock__btn, .dock.is-collapsed .dock__btn:focus-visible { opacity: 1; }
+.dock.is-collapsed .dock__btn:hover { background: #d6d9dd; color: var(--ink); }
+.dock__badge { flex: none; min-width: 17px; padding: 1px 5px; border-radius: 9px; background: var(--red); color: #fff; font: 700 10.5px/15px var(--f-body); font-style: normal; text-align: center; letter-spacing: 0; }
+.dock__body { display: flex; flex-direction: column; gap: 9px; padding: 10px 11px 11px; min-width: 0; }
 .dock__body .section-label { margin-top: 6px; padding-top: 12px; border-top: 1px solid var(--line-2); }
 .dock__body .section-label:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
 .dock--float { position: fixed; overflow-y: auto; overscroll-behavior: contain; box-shadow: 0 16px 48px rgba(20, 24, 30, .22); }
-.dock--float .dock__bar { cursor: grab; background: #1f2328; }
-.dock--float .dock__toggle, .dock--float .dock__btn { color: #fff; }
-.dock--float .dock__btn:hover { background: rgba(255, 255, 255, .12); color: #fff; }
+.dock--float .dock__bar { cursor: grab; }
 .dock-reset { align-self: flex-start; padding-left: 0; }
 .dock .cot-nav { position: static; margin: 0; padding: 12px 0 0; }
 @media (max-width: 900px) {
@@ -36,7 +45,7 @@
 .dock-resizer--left { right: -9px; }
 .dock-resizer--right { left: -9px; }
 .dock-resizer:hover, body.dock-dragging .dock-resizer:active { background: linear-gradient(90deg, transparent 4px, var(--red) 4px, var(--red) 6px, transparent 6px); }
-.dock__resize { position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; background: linear-gradient(135deg, transparent 50%, #9aa1a9 50%, #9aa1a9 58%, transparent 58%, transparent 70%, #9aa1a9 70%, #9aa1a9 78%, transparent 78%); border-radius: 0 0 12px 0; }
+.dock__resize { position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; background: linear-gradient(135deg, transparent 50%, #9aa1a9 50%, #9aa1a9 58%, transparent 58%, transparent 70%, #9aa1a9 70%, #9aa1a9 78%, transparent 78%); border-radius: 0 0 8px 0; }
 .dock--float { display: flex; flex-direction: column; }
 .dock--float .dock__body { flex: 1; overflow-y: auto; }
 body.dock-dragging, body.dock-dragging * { user-select: none !important; cursor: grabbing !important; }

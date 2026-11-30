@@ -663,7 +663,7 @@ export function AccGroup({ title, summary, defaultOpen = false, children }: { ti
   // se abre solo la primera vez si ya tiene algo elegido; después manda quien lo usa
   const [open, setOpen] = useState(defaultOpen)
   return (
-    <details className="plan-more acc-group" open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
+    <details className="plan-more acc-group" name="grupo" open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
       <summary><span>{title}</span><small>{summary}</small></summary>
       <div className="acc-group__b">{children}</div>
     </details>

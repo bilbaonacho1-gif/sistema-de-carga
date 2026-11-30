@@ -108,7 +108,13 @@ function magnet(id: string, x: number, y: number, w: number, h: number): { x: nu
 }
 
 /** Un módulo: barra con su nombre (tocar: achicar / abrir; arrastrar: mover) y el contenido. */
-export function DockPanel({ id, title, children, icon, defaultCollapsed = false }: { id: string; title: string; children: ReactNode; icon?: ReactNode; defaultCollapsed?: boolean }) {
+export function DockPanel({ id, title, children, icon, defaultCollapsed = false, solo = true, badge }: {
+  id: string; title: string; children: ReactNode; icon?: ReactNode; defaultCollapsed?: boolean
+  /** Como un acordeón: al abrirlo se cierran los demás de su columna (así el panel no se hace eterno). false = no cierra a nadie ni lo cierran. */
+  solo?: boolean
+  /** Un aviso corto al lado del nombre (por ejemplo, cuántas cosas hay para revisar). */
+  badge?: ReactNode
+}) {
   // se lee el dato guardado tal cual (referencia estable) y se completa afuera del selector
   const raw = useDock((s) => s.panels[id])
   const saved: DockState = { ...DEFAULT, collapsed: defaultCollapsed, ...raw }
@@ -166,14 +172,19 @@ export function DockPanel({ id, title, children, icon, defaultCollapsed = false 
   const { set, dockInto } = useDock.getState()
   const toSide = (side: 'left' | 'right') => dockInto(id, side, 999, columnIds(side, id).map((c) => c.id))
   const box = (
-    <section ref={ref} data-dock-id={id} className={`dock${floating ? ' dock--float' : ''}${st.collapsed ? ' is-collapsed' : ''}`} aria-label={title}
+    <section ref={ref} data-dock-id={id} data-dock-solo={solo ? '' : undefined} className={`dock${floating ? ' dock--float' : ''}${st.collapsed ? ' is-collapsed' : ''}`} aria-label={title}
       style={floating ? { left: st.x, top: st.y, width: st.w, zIndex: 60 + st.z, maxHeight: st.h ?? `calc(100dvh - ${st.y}px - 12px)`, height: st.h && !st.collapsed ? st.h : undefined } : undefined}
       onPointerDown={floating ? () => useDock.getState().front(id) : undefined}>
       <div className="dock__bar" onPointerDown={onBarDown} title="Arrastrá la barra para moverlo o llevarlo a un costado">
-        <button type="button" className="dock__toggle" onClick={() => { if (dragged.current) { dragged.current = false; return } set(id, { collapsed: !st.collapsed }) }} aria-expanded={!st.collapsed}
+        <button type="button" className="dock__toggle" onClick={() => {
+          if (dragged.current) { dragged.current = false; return }
+          set(id, { collapsed: !st.collapsed })
+          // acordeón: al abrir uno acoplado, los demás de su columna se cierran
+          if (st.collapsed && solo && !floating) for (const el of document.querySelectorAll<HTMLElement>(`[data-dock-col="${st.place}"] [data-dock-id][data-dock-solo]`)) if (el.dataset.dockId !== id) set(el.dataset.dockId!, { collapsed: true })
+        }} aria-expanded={!st.collapsed}
           title={st.collapsed ? 'Abrir' : 'Achicar'}>
           {st.collapsed ? <ChevronRight size={15} aria-hidden /> : <ChevronDown size={15} aria-hidden />}
-          {icon}<span>{title}</span>
+          {icon}<span>{title}</span>{badge && <em className="dock__badge">{badge}</em>}
         </button>
         {floating ? <>
           <button type="button" className="dock__btn" onClick={() => toSide('left')} title="Fijar en la columna de la izquierda" aria-label="Fijar a la izquierda"><PanelLeftOpen size={15} aria-hidden /></button>

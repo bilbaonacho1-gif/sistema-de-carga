@@ -11,12 +11,12 @@ interface Step { target: string; title: string; text: string }
 
 export const TOUR: Step[] = [
   { target: '.plan-editor', title: 'El plano del depósito', text: 'Acá se dibuja el depósito. Empezá escribiendo el largo y el ancho, o dibujalo a mano. Todo se mide en metros y cada cuadrito de fondo es 1 m.' },
-  { target: '[data-dock-id="pasos"]', title: 'Los 5 pasos', text: 'Depósito, rack (con sus accesorios), carga, distribución y resumen. Podés ir y volver cuando quieras; con Siguiente pasás al que sigue.' },
+  { target: '[data-dock-id="pasos"]', title: 'Los 4 pasos', text: 'Depósito, módulos (con su carga y sus accesorios), distribución y resumen. Podés ir y volver cuando quieras. "Ayuda" te dice qué se hace en cada paso.' },
   { target: '[data-dock-id="herramientas"]', title: 'Herramientas', text: 'Contorno, columnas, tabiques, portones, zonas libres, zonas de racks y pasillos. También medir, poner cotas, textos y símbolos (matafuegos, salidas…).' },
   { target: '.depot-strip', title: 'Cuántos entran', text: 'Posiciones, filas, módulos y capacidad del depósito. Se actualiza solo con cada cambio.' },
   { target: '.plan-stage__bar .segmented', title: 'Plano o 3D', text: 'Pasá del plano al 3D para ver el depósito armado. En los dos se toca cualquier cosa para elegirla y arrastrarla.' },
   { target: '.zoom-btns', title: 'Zoom', text: 'Acercá y alejá con + y − (o con la rueda del mouse). Arrastrando el fondo te movés por el plano.' },
-  { target: '.dock__bar', title: 'Paneles a tu gusto', text: 'Cada módulo se achica tocando su nombre. Arrastrándolo de la barra lo llevás a cualquier lugar o a un costado, como en los programas de Adobe.' },
+  { target: '.dock__bar', title: 'Paneles a tu gusto', text: 'El panel abierto tiene la barra oscura; los cerrados, gris. Al abrir uno se cierran los demás, así no se hace largo. Arrastrándolo de la barra lo llevás a cualquier lugar o a un costado.' },
   { target: '.cz-top__actions', title: 'El ayudante', text: 'Si no sabés cómo hacer algo, abrí el Ayudante: revisa el depósito, te explica los pasos y arma cosas si se las escribís. "Empezar de nuevo" borra todo.' },
 ]
 

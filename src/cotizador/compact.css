@@ -1,0 +1,155 @@
+/* =============================================================================
+   INTERFAZ COMPACTA (pedido de Sistemas de Carga): menos blanco y menos aire,
+   y que se note de un vistazo qué está abierto.
+   - Gama de la empresa: rojo, negro (grafito) y grises.
+   - Lo abierto lleva barra oscura con filete rojo; lo cerrado, barra gris.
+   - Campos más bajos, con el nombre a la izquierda y el valor a la derecha.
+   Va último: pisa lo de app.css, pages.css y cotizador.css (por eso el "html" adelante).
+   ============================================================================= */
+:root {
+  --ink: #24272b;
+  --ink-2: #545a62;
+  --ink-3: #7c838b;
+  --line: #cdd1d6;
+  --line-2: #e1e4e7;
+  --bg: #e2e4e8;
+  --steel: #dfe2e6;
+  --soft: #f0f1f3;
+  --bar: #2a2d32;
+  --radius: 8px;
+  --radius-sm: 6px;
+  --topbar: 48px;
+  --shadow: 0 1px 2px rgba(20, 22, 26, .10), 0 4px 12px -6px rgba(20, 22, 26, .22);
+}
+html body { font-size: 14px; }
+
+/* ---------- Barra de arriba: negra con filete rojo ---------- */
+html .cz-top { gap: 10px; padding: 0 12px; background: var(--bar); border-bottom: 2px solid var(--red); color: #fff; }
+html .cz-top .logo { flex: none; transform: scale(.8); margin: 0 -4px; border-radius: 7px; background: #fff; overflow: hidden; }
+html .cz-top h1 { font-size: 17px; color: #fff; }
+html .cz-top__eyebrow { font-size: 9.5px; color: #ff8d99; }
+html .cz-tabs { margin-left: 10px; padding: 3px; gap: 2px; border-radius: 8px; background: rgba(255, 255, 255, .09); }
+html .cz-tabs button { height: 28px; padding: 0 10px; border-radius: 6px; color: #c4c9cf; font-size: 12.5px; }
+html .cz-tabs button:hover { color: #fff; }
+html .cz-tabs button.is-on { background: var(--red); color: #fff; box-shadow: none; }
+html .cz-top .btn { height: 32px; padding: 0 10px; font-size: 13px; gap: 6px; }
+html .cz-top .btn--ghost { color: #d0d4d9; }
+html .cz-top .btn--ghost:hover:not(:disabled) { background: rgba(255, 255, 255, .11); color: #fff; }
+html .cz-top .btn--secondary { background: rgba(255, 255, 255, .14); border-color: transparent; color: #fff; }
+html .cz-top .cz-save.is-pending { background: var(--red); border-color: var(--red); color: #fff; }
+html .cz-proj { margin-left: 6px; padding: 3px 9px; border-color: rgba(255, 255, 255, .18); border-radius: 7px; background: rgba(255, 255, 255, .06); }
+html .cz-proj strong { color: #fff; }
+html .cz-proj span { color: #86d6a4; }
+html .cz-proj--dirty span, html .cz-proj--saving span { color: #f1c765; }
+html .cz-proj--error span { color: #ff8d99; }
+html .cz-proj--shared span { color: #9cc4f0; }
+html .cz-main { padding: 10px 12px 12px; }
+
+/* ---------- Armado de la pantalla: menos aire entre columnas ---------- */
+html .designer { gap: 10px; }
+html .depot .plan-stage, html .plan-stage { top: calc(var(--topbar) + 12px); height: max(420px, calc(100dvh - var(--topbar) - 24px)); border-radius: 8px; border-color: var(--line); box-shadow: var(--shadow); }
+html .designer__view { top: calc(var(--topbar) + 12px); height: max(420px, calc(100dvh - var(--topbar) - 24px)); border-radius: 8px; border-color: var(--line); box-shadow: var(--shadow); }
+html .plan-stage__bar { gap: 4px; padding: 5px 6px; background: var(--soft); }
+html .plan-stage__bar .segmented { padding: 2px; }
+html .vp-btn { gap: 5px; padding: 7px 9px; border-radius: 5px; font-size: 12px; letter-spacing: .08em; }
+html .vp-btn.is-active { background: var(--bar); }
+html .vp-btn--measure.is-active { background: var(--red); }
+html .depot-strip { gap: 2px 14px; }
+html .depot-strip dd { font-size: 14px; }
+html .depot-strip dt { font-size: 10.5px; }
+
+/* ---------- Pasos: una barra con los 4 y, abajo, volver · ayuda · seguir ---------- */
+html .cot-steps--bar { display: flex; gap: 0; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--soft); }
+html .cot-steps--bar li { flex: 1 1 auto; min-width: 0; }
+html .cot-steps--bar li + li { border-left: 1px solid var(--line); }
+html .cot-steps--bar .cot-step { flex-direction: row; justify-content: center; gap: 5px; height: 30px; padding: 0 4px; border-radius: 0; color: var(--ink-2); }
+html .cot-steps--bar .cot-step:hover { background: #e4e6ea; }
+html .cot-steps--bar .cot-step__n { flex: none; width: 17px; height: 17px; border-width: 1px; font-size: 11px; }
+html .cot-steps--bar .cot-step__t { font-size: 11.5px; font-weight: 700; letter-spacing: 0; }
+html .cot-steps--bar .cot-step.is-done { color: var(--ink); }
+html .cot-steps--bar .cot-step.is-current { background: var(--red); color: #fff; }
+html .cot-steps--bar .cot-step.is-current .cot-step__n { border-color: #fff; background: #fff; color: var(--red); box-shadow: none; }
+html .dock .cot-nav, html .cot-nav { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0; border-top: 0; }
+html .cot-help-more { align-self: center; padding: 3px 9px; border-color: var(--line); background: #fff; color: var(--ink-2); font-size: 12px; }
+html .cot-help-more:hover { background: var(--soft); color: var(--ink); }
+html .cot-help-more.is-on { border-color: #e9cf85; background: #fff6d6; color: #6f4800; }
+html .cot-help { padding: 7px 9px; border-radius: 6px; font-size: 12.5px; line-height: 1.35; }
+
+/* ---------- Grupos que se abren y se cierran adentro de un panel ---------- */
+html details.plan-more { display: block; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: #fff; overflow: hidden; }
+html details.plan-more > summary { display: flex; align-items: center; gap: 7px; margin: 0; padding: 7px 10px; background: var(--soft); color: var(--ink); font: 700 12.5px/1.25 var(--f-body); list-style: none; cursor: pointer; }
+html details.plan-more > summary::-webkit-details-marker { display: none; }
+html details.plan-more > summary::before { content: ''; flex: none; width: 0; height: 0; border-left: 5px solid var(--ink-3); border-top: 4px solid transparent; border-bottom: 4px solid transparent; transition: transform .15s; }
+html details.plan-more > summary:hover { background: #e6e8eb; }
+html details.plan-more[open] > summary { margin: 0; background: #dfe2e6; border-bottom: 1px solid var(--line); box-shadow: inset 3px 0 0 var(--red); }
+html details.plan-more[open] > summary::before { transform: rotate(90deg); border-left-color: var(--red); }
+html details.plan-more > :not(summary) { margin: 8px 10px 0; }
+html details.plan-more > :last-child:not(summary) { margin-bottom: 10px; }
+html .acc-group > summary { justify-content: flex-start; }
+html .acc-group > summary span { flex: 1; min-width: 0; }
+html .acc-group > summary small { font-size: 11px; }
+html .acc-group__b { gap: 8px; }
+
+/* ---------- Campos: más bajos y con menos aire ---------- */
+html .field { gap: 3px; }
+html .field__label { font-size: 12px; color: var(--ink-2); }
+html .field__hint, html .field__error { font-size: 11.5px; line-height: 1.3; }
+html .input, html .select select { height: 32px; padding: 0 9px; border-radius: 6px; font-size: 13px; }
+html .select select { padding-right: 28px; }
+html .textarea { height: auto; }
+html .num-field { grid-template-columns: 28px minmax(0, 1fr) 28px; height: 30px; border-radius: 6px; }
+html .num-field__input { gap: 4px; padding: 0 6px; }
+html .num-field__input input { font-size: 14px; }
+html .num-field__input small { font-size: 11px; }
+html .num-field button svg { width: 14px; height: 14px; }
+html .range { height: 3px; margin: 3px 0 2px; }
+html .range::-webkit-slider-thumb { width: 12px; height: 12px; }
+html .segmented { gap: 2px; padding: 3px; border-radius: 7px; }
+html .segmented__item { height: 26px; padding: 0 9px; border-radius: 5px; font-size: 12.5px; }
+html .switch { gap: 8px; font-size: 13px; }
+html .switch__track { width: 32px; height: 18px; border-radius: 9px; }
+html .switch__thumb { width: 12px; height: 12px; }
+html .switch input:checked + .switch__track .switch__thumb { transform: translateX(14px); }
+html .switch__hint { margin-left: 40px; }
+html .small { font-size: 12px; line-height: 1.35; }
+html .cot-fields { gap: 9px; }
+html .cot-inline { gap: 8px; padding: 8px; border-radius: 6px; }
+html .section-label { font-size: 11.5px; letter-spacing: .12em; }
+html .kv__row { padding: 5px 0; font-size: 13px; }
+html .dock .btn { height: 32px; padding: 0 12px; border-radius: 6px; font-size: 13px; }
+html .dock .btn--sm { height: 28px; padding: 0 9px; font-size: 12.5px; }
+
+/* en los paneles: el nombre a la izquierda y el número a la derecha (como en un programa de diseño) */
+html .dock .field:has(> .num-field):not(.plan-xy .field, .cot-inline .field, .beam-heights__row .field, .rack-part__row .field, .level-weights__row .field) {
+  display: grid; grid-template-columns: minmax(0, 1fr) 138px; align-items: center; column-gap: 8px; row-gap: 2px;
+}
+html .dock .field:has(> .num-field) > .range, html .dock .field:has(> .num-field) > .field__hint { grid-column: 1 / -1; }
+html .dock .level-weights__row .field { display: grid; grid-template-columns: minmax(0, 1fr) 138px; align-items: center; column-gap: 8px; row-gap: 2px; }
+
+/* ---------- Piezas del panel ---------- */
+html .plan-tools { gap: 4px; }
+html .plan-tool { gap: 3px; padding: 6px 2px; border-radius: 6px; font-size: 11px; }
+html .plan-tool.is-active { background: var(--red); border-color: var(--red); color: #fff; box-shadow: none; }
+html .mods { gap: 6px; padding: 8px; border-radius: 6px; }
+html .rack-part { gap: 6px; padding: 8px; border-radius: 6px; }
+html .desglose li { padding: 6px 8px; border-radius: 6px; }
+html .checks { gap: 4px; }
+html .deck-levels__item { padding: 6px 8px; border-radius: 6px; }
+html .mod-chips { gap: 3px; }
+
+/* lo que se está editando: sin caja adentro de la caja (el panel "Editando" ya es rojo) */
+html .dock .plan-sel { gap: 8px; padding: 0; border: 0; border-radius: 0; background: none; }
+
+/* lo elegido en un selector de opciones: oscuro, que se note */
+html .segmented__item.is-active { background: var(--bar); color: #fff; box-shadow: none; }
+html .cz-top__eyebrow { color: #ff9aa5; }
+/* dos números lado a lado (X e Y, columna de adelante y de atrás…) */
+html .dock .plan-xy { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 8px; }
+
+/* en el celular la barra de arriba pasa a dos renglones (antes se salía de la pantalla) */
+@media (max-width: 620px) {
+  html .cz-top { height: auto; min-height: var(--topbar); flex-wrap: wrap; row-gap: 2px; padding: 3px 8px; }
+  html .cz-top .cz-tabs { margin-left: 4px; }
+  html .cz-top__actions { margin-left: auto; gap: 2px; }
+  html .cz-top .btn { padding: 0 8px; }
+}
