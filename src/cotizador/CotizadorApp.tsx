@@ -14,7 +14,7 @@ import { Assistant } from './Assistant'
 import { canEdit, CloudError, codeFrom, roleName, useAuth } from './cloud'
 import { LoginScreen, PasswordDialog } from './Login'
 import { ProjectsSection } from './Projects'
-import { clearWork, hasWork, openByCode, requestSave, saveAsNew, saveNow, useAutosave, useProject } from './projects'
+import { bindUser, clearWork, hasWork, leaveUser, openByCode, requestSave, saveAsNew, saveNow, useAutosave, useProject } from './projects'
 import { DepotFlow } from './DepotFlow'
 import { Intro, useIntro } from './Intro'
 import { PiecesSection } from './PiecesSection'
@@ -25,8 +25,13 @@ const STATUS = { saved: 'guardado', dirty: 'sin guardar', saving: 'guardando…'
 /** La puerta: sin sesión se ve el ingreso; con sesión, el sistema. */
 export function CotizadorApp() {
   const state = useAuth((x) => x.state)
+  const userId = useAuth((x) => x.user?.id)
+  const owner = useProject((x) => x.owner)
   useEffect(() => { void useAuth.getState().check() }, [])
-  return state === 'in' ? <Inside /> : <LoginScreen />
+  // lo que hay en pantalla tiene que ser de este usuario (si era de otro, se aparta y se trae lo suyo)
+  useEffect(() => { if (state === 'in' && userId) void bindUser(userId) }, [state, userId])
+  if (state !== 'in') return <LoginScreen />
+  return owner === userId ? <Inside /> : null
 }
 
 function Inside() {
@@ -81,11 +86,8 @@ function Inside() {
     if (!window.confirm(project.current ? `¿Empezar de nuevo? Se cierra "${project.current.name}" (queda guardado) y la pantalla queda en blanco.` : '¿Empezar de nuevo? Se borran el plano y el rack.')) return
     void (async () => { await saveNow(); clearWork() })()
   }
-  const logout = () => {
-    const p = useProject.getState()
-    if (!p.current && hasWork() && !window.confirm('Lo que tenés armado no está guardado en ningún proyecto y se va a perder al salir. ¿Salir igual?')) return
-    void (async () => { await saveNow(); clearWork(); await useAuth.getState().logout() })()
-  }
+  // lo que se estaba armando no se pierde: queda apartado para este usuario y vuelve cuando entre de nuevo
+  const logout = () => { void (async () => { await saveNow(); leaveUser(); await useAuth.getState().logout() })() }
   const tab = (id: typeof section, label: string, Icon: typeof Warehouse, badge = 0) => (
     <button type="button" className={section === id ? 'is-on' : ''} aria-current={section === id ? 'page' : undefined} onClick={() => setSection(id)}>
       <Icon size={15} aria-hidden /> {label}{badge > 0 && <span className="cz-badge" aria-label={`${badge} pedidos de acceso`}>{badge}</span>}

@@ -26,14 +26,19 @@ interface ProjectState {
   error: string | null
   /** Sube cada vez que se pide guardar (el botón del disquete, Ctrl+S, el botón del Resumen). */
   saveTick: number
+  /**
+   * De qué usuario es lo que está en pantalla (el plano, el rack, las piezas y el proyecto abierto).
+   * Si en este navegador entra otro, lo de este queda guardado aparte y el otro ve sólo lo suyo.
+   */
+  owner: string | null
 }
 const safe = {
   getItem: (k: string) => { try { return localStorage.getItem(k) } catch { return null } },
   setItem: (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* sin memoria */ } },
   removeItem: (k: string) => { try { localStorage.removeItem(k) } catch { /* sin memoria */ } },
 }
-export const useProject = create<ProjectState>()(persist(() => ({ current: null, shared: null, status: 'saved', error: null, saveTick: 0 } as ProjectState),
-  { name: 'sdc-proyecto', storage: createJSONStorage(() => safe), partialize: (s) => ({ current: s.current, shared: s.shared }) }))
+export const useProject = create<ProjectState>()(persist(() => ({ current: null, shared: null, status: 'saved', error: null, saveTick: 0, owner: null } as ProjectState),
+  { name: 'sdc-proyecto', storage: createJSONStorage(() => safe), partialize: (s) => ({ current: s.current, shared: s.shared, owner: s.owner }) }))
 
 /** Pedir que se guarde (lo atiende el botón de guardar del encabezado: guarda, o pregunta el nombre si todavía no es un proyecto). */
 export const requestSave = () => useProject.setState((s) => ({ saveTick: s.saveTick + 1 }))
@@ -113,6 +118,76 @@ export function clearWork() {
   try { useDesigner.getState().reset(); usePlan.getState().resetAll() } finally { loading = false }
   lastSaved = ''
   useProject.setState({ current: null, shared: null, status: 'saved', error: null })
+}
+
+/* ------------------------------ Cada usuario con lo suyo ------------------------------ */
+
+/**
+ * Lo que se está armando vive en este navegador (para no perderlo si se corta internet o se cierra
+ * la pestaña). Para que una cuenta nunca vea lo de otra en la misma computadora, lo de cada usuario
+ * se guarda aparte: al salir (o si entra otro) se aparta, y al volver a entrar se le devuelve.
+ */
+const stashKey = (userId: string) => `sdc-trabajo-${userId}`
+interface Stash { v: 1; plan: Plan; layout: typeof DEFAULT_LAYOUT; flowStep: string; config: RackConfiguration; current: ProjectState['current']; shared: ProjectState['shared'] }
+
+/** Deja todo en blanco, también las piezas propias (son de quien estaba). */
+function clearAll() {
+  clearWork()
+  loading = true
+  try { useDesigner.setState((s) => ({ config: { ...s.config, customProfiles: undefined } })) } finally { loading = false }
+}
+
+/** Aparta lo que hay en pantalla como trabajo de ese usuario. */
+function stash(userId: string) {
+  const p = usePlan.getState(), pr = useProject.getState()
+  const data: Stash = { v: 1, plan: p.plan, layout: p.layout, flowStep: p.flowStep, config: useDesigner.getState().config, current: pr.current, shared: pr.shared }
+  safe.setItem(stashKey(userId), JSON.stringify(data))
+}
+
+/** Devuelve lo que ese usuario había dejado en este navegador (si había algo). */
+function unstash(userId: string) {
+  let d: Stash | null = null
+  try { d = JSON.parse(safe.getItem(stashKey(userId)) ?? 'null') as Stash | null } catch { d = null }
+  if (!d || d.v !== 1 || !d.plan || !Array.isArray(d.plan.outline?.points)) return
+  loading = true
+  try {
+    useDesigner.setState({ config: { ...DEFAULT_CONFIGURATION, ...d.config } })
+    usePlan.setState({ plan: d.plan, layout: { ...DEFAULT_LAYOUT, ...d.layout }, past: [], future: [], selection: null, draft: [], tool: 'select', isolate: null, walk: null, piece: null,
+      flowStep: (d.flowStep as ReturnType<typeof usePlan.getState>['flowStep']) ?? 'deposito' })
+    usePlan.getState().requestFit()
+  } finally { loading = false }
+  lastSaved = JSON.stringify(snapshot())
+  useProject.setState({ current: d.current, shared: d.shared, status: 'saved', error: null })
+}
+
+/**
+ * Al entrar: si lo que hay en pantalla es de otro usuario, se aparta y se trae lo de este. Si no se
+ * sabe de quién es (quedó de antes de este cambio) y tiene abierto un proyecto que no es de este
+ * usuario, se deja en blanco.
+ */
+export async function bindUser(userId: string): Promise<void> {
+  const { owner, current } = useProject.getState()
+  if (owner === userId) return
+  if (owner) {
+    stash(owner)
+    clearAll()
+    unstash(userId)
+  } else if (safe.getItem(stashKey(userId))) {
+    // la pantalla quedó en blanco al salir el anterior: vuelve lo que este usuario había dejado
+    clearAll()
+    unstash(userId)
+  } else if (current) {
+    try { await getProject(current.id) } catch (e) { if (e instanceof CloudError && e.code === 'no_existe') clearAll() }
+  }
+  useProject.setState({ owner: userId })
+}
+
+/** Al salir: lo de este usuario queda apartado para cuando vuelva, y la pantalla queda en blanco. */
+export function leaveUser() {
+  const { owner } = useProject.getState()
+  if (owner) stash(owner)
+  clearAll()
+  useProject.setState({ owner: null })
 }
 
 /** Empieza un proyecto vacío con ese nombre. */
