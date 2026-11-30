@@ -472,6 +472,9 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
             s.commit((pl) => ({ ...pl, symbols: [...(pl.symbols ?? []), { id: newId('s'), ...at, kind: s.symbolKind }] }))
             s.setTool('select')
           }
+          // un clic en el piso vacío suelta lo elegido (con Ctrl o Shift no: se está sumando a la selección)
+          // (sólo si lo primero que toca el clic es el piso: si hay un rack, una pared o algo delante, ese clic es suyo)
+          else if (!e.ctrlKey && !e.shiftKey && !e.metaKey && (s.selection || s.piece) && !(e.intersections[0] && e.intersections[0].distance < e.distance - 0.05)) { s.select(null); s.setPiece(null) }
         }} />
 
       {/* objetos propios (los de "Mis piezas"): cajas y cilindros con sus medidas, giro y altura */}
@@ -498,6 +501,8 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
           onClick={(e: ThreeEvent<MouseEvent>) => {
             const s = usePlan.getState()
             if (e.delta > 6 || s.walk || s.viewOnly || placingNow()) return
+            // si hay algo delante (un rack), el clic es de eso y no de la pared de atrás
+            if (e.intersections[0] && e.intersections[0].distance < e.distance - 0.05) return
             e.stopPropagation()
             s.select({ kind: 'edge', index: i })
           }} />

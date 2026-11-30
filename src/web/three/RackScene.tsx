@@ -28,9 +28,11 @@ interface Props {
   showLoad?: boolean
   /** La cámara se acuerda de dónde quedó con esta clave (al volver a la vista sigue ahí). */
   memoryKey?: string
+  /** Un clic en el vacío (ni viga ni nada que se pueda elegir): para soltar lo elegido. */
+  onPointerMissed?: () => void
 }
 
-export function RackScene({ structure, showDimensions = false, view = 'iso', viewRequest = 0, interactive = true, onUserControl, drone, showLoad = true, memoryKey }: Props) {
+export function RackScene({ structure, showDimensions = false, view = 'iso', viewRequest = 0, interactive = true, onUserControl, drone, showLoad = true, memoryKey, onPointerMissed }: Props) {
   const labels = useMemo(() => sceneLabels(structure, showDimensions, view), [structure, showDimensions, view])
   const bounds = useMemo(() => structureBounds(structure), [structure])
   return (
@@ -39,6 +41,7 @@ export function RackScene({ structure, showDimensions = false, view = 'iso', vie
       dpr={[1, 2]}
       camera={{ fov: 35, near: 0.05, far: 800, position: [10, 7, 12] }}
       gl={{ antialias: true }}
+      onPointerMissed={onPointerMissed}
     >
       <color attach="background" args={[BG]} />
       <hemisphereLight args={['#ffffff', '#d5d8dc', 0.85]} />

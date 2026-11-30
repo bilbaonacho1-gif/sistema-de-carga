@@ -37,9 +37,22 @@ export function Viewport({ s }: { s: RackStructure }) {
   const [boxes, setBoxes] = useState(() => { try { return localStorage.getItem('sdc-modulo-sin-cajas') !== '1' } catch { return true } })
   const toggleBoxes = () => setBoxes((v) => { try { localStorage.setItem('sdc-modulo-sin-cajas', v ? '1' : '0') } catch { /* sin memoria */ } return !v })
   const shown = useMemo(() => (loads ? s : { ...s, pallets: [] }), [s, loads])
+  // la viga elegida se suelta tocando el vacío del 3D, cualquier otro lado de la pantalla o con Esc
+  const unpick = () => { const st = useDesigner.getState(); if (st.pickedBeam !== null) st.pickBeam(null) }
+  useEffect(() => {
+    const down = (e: PointerEvent) => {
+      const t = e.target as Element | null
+      if (t?.closest?.('.beam-heights, .designer__view canvas')) return
+      unpick()
+    }
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') unpick() }
+    document.addEventListener('pointerdown', down)
+    window.addEventListener('keydown', key)
+    return () => { document.removeEventListener('pointerdown', down); window.removeEventListener('keydown', key) }
+  }, [])
   return (
     <section className="designer__view" aria-label="Vista 3D del rack">
-      <RackScene structure={shown} showDimensions={showDimensions} view={view} viewRequest={viewRequest} onUserControl={releaseView} drone={drone} showLoad={boxes} memoryKey="modulo" />
+      <RackScene structure={shown} showDimensions={showDimensions} view={view} viewRequest={viewRequest} onUserControl={releaseView} drone={drone} showLoad={boxes} memoryKey="modulo" onPointerMissed={unpick} />
       <span className="fly__aim" aria-hidden />
       <div className="fly" role="group" aria-label="Moverse por la vista">
         <DroneBtn bridge={drone} k="forward" label="Adelante: hacia donde estás mirando"><ArrowUp size={18} aria-hidden /> Adelante</DroneBtn>
