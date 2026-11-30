@@ -506,11 +506,7 @@ export function AccessoriesStep({ s, counts, multiRow, closed }: { s: RackStruct
       </AccGroup>
 
       <AccGroup title="Pisos y niveles" summary={a.levels?.length ? 'nivel por nivel' : on(a.decking !== 'none', a.backMesh, a.palletSupports)} defaultOpen={a.decking !== 'none' || a.backMesh || a.palletSupports || !!a.levels?.length}>
-        <Field label="Piso en los niveles" hint={`Para mercadería suelta o pallets que no apoyan bien${qty(c.deckPanels)}.`}>{() => (
-          <Segmented label="Piso" value={a.decking} onChange={(decking) => set({ decking })}
-            options={DECKS} />
-        )}</Field>
-        <DeckLevels s={s} />
+        <DeckLevels s={s} hint={`Para mercadería suelta o pallets que no apoyan bien${qty(c.deckPanels)}.`} />
         <Switch label="Malla de fondo" checked={a.backMesh} onChange={(backMesh) => set({ backMesh })}
           hint={`Cierra la cara de atrás para que no se caiga mercadería${qty(c.backMesh)}.`} />
         <Switch label="Travesaños de apoyo de pallet" checked={a.palletSupports} onChange={(palletSupports) => set({ palletSupports })}
@@ -546,7 +542,6 @@ export function AccessoriesStep({ s, counts, multiRow, closed }: { s: RackStruct
 }
 
 const DECKS: { value: AccessoryConfig['decking']; label: string }[] = [{ value: 'none', label: 'Sin piso' }, { value: 'wood', label: 'Entablillado' }, { value: 'mesh', label: 'Malla' }, { value: 'steel', label: 'Chapa' }]
-const deckName = (d: AccessoryConfig['decking']) => DECKS.find((x) => x.value === d)?.label ?? d
 
 /** Guarda lo elegido para un nivel de vigas en accessories.levels (vacío = como todos). */
 function useLevelSetter(s: RackStructure) {
@@ -562,33 +557,45 @@ function useLevelSetter(s: RackStructure) {
   return { planes, own, setLevel, updateAccessories }
 }
 
-/** "¿En qué niveles?": un tilde por nivel de vigas para decir cuáles llevan el piso elegido (entablillado, malla o chapa). */
-function DeckLevels({ s }: { s: RackStructure }) {
+/**
+ * Piso de los niveles: un botón para ponerle lo mismo a todos y, debajo, cada nivel con su propio piso
+ * (entablillado arriba, malla abajo, sin piso en otro: se puede mezclar).
+ */
+function DeckLevels({ s, hint }: { s: RackStructure; hint: string }) {
   const a = s.accessories
-  const { planes, own, setLevel } = useLevelSetter(s)
-  if (a.decking === 'none' || planes.length < 2) return null
-  const isOn = (k: number) => levelDecking(a, k) !== 'none'
-  const toggle = (k: number) => setLevel(k, { decking: isOn(k) ? 'none' : (own[k]?.decking && own[k]?.decking !== 'none' ? own[k]?.decking : undefined) })
-  const count = planes.filter((_, k) => isOn(k)).length
+  const { planes, own, updateAccessories, setLevel } = useLevelSetter(s)
+  const kinds = planes.map((_, k) => levelDecking(a, k))
+  const mixed = kinds.some((d) => d !== kinds[0])
+  const all = (decking: AccessoryConfig['decking']) => {
+    const levels = own.map((l) => { const { decking: _d, ...rest } = l ?? {}; return rest })
+    updateAccessories({ decking, levels: levels.some((l) => Object.keys(l).length) ? levels : undefined })
+  }
+  const pick = (k: number, d: AccessoryConfig['decking']) => setLevel(k, { decking: d === a.decking ? undefined : d })
+  const withDeck = kinds.filter((d) => d !== 'none').length
   return (
-    <div className="deck-levels" role="group" aria-label="Niveles con piso">
-      <span className="deck-levels__label">¿En qué niveles? <em>{count} de {planes.length}</em></span>
-      <div className="deck-levels__list">
-        {[...planes].map((lv, k) => ({ lv, k })).reverse().map(({ lv, k }) => (
-          <label key={k} className={`deck-levels__item${isOn(k) ? ' is-on' : ''}`}>
-            <input type="checkbox" checked={isOn(k)} onChange={() => toggle(k)} />
-            <span>Nivel {k + 1}{k === planes.length - 1 ? ' (arriba)' : ''}</span>
-            <small>{metros(lv.elevation)}{isOn(k) && levelDecking(a, k) !== a.decking ? ` · ${deckName(levelDecking(a, k)).toLowerCase()}` : ''}</small>
-          </label>
-        ))}
-      </div>
-    </div>
+    <>
+      <Field label="Piso en todos los niveles" hint={mixed ? 'Mixto: cada nivel tiene el suyo (abajo). Tocá uno de arriba para poner el mismo en todos.' : hint}>{() => (
+        <Segmented<AccessoryConfig['decking'] | 'mixto'> label="Piso en todos los niveles" value={mixed ? 'mixto' : kinds[0] ?? a.decking}
+          onChange={(d) => d !== 'mixto' && all(d)} options={DECKS} />
+      )}</Field>
+      {planes.length > 1 && (
+        <div className="deck-levels" role="group" aria-label="Piso de cada nivel">
+          <span className="deck-levels__label">Piso de cada nivel <em>{withDeck} de {planes.length} con piso</em></span>
+          {[...planes].map((lv, k) => ({ lv, k })).reverse().map(({ lv, k }) => (
+            <div key={k} className={`deck-levels__item${kinds[k] !== 'none' ? ' is-on' : ''}`}>
+              <div className="deck-levels__head"><span>Nivel {k + 1}{k === planes.length - 1 ? ' (arriba)' : ''}</span><small>{metros(lv.elevation)}</small></div>
+              <Segmented label={`Piso del nivel ${k + 1}`} value={kinds[k]} onChange={(d) => pick(k, d)} options={DECKS} />
+            </div>
+          ))}
+        </div>
+      )}
+    </>
   )
 }
 
 /**
- * Nivel por nivel: el piso, los travesaños y la malla de fondo de cada nivel de vigas (por ejemplo,
- * madera en el de arriba y nada en el de abajo). Lo que no se toca es como "para todos los niveles".
+ * Nivel por nivel: los travesaños y la malla de fondo de cada nivel de vigas (el piso de cada nivel
+ * está en DeckLevels). Lo que no se toca es como "para todos los niveles".
  */
 function LevelAccessoriesEditor({ s }: { s: RackStructure }) {
   const a = s.accessories
@@ -596,21 +603,20 @@ function LevelAccessoriesEditor({ s }: { s: RackStructure }) {
   if (!planes.length) return null
   return (
     <details className="plan-more level-acc">
-      <summary>Nivel por nivel: piso, travesaños y malla de cada nivel</summary>
+      <summary>Travesaños y malla de fondo nivel por nivel</summary>
       {[...planes].map((lv, k) => ({ lv, k })).reverse().map(({ lv, k }) => (
         <div key={k} className="level-acc__row">
           <strong>Nivel {k + 1}{k === planes.length - 1 ? ' (el de arriba)' : ''} <span>{metros(lv.elevation)}</span></strong>
-          <Field label="Piso">{(id) => (
-            <Select id={id} value={own[k]?.decking ?? ''} onChange={(e) => setLevel(k, { decking: (e.target.value || undefined) as LevelAccessories['decking'] })}>
-              <option value="">Como todos ({deckName(a.decking).toLowerCase()})</option>
-              {DECKS.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}
-            </Select>
-          )}</Field>
           <label className="level-acc__check"><input type="checkbox" checked={levelSupports(a, k)} onChange={(e) => setLevel(k, { palletSupports: e.target.checked })} /> Travesaños de apoyo</label>
           <label className="level-acc__check"><input type="checkbox" checked={levelBackMesh(a, k)} onChange={(e) => setLevel(k, { backMesh: e.target.checked })} /> Malla de fondo</label>
         </div>
       ))}
-      {!!a.levels?.length && <Button size="sm" variant="ghost" onClick={() => updateAccessories({ levels: undefined })}>Todos los niveles iguales otra vez</Button>}
+      {own.some((l) => l && (l.palletSupports !== undefined || l.backMesh !== undefined)) && (
+        <Button size="sm" variant="ghost" onClick={() => {
+          const levels = own.map((l) => (l?.decking ? { decking: l.decking } : {}))
+          updateAccessories({ levels: levels.some((l) => l.decking) ? levels : undefined })
+        }}>Travesaños y malla iguales en todos otra vez</Button>
+      )}
     </details>
   )
 }
