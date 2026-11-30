@@ -1,8 +1,18 @@
 /**
- * FIGURAS PARA VER LA ESCALA en el 3D: una persona (1,75 m, con casco) y un autoelevador. Se ponen
- * en el plano como símbolos y acá se ven de cuerpo entero, al lado de los racks.
+ * FIGURAS PARA VER LA ESCALA en el 3D: una persona (1,75 m, con casco amarillo) y un autoelevador.
+ * Se ponen en el plano como símbolos y acá se ven de cuerpo entero, al lado de los racks.
+ *
+ * Son modelos 3D de verdad (archivos .glb, livianos). Mientras se cargan, o si no cargan, se ve la
+ * figura simple de siempre.
+ *  - Persona: "Persona Formal" de JohnMora en Sketchfab (licencia Sketchfab Standard), achicada y
+ *    con un casco agregado acá.
+ *  - Autoelevador: modelo que mandó Sistemas de Carga, a escala real (1,2 m de ancho, 3,4 m de largo).
  */
+import { useGLTF } from '@react-three/drei'
+import { Component, Suspense, useMemo, type ReactNode } from 'react'
 import * as THREE from 'three'
+import forkliftUrl from './models/autoelevador.glb?url'
+import personUrl from './models/operario.glb?url'
 
 const F = {
   skin: new THREE.MeshStandardMaterial({ color: '#dba77e', roughness: 0.8 }),
@@ -20,8 +30,8 @@ const F = {
 export const PERSON_HEIGHT = 1.75
 export const EYE_HEIGHT = 1.65
 
-/** Una persona de 1,75 m parada en el piso (origen entre los pies). */
-export function Person({ selected }: { selected?: boolean }) {
+/** Una persona de 1,75 m parada en el piso (origen entre los pies): la figura simple. */
+function SimplePerson({ selected }: { selected?: boolean }) {
   const shirt = selected ? F.picked : F.shirt
   return (
     <group>
@@ -35,8 +45,8 @@ export function Person({ selected }: { selected?: boolean }) {
   )
 }
 
-/** Un autoelevador contrapesado: unos 2,2 m de alto y 3,3 m de largo con las uñas (mira hacia -Z). */
-export function Forklift({ selected }: { selected?: boolean }) {
+/** Un autoelevador contrapesado: unos 2,2 m de alto y 3,3 m de largo con las uñas (mira hacia -Z). La figura simple. */
+function SimpleForklift({ selected }: { selected?: boolean }) {
   const body = selected ? F.picked : F.body
   return (
     <group>
@@ -53,4 +63,77 @@ export function Forklift({ selected }: { selected?: boolean }) {
       ))}
     </group>
   )
+}
+
+/* ------------------------------ Los modelos 3D ------------------------------ */
+
+const HELMET = new THREE.MeshStandardMaterial({ color: '#f5c400', roughness: 0.35, metalness: 0.05 })
+
+/** Si un modelo no carga (sin internet, archivo dañado), queda la figura simple. */
+class Fallback extends Component<{ simple: ReactNode; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false }
+  static getDerivedStateFromError() { return { failed: true } }
+  render() { return this.state.failed ? this.props.simple : this.props.children }
+}
+
+/** Una copia del modelo para cada figura puesta; elegida, va toda en rojo. */
+function useCopy(scene: THREE.Object3D, selected: boolean | undefined, fit?: (o: THREE.Object3D) => void) {
+  return useMemo(() => {
+    const o = scene.clone(true)
+    fit?.(o)
+    o.traverse((x) => {
+      const mesh = x as THREE.Mesh
+      if (!mesh.isMesh) return
+      mesh.castShadow = true
+      if (selected) mesh.material = F.picked
+    })
+    return o
+  }, [scene, selected]) // eslint-disable-line react-hooks/exhaustive-deps -- fit no cambia
+}
+
+/** La persona de 1,75 m, parada en el piso, mirando hacia +Z. */
+function PersonModel({ selected }: { selected?: boolean }) {
+  const { scene } = useGLTF(personUrl, false, true)
+  const model = useCopy(scene, selected, (o) => {
+    // a 1,75 m de alto, con los pies en el piso y centrada
+    const b = new THREE.Box3().setFromObject(o)
+    const k = PERSON_HEIGHT / (b.max.y - b.min.y || 1)
+    o.scale.multiplyScalar(k)
+    o.position.set(-(b.min.x + b.max.x) / 2 * k, -b.min.y * k, -(b.min.z + b.max.z) / 2 * k)
+  })
+  const hat = selected ? F.picked : HELMET
+  return (
+    <group>
+      <primitive object={model} />
+      {/* casco de obra: el casquete, el ala y la cresta de arriba */}
+      <mesh material={hat} position={[0, 1.645, -0.014]} scale={[0.12, 0.122, 0.138]} castShadow>
+        <sphereGeometry args={[1, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
+      </mesh>
+      <mesh material={hat} position={[0, 1.647, 0.01]} scale={[1, 1, 1.2]} castShadow>
+        <cylinderGeometry args={[0.132, 0.136, 0.012, 28]} />
+      </mesh>
+      <mesh material={hat} position={[0, 1.762, -0.014]} castShadow>
+        <boxGeometry args={[0.028, 0.018, 0.17]} />
+      </mesh>
+    </group>
+  )
+}
+
+/** El autoelevador a escala real, apoyado en el piso, con las uñas hacia -Z. */
+function ForkliftModel({ selected }: { selected?: boolean }) {
+  const { scene } = useGLTF(forkliftUrl, false, true)
+  const model = useCopy(scene, selected)
+  return <primitive object={model} />
+}
+
+/** Una persona de 1,75 m con casco, parada en el piso (origen entre los pies). */
+export function Person({ selected }: { selected?: boolean }) {
+  const simple = <SimplePerson selected={selected} />
+  return <Fallback simple={simple}><Suspense fallback={simple}><PersonModel selected={selected} /></Suspense></Fallback>
+}
+
+/** Un autoelevador contrapesado a escala real (mira hacia -Z). */
+export function Forklift({ selected }: { selected?: boolean }) {
+  const simple = <SimpleForklift selected={selected} />
+  return <Fallback simple={simple}><Suspense fallback={simple}><ForkliftModel selected={selected} /></Suspense></Fallback>
 }
