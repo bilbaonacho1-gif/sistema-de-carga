@@ -800,7 +800,7 @@ export function PlanEditor({ fitRequest, rackLayer }: { fitRequest: number; rack
               {label({ x: z.x + z.w / 2, y: z.y + z.d / 2 }, z.name, `zl${z.id}`, RED)}
             </g>
           ))}
-          {es.map((e) => (
+          {!hidden.paredes && es.map((e) => (
             <g key={`e${e.index}`}>
               {/* una pared con alto 0 (no está) se dibuja punteada */}
               <path d={edgeD(e)} fill="none" stroke={isSel('edge', e.index) ? RED : '#2b2e33'} strokeWidth={Math.max(plan.wallThickness, px(2))} strokeLinecap="square"
@@ -976,7 +976,7 @@ export function PlanEditor({ fitRequest, rackLayer }: { fitRequest: number; rack
             </g>
           )
         })()}
-        {tool === 'select' && !viewOnly && plan.outline.points.map((p, i) => (
+        {tool === 'select' && !viewOnly && !hidden.paredes && plan.outline.points.map((p, i) => (
           <rect key={`v${i}`} className="no-export" x={p.x - px(6)} y={p.y - px(6)} width={px(12)} height={px(12)} rx={px(2)}
             fill={isSel('vertex', i) ? RED : '#fff'} stroke={RED} strokeWidth={px(2)} style={{ cursor: 'grab' }}
             onPointerDown={(e) => { select({ kind: 'vertex', index: i }); startDrag(e, { type: 'vertex', index: i, started: false }) }} />

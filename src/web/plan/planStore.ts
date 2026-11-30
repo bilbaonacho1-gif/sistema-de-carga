@@ -31,7 +31,7 @@ export type Section = 'deposito' | 'piezas' | 'proyectos' | 'admin'
 export type PlanTool = 'select' | 'outline' | 'column' | 'wall' | 'door' | 'zone' | 'area' | 'aisle' | 'measure' | 'dim' | 'text' | 'symbol' | 'calibrate' | 'rackdraw' | 'rackpaste' | 'object'
 
 /** Capas del plano que se pueden apagar (como en AutoCAD). */
-export type PlanLayer = 'grilla' | 'calco' | 'zonas' | 'areas' | 'pasillos' | 'racks' | 'numeros' | 'columnas' | 'tabiques' | 'portones' | 'textos' | 'simbolos' | 'cotasPropias'
+export type PlanLayer = 'grilla' | 'calco' | 'paredes' | 'zonas' | 'areas' | 'pasillos' | 'racks' | 'numeros' | 'columnas' | 'tabiques' | 'portones' | 'textos' | 'simbolos' | 'cotasPropias'
 
 /** Pasos del cotizador de depósitos: primero el lugar, después el rack y su distribución. */
 export const FLOW = ['deposito', 'rack', 'carga', 'distribucion', 'resumen'] as const

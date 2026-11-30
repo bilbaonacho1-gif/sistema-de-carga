@@ -402,6 +402,8 @@ export function Plan3D(props: Props) {
 
 function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, onStats }: Props & { span: number; onStats(s: InstanceStats): void }) {
   const selection = usePlan((s) => s.selection)
+  // las capas apagadas tampoco se ven en el 3D
+  const hidden = usePlan((s) => s.hidden)
   const drag = useDrag()
   const live = usePlan((s) => s.live)
   const poly = useMemo(() => outlinePolygon(plan.outline, 300), [plan.outline])
@@ -480,7 +482,7 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
       ))}
 
       {/* los símbolos del plano: personas y autoelevadores como figuras (para ver la escala); el resto, un cartel en un poste */}
-      {(plan.symbols ?? []).map((f) => (
+      {!hidden.simbolos && (plan.symbols ?? []).map((f) => (
         <group key={f.id} position={[m(f.x), 0, m(f.y)]}
           {...drag({ kind: 'symbol', id: f.id }, (dx, dy, free) => live((pl) => ({ ...pl, symbols: pl.symbols?.map((q) => (q.id === f.id ? { ...q, x: snapTo(f.x + dx, free), y: snapTo(f.y + dy, free) } : q)) })))}>
           {f.kind === 'persona' ? <Person selected={isSel('symbol', f.id)} /> : f.kind === 'autoelevador' ? <Forklift selected={isSel('symbol', f.id)} /> : <SignPost kind={f.kind} selected={isSel('symbol', f.id)} />}
@@ -488,7 +490,7 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
       ))}
 
       {/* paredes del contorno (viendo un rack solo, no están: taparían el rack) */}
-      {shown === racks && [...wallMeshes].map(([i, g]) => (
+      {shown === racks && !hidden.paredes && [...wallMeshes].map(([i, g]) => (
         // tocando una pared (sin arrastrar) se elige, para cambiarle el alto
         <mesh key={`pared${i}`} geometry={g} material={isSel('edge', i) ? MAT.selected : MAT.wall} castShadow
           onClick={(e: ThreeEvent<MouseEvent>) => {
@@ -500,7 +502,7 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
       ))}
 
       {/* esquinas del contorno: se arrastran para cambiar la forma del depósito */}
-      {plan.outline.points.map((p, i) => (
+      {!hidden.paredes && plan.outline.points.map((p, i) => (
         <mesh key={`v${i}`} position={[m(p.x), m(Math.max(edgeHeight(plan, i), edgeHeight(plan, (i - 1 + plan.outline.points.length) % plan.outline.points.length))) + handle * 0.6, m(p.y)]} material={isSel('vertex', i) ? MAT.selected : MAT.handle}
           {...drag({ kind: 'vertex', index: i }, (dx, dy, free) => live((pl) => moveVertex(pl, i, { x: snapTo(p.x + dx, free), y: snapTo(p.y + dy, free) })))}>
           <cylinderGeometry args={[handle, handle, handle * 1.2, 20]} />
@@ -509,7 +511,7 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
 
       {/* portones: un panel amarillo sobre la pared; se corren a lo largo de ella */}
       {/* sin paredes no hay portones a la vista (quedan guardados para cuando vuelvan las paredes) */}
-      {plan.doors.map((d) => {
+      {!hidden.portones && plan.doors.map((d) => {
         const e = es[d.edge]
         // en una pared sin alto no hay portón a la vista (queda guardado)
         if (!e || edgeHeight(plan, d.edge) <= 0) return null
@@ -526,7 +528,7 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
       })}
 
       {/* tabiques */}
-      {plan.walls.map((w) => {
+      {!hidden.tabiques && plan.walls.map((w) => {
         const len = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y)
         if (len < 1) return null
         // alto propio del tabique, o 3 m (sin pasar el alto de las paredes, si hay); con alto 0 queda sólo en el plano
@@ -548,7 +550,7 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
       })}
 
       {/* columnas */}
-      {plan.columns.map((c) => (
+      {!hidden.columnas && plan.columns.map((c) => (
         <mesh key={c.id} material={isSel('column', c.id) ? MAT.selected : MAT.column} position={[m(c.x), m(columnH) / 2, m(c.y)]} castShadow
           {...drag({ kind: 'column', id: c.id }, (dx, dy, free) => live((pl) => ({
             ...pl, columns: pl.columns.map((x) => (x.id === c.id ? { ...x, x: snapTo(c.x + dx, free), y: snapTo(c.y + dy, free) } : x)),
@@ -560,7 +562,7 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
       ))}
 
       {/* zonas libres */}
-      {plan.zones.map((z) => (
+      {!hidden.zonas && plan.zones.map((z) => (
         // sólo el borde en rojo (el relleno se mezclaba con el amarillo de los pasillos); adentro se sigue pudiendo agarrar
         <group key={z.id} position={[m(z.x + z.w / 2), 0, m(z.y + z.d / 2)]}
           {...drag({ kind: 'zone', id: z.id }, (dx, dy, free) => live((pl) => ({
@@ -577,24 +579,24 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
         </group>
       ))}
       {/* cada zona dice qué es, además del color */}
-      {plan.zones.map((z) => <FloorLabel key={`t-${z.id}`} rect={z} text="ZONA LIBRE · SIN RACKS" color="#8f1423" y={0.013} />)}
-      {(plan.rackAreas ?? []).map((a) => <FloorLabel key={`t-${a.id}`} rect={a} text="ZONA DE RACKS" color="#1f4f86" y={0.006} />)}
-      {(plan.aisles ?? []).map((a) => <FloorLabel key={`t-${a.id}`} rect={a} text="PASILLO" color="#5c4300" y={0.009} />)}
+      {!hidden.zonas && plan.zones.map((z) => <FloorLabel key={`t-${z.id}`} rect={z} text="ZONA LIBRE · SIN RACKS" color="#8f1423" y={0.013} />)}
+      {!hidden.areas && (plan.rackAreas ?? []).map((a) => <FloorLabel key={`t-${a.id}`} rect={a} text="ZONA DE RACKS" color="#1f4f86" y={0.006} />)}
+      {!hidden.pasillos && (plan.aisles ?? []).map((a) => <FloorLabel key={`t-${a.id}`} rect={a} text="PASILLO" color="#5c4300" y={0.009} />)}
       {/* por qué un rack está en rojo: el motivo, arriba del rack */}
-      {shown.filter(({ placement: p }) => issues[p.id]).slice(0, 80).map(({ placement: p, structure }) => {
+      {!hidden.racks && shown.filter(({ placement: p }) => issues[p.id]).slice(0, 80).map(({ placement: p, structure }) => {
         const b = placementRect(p)
         return <IssueTag key={`why-${p.id}`} text={issues[p.id]} size={tag} at={[m(b.x + b.w / 2), m(structure.config.height) + tag * 0.9, m(b.y + b.h / 2)]} />
       })}
       {size && <PasteGhost size={size} others={placements} defaultHeight={racks[0]?.structure.config.height ?? 6000} />}
 
       {/* zonas de racks (tinte azul) y pasillos marcados (amarillo) sobre el piso */}
-      {(plan.rackAreas ?? []).map((a) => (
+      {!hidden.areas && (plan.rackAreas ?? []).map((a) => (
         <mesh key={a.id} material={isSel('area', a.id) ? MAT.areaSelected : MAT.area} rotation-x={-Math.PI / 2} position={[m(a.x + a.w / 2), 0.004, m(a.y + a.d / 2)]}
           {...drag({ kind: 'area', id: a.id }, (dx, dy, free) => live((pl) => updateRect(pl, 'area', a.id, () => ({ x: snapTo(a.x + dx, free), y: snapTo(a.y + dy, free) }))))}>
           <planeGeometry args={[m(a.w), m(a.d)]} />
         </mesh>
       ))}
-      {(plan.aisles ?? []).map((a) => (
+      {!hidden.pasillos && (plan.aisles ?? []).map((a) => (
         <mesh key={a.id} renderOrder={2} material={isSel('aisle', a.id) ? MAT.aisleSelected : MAT.aisle} rotation-x={-Math.PI / 2} position={[m(a.x + a.w / 2), 0.007, m(a.y + a.d / 2)]}
           {...drag({ kind: 'aisle', id: a.id }, (dx, dy, free) => live((pl) => updateRect(pl, 'aisle', a.id, () => ({ x: snapTo(a.x + dx, free), y: snapTo(a.y + dy, free) }))))}>
           <planeGeometry args={[m(a.w), m(a.d)]} />
@@ -602,7 +604,7 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
       ))}
 
       {/* muchos racks: en lote, con una sola malla invisible para tocarlos y arrastrarlos */}
-      {simple && <>
+      {simple && !hidden.racks && <>
         <RackInstances racks={shown} showLoads={showLoads} onStats={onStats} />
         <RackHitInstances racks={shown} placements={shownPlacements}
           onDown={(e, p) => drag({ kind: 'rack', id: p.id }, (dx, dy, free) => live((pl) => (size ? moveRackWithin(freezeRacks(pl, placements), p.id, snapTo(p.x + dx, free), snapTo(p.y + dy, free), size) : moveRack(freezeRacks(pl, placements), p.id, snapTo(p.x + dx, free), snapTo(p.y + dy, free))))).onPointerDown(e)} />
@@ -619,11 +621,11 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
 
       {/* pocos racks: el modelo con todo el detalle y, encima, una caja invisible para tocarlo y arrastrarlo */}
       {/* todos juntos: horneados (se ven igual, en pocas pasadas); uno visto solo: vivo, para tocar sus piezas */}
-      {!simple && (shown !== racks
+      {!simple && !hidden.racks && (shown !== racks
         ? shown.map((r) => <PickableRack key={r.placement.id} rack={r} showLoads={showLoads} />)
         : <BakedRacks racks={shown} showLoads={showLoads} />)}
       {/* viendo un rack solo no hay caja para agarrarlo: se tocan sus piezas (vigas y parantes) */}
-      {!simple && shown === racks && shown.map(({ placement: p, structure }) => {
+      {!simple && !hidden.racks && shown === racks && shown.map(({ placement: p, structure }) => {
         const b = placementRect(p)
         const H = m(structure.config.height) + 0.02
         const mat = isRackSel(p.id) ? MAT.rackSelected : issues[p.id] ? MAT.rackIssue : MAT.rackHit

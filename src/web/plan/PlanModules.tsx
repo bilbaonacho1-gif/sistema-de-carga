@@ -21,6 +21,7 @@ const LAYERS: { id: PlanLayer | 'cotas'; label: string }[] = [
   { id: 'cotasPropias', label: 'Cotas propias' },
   { id: 'textos', label: 'Textos' },
   { id: 'simbolos', label: 'Símbolos' },
+  { id: 'paredes', label: 'Paredes del depósito' },
   { id: 'columnas', label: 'Columnas' },
   { id: 'tabiques', label: 'Tabiques' },
   { id: 'portones', label: 'Portones' },
@@ -36,7 +37,7 @@ export function LayersPanel() {
   const { hidden, toggleLayer, showCotas, setShowCotas } = usePlan()
   return (
     <div className="layers">
-      <p className="muted small">Apagá lo que no quieras ver. No se borra nada: también sale así al exportar.</p>
+      <p className="muted small">Apagá lo que no quieras ver, en el plano y en el 3D. No se borra nada: también sale así al exportar.</p>
       {LAYERS.map((l) => {
         const on = l.id === 'cotas' ? showCotas : !hidden[l.id]
         return (
