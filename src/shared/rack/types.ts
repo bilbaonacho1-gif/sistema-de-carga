@@ -120,6 +120,11 @@ export interface AccessoryConfig {
   guardrailType: GuardrailType
   /** Malla de fondo (anticaída) en la cara de atrás de cada módulo. */
   backMesh: boolean
+  /**
+   * Lo de cada nivel de vigas por separado (de abajo hacia arriba: 0 = Viga 1). Lo que no se elige
+   * para un nivel, es como el resto (los valores de arriba).
+   */
+  levels?: LevelAccessories[]
   /** Carteles de fila en las cabeceras (la letra o el número de cada fila). */
   rowSigns: boolean
   /** Guía en el piso a lo largo de cada fila, para el autoelevador. */
@@ -310,6 +315,13 @@ export interface RackWarning {
   message: string
 }
 
+/** Piso, travesaños y malla de fondo de un nivel de vigas (sin valor: como el resto). */
+export interface LevelAccessories {
+  decking?: 'none' | 'wood' | 'mesh' | 'steel'
+  palletSupports?: boolean
+  backMesh?: boolean
+}
+
 export interface ComponentCounts {
   frames: number
   uprights: number
@@ -329,6 +341,12 @@ export interface ComponentCounts {
   deckPanels: number
   palletSupports: number
   backMesh: number
+  /** Pisos por tipo (deckPanels es el total). */
+  deckWood: number
+  deckMesh: number
+  deckSteel: number
+  /** Mallas de fondo de un solo nivel (cuando no todos los niveles la llevan). */
+  backMeshLevels: number
   rowSigns: number
   floorGuides: number
 }

@@ -6,6 +6,7 @@
  * únicamente las piezas nuevas (que entran animadas) y las existentes se reubican.
  * Cada bastidor usa su propia altura y cada módulo su largo de viga, niveles y viga.
  */
+import { levelBackMesh, levelDecking, levelSupports, meshByLevel } from '../../shared/rack/levelAccessories'
 import { createContext, useContext, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { DESIGN_RULES, VISUAL } from '../../shared/rack/technicalSpecs'
@@ -254,12 +255,13 @@ function Module({ mod, structure, pallets, slots, isNew, delay, prevLevels }: {
         {beamLevels.map((lv, plane) => (
           <Animated key={lv.index} position={[0, m(lv.elevation), 0]} appear={mounting ? 'none' : 'drop'} delay={levelDelay(lv)}>
             <BeamLevel structure={structure} mod={mod} plane={plane} />
-            {acc.decking !== 'none' && (
-              <mesh material={acc.decking === 'wood' ? MATERIALS.wood : acc.decking === 'steel' ? STEEL_DECK : MATERIALS.mesh} position={[W / 2, m(VISUAL.deck.thickness) / 2, -D / 2]} receiveShadow>
+            {/* el piso y los travesaños de este nivel (cada nivel puede llevar lo suyo) */}
+            {levelDecking(acc, plane) !== 'none' && (
+              <mesh material={levelDecking(acc, plane) === 'wood' ? MATERIALS.wood : levelDecking(acc, plane) === 'steel' ? STEEL_DECK : MATERIALS.mesh} position={[W / 2, m(VISUAL.deck.thickness) / 2, -D / 2]} receiveShadow>
                 <boxGeometry args={[W - 0.02, m(VISUAL.deck.thickness), D - 0.02]} />
               </mesh>
             )}
-            {acc.palletSupports && slots.filter((p) => p.level === lv.index).flatMap((p) =>
+            {levelSupports(acc, plane) && slots.filter((p) => p.level === lv.index).flatMap((p) =>
               [-1, 1].map((k) => (
                 <mesh key={`${p.id}-${k}`} material={MATERIALS.galvanized} position={[m(p.x - mod.xStart) + k * m(pallet.front) / 3, 0.015, -D / 2]}>
                   <boxGeometry args={[0.04, 0.03, D]} />
@@ -269,8 +271,8 @@ function Module({ mod, structure, pallets, slots, isNew, delay, prevLevels }: {
         ))}
       </Animated>
 
-      {/* malla de fondo anticaída: en la cara de atrás, desde la primera viga hasta arriba */}
-      {acc.backMesh && beamLevels.length > 0 && (() => {
+      {/* malla de fondo anticaída: en la cara de atrás, desde la primera viga hasta arriba; o nivel por nivel */}
+      {!meshByLevel(acc) && acc.backMesh && beamLevels.length > 0 && (() => {
         const y0 = m(beamLevels[0].elevation), h = Math.max(0.3, H - y0 - 0.1)
         return (
           <mesh material={MATERIALS.mesh} position={[W / 2, y0 + h / 2, -D - 0.015]}>
@@ -278,6 +280,16 @@ function Module({ mod, structure, pallets, slots, isNew, delay, prevLevels }: {
           </mesh>
         )
       })()}
+      {meshByLevel(acc) && beamLevels.map((lv, plane) => {
+        if (!levelBackMesh(acc, plane)) return null
+        const y0 = m(lv.elevation), y1 = plane + 1 < beamLevels.length ? m(beamLevels[plane + 1].elevation) - 0.02 : Math.max(H - 0.1, y0 + m(lv.loadHeight) + 0.25)
+        const h = Math.max(0.2, y1 - y0)
+        return (
+          <mesh key={`malla${plane}`} material={MATERIALS.mesh} position={[W / 2, y0 + h / 2, -D - 0.015]}>
+            <planeGeometry args={[W - 0.04, h, Math.max(4, Math.round(W / 0.15)), Math.max(3, Math.round(h / 0.15))]} />
+          </mesh>
+        )
+      })}
 
       {cross && <>
         <Bar a={[0.03, 0.25, -D - 0.02]} b={[W - 0.03, H - 0.2, -D - 0.02]} size={0.025} material={MATERIALS.brace} />
@@ -297,7 +309,8 @@ function Module({ mod, structure, pallets, slots, isNew, delay, prevLevels }: {
         const d = mounting
           ? delay + 0.4 + p.level * 0.08 + p.slot * 0.05
           : p.level >= prevLevels ? (p.level - prevLevels) * 0.15 + 0.3 : 0.05 + p.slot * 0.05
-        const deckLift = lv.hasBeam && acc.decking !== 'none' ? m(VISUAL.deck.thickness) : 0
+        const plane = mod.levels.slice(0, p.level).filter((l) => l.hasBeam).length
+        const deckLift = lv.hasBeam && levelDecking(acc, plane) !== 'none' ? m(VISUAL.deck.thickness) : 0
         return (
           <Animated key={p.id} position={[m(p.x - mod.xStart), m(p.elevation) + deckLift, -D / 2]} appear="drop" delay={d} duration={0.45}>
             <PalletLoad structure={structure} loadHeight={lv.loadHeight} />

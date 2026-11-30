@@ -256,3 +256,31 @@ describe('garra de cada viga', () => {
     expect(calculateRackStructure({ ...base, levelClaws: ['cualquiera' as 'tope'] }).config.levelClaws).toBeUndefined()
   })
 })
+
+describe('accesorios nivel por nivel', () => {
+  it('cada nivel elige su piso, travesaños y malla de fondo', async () => {
+    const { calculateRackStructure } = await import('./calculateRackStructure')
+    const base: RackConfiguration = { ...DEFAULT_CONFIGURATION, levels: 3, floorStorage: true, positions: 4 }
+    const a = calculateRackStructure(base)
+    const planes = a.modules[0].levels.filter((l) => l.hasBeam).length
+    const ppm = a.modules[0].palletsPerModule
+    const mods = a.modules.length
+    // la de arriba con madera, las de abajo sin nada
+    const top = planes - 1
+    const levels = Array.from({ length: planes }, (_, i) => (i === top ? { decking: 'wood' as const, backMesh: true } : {}))
+    const s = calculateRackStructure({ ...base, accessories: { ...base.accessories, decking: 'none', levels } })
+    expect(s.counts.deckWood).toBe(ppm * mods)
+    expect(s.counts.deckMesh).toBe(0)
+    expect(s.counts.backMeshLevels).toBe(mods)
+    expect(s.counts.backMesh).toBe(0)
+    const codes = s.materials.map((l) => l.code)
+    expect(codes).toContain('PISO-MAD')
+    expect(codes).toContain('MALLA-FONDO-NIVEL')
+    // todos con malla menos el de arriba
+    const t = calculateRackStructure({ ...base, accessories: { ...base.accessories, decking: 'mesh', levels: levels.map((_, i) => (i === top ? { decking: 'none' as const } : {})) } })
+    expect(t.counts.deckMesh).toBe(ppm * mods * (planes - 1))
+    expect(t.counts.deckWood).toBe(0)
+    // basura se ignora
+    expect(calculateRackStructure({ ...base, accessories: { ...base.accessories, levels: [{ decking: 'oro' as 'wood' }] } }).config.accessories?.levels).toBeUndefined()
+  })
+})

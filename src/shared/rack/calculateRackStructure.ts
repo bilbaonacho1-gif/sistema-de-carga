@@ -8,6 +8,7 @@
  * Una fila se arma tramo por tramo: cada tramo tiene su altura, largo de viga y niveles.
  * Los módulos vecinos comparten el pórtico del medio, que toma la altura mayor.
  */
+import { levelBackMesh, levelDecking, levelSupports, meshByLevel, sanitizeLevels } from './levelAccessories'
 import { buildMaterials } from './bom'
 import {
   BEAM_PROFILES, DEFAULT_ACCESSORIES, DESIGN_RULES, OFFICIAL_REFERENCE, PAINT_COLORS, PALLET_TYPES, UPRIGHT_PROFILES,
@@ -53,6 +54,7 @@ function sanitizeAccessories(a: Partial<AccessoryConfig> | undefined): Accessory
     protectorType: ['angulo', 'u', 'poste', 'bajo'].includes(x.protectorType) ? x.protectorType : DEFAULT_ACCESSORIES.protectorType,
     guardrailType: ['baranda', 'arco'].includes(x.guardrailType) ? x.guardrailType : DEFAULT_ACCESSORIES.guardrailType,
     backMesh: !!x.backMesh,
+    levels: sanitizeLevels(x.levels),
     rowSigns: !!x.rowSigns,
     floorGuide: !!x.floorGuide,
     beamColor: paint(x.beamColor, DEFAULT_ACCESSORIES.beamColor),
@@ -413,7 +415,15 @@ export function calculateRackStructure(
   /* ---- 8. Piezas y accesorios ---- */
   const pairs = layout.backToBack ? Math.floor(layout.rows / 2) : 0
   const beamCount = allModules.reduce((n, mod) => n + mod.levels.filter((l) => l.hasBeam).length * rules.beamsPerLevel(), 0)
-  const beamPositions = allModules.reduce((n, mod) => n + mod.levels.filter((l) => l.hasBeam).length * mod.palletsPerModule, 0)
+  // lo de cada nivel de vigas: cuántas posiciones llevan cada piso y travesaños, y cuántas mallas de un nivel
+  const byLevel = { wood: 0, mesh: 0, steel: 0, supports: 0, meshPanels: 0 }
+  for (const mod of allModules)
+    mod.levels.filter((l) => l.hasBeam).forEach((_, plane) => {
+      const d = levelDecking(acc, plane)
+      if (d !== 'none') byLevel[d] += mod.palletsPerModule
+      if (levelSupports(acc, plane)) byLevel.supports += mod.palletsPerModule
+      if (levelBackMesh(acc, plane)) byLevel.meshPanels++
+    })
   const rowBlocks = layout.backToBack ? Math.ceil(layout.rows / 2) : layout.rows
   const tiedJoins = layout.backToBack ? pairs : layout.rows - 1
   const protectorsPerRow = acc.protectors === 'all' ? framesPerRow : acc.protectors === 'ends' ? Math.min(2, framesPerRow) : 0
@@ -434,10 +444,13 @@ export function calculateRackStructure(
     topTies: acc.topTies ? tiedJoins * framesPerRow : 0,
     crossBraces: acc.crossBracing ? layout.rows * Math.max(1, Math.ceil(totalModules / R.modulesPerCrossBrace)) : 0,
     capacitySigns: acc.capacitySigns ? layout.rows * totalModules : 0,
-    deckPanels: acc.decking !== 'none' ? beamPositions : 0,
-    palletSupports: acc.palletSupports ? beamPositions * R.supportsPerPallet : 0,
-    // una malla por módulo y por fila, en la cara de atrás
-    backMesh: acc.backMesh ? layout.rows * totalModules : 0,
+    // piso y travesaños: nivel por nivel (cada nivel puede tener lo suyo)
+    deckPanels: byLevel.wood + byLevel.mesh + byLevel.steel,
+    deckWood: byLevel.wood, deckMesh: byLevel.mesh, deckSteel: byLevel.steel,
+    palletSupports: byLevel.supports * R.supportsPerPallet,
+    // una malla por módulo y por fila, en la cara de atrás; o, si se eligió nivel por nivel, una por nivel
+    backMesh: !meshByLevel(acc) && acc.backMesh ? layout.rows * totalModules : 0,
+    backMeshLevels: meshByLevel(acc) ? byLevel.meshPanels : 0,
     // un cartel en cada cabecera y una guía por fila
     rowSigns: acc.rowSigns ? layout.rows * 2 : 0,
     floorGuides: acc.floorGuide ? layout.rows : 0,
