@@ -136,8 +136,9 @@ export function PlanDepotData() {
           <Button size="sm" onClick={() => commit(removeOutside)}>Quitar lo que quedó afuera</Button>
         </div>
       )}
-      <NumberStepper label="Altura de las paredes" meters value={plan.wallHeight} min={2500} max={20_000} step={1000} typedStep={10}
-        onChange={(wallHeight) => commit((p) => ({ ...p, wallHeight }))} />
+      <NumberStepper label="Altura de las paredes" meters value={plan.wallHeight} min={0} max={20_000} step={1000} typedStep={10}
+        onChange={(wallHeight) => commit((p) => ({ ...p, wallHeight }))}
+        hint={plan.wallHeight === 0 ? 'Sin paredes: en el 3D el depósito se ve abierto desde cualquier lado.' : 'Con 0 no hay paredes y en el 3D se ve todo desde cualquier lado.'} />
       <NumberStepper label="Espesor de las paredes" meters value={plan.wallThickness} min={100} max={600} step={10}
         onChange={(wallThickness) => commit((p) => ({ ...p, wallThickness }))} />
 
@@ -264,7 +265,7 @@ export function Selection({ racks: layerRacks = [] }: { racks?: RackPlacement[] 
         </div>
         <NumberStepper label="Espesor" meters value={w.thickness} min={50} max={600} step={10}
           onChange={(thickness) => commit((pl) => ({ ...pl, walls: pl.walls.map((x) => (x.id === w.id ? { ...x, thickness } : x)) }))} />
-        <NumberStepper label="Alto" meters value={Math.min(plan.wallHeight, w.height ?? 3000)} min={500} max={plan.wallHeight} step={500} typedStep={10}
+        <NumberStepper label="Alto" meters value={wallTall(plan, w)} min={0} max={roofMax(plan)} step={500} typedStep={10}
           onChange={(height) => commit((pl) => ({ ...pl, walls: pl.walls.map((x) => (x.id === w.id ? { ...x, height } : x)) }))} />
         <Button size="sm" variant="ghost" icon={Trash2} onClick={() => del((pl) => removeItem(pl, 'wall', w.id))}>Quitar tabique</Button>
       </div>
@@ -288,7 +289,7 @@ export function Selection({ racks: layerRacks = [] }: { racks?: RackPlacement[] 
             onChange={(v) => upd({ t: Math.min(1, Math.max(0, (v + d.width / 2) / (L || 1))) })}
             hint={`Desde la esquina ${d.edge + 1} hasta el borde del portón.`} />
         })()}
-        <NumberStepper label="Alto" meters value={d.height} min={2000} max={plan.wallHeight} step={500} typedStep={10} onChange={(height) => upd({ height })} />
+        <NumberStepper label="Alto" meters value={d.height} min={2000} max={roofMax(plan)} step={500} typedStep={10} onChange={(height) => upd({ height })} />
         <Button size="sm" variant="ghost" icon={Trash2} onClick={() => del((pl) => removeItem(pl, 'door', d.id))}>Quitar portón</Button>
       </div>
     )
@@ -538,6 +539,11 @@ function AreaModule({ value, onChange }: { value: string | undefined; onChange(v
   )
 }
 
+/** Hasta dónde pueden subir un tabique o un portón: el alto de las paredes (sin paredes, 20 m). */
+const roofMax = (plan: Plan) => (plan.wallHeight > 0 ? plan.wallHeight : 20_000)
+/** El alto de un tabique: el suyo, o 3 m; nunca más que las paredes (si hay). */
+const wallTall = (plan: Plan, w: Plan['walls'][number]) => Math.min(roofMax(plan), w.height ?? 3000)
+
 /* ------------------------------ Varias cosas juntas ------------------------------ */
 
 const same = (vals: number[]) => vals.every((v) => v === vals[0])
@@ -557,7 +563,7 @@ function GroupFields({ items }: { items: PickItem[] }) {
   const wallIds = ids('wall'), walls = plan.walls.filter((w) => wallIds.has(w.id))
   if (walls.length > 1) {
     const lens = walls.map((w) => Math.round(Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y)))
-    const heights = walls.map((w) => Math.min(plan.wallHeight, w.height ?? 3000))
+    const heights = walls.map((w) => wallTall(plan, w))
     const each = (fn: (w: (typeof walls)[number]) => Partial<(typeof walls)[number]>) => commit((pl) => ({ ...pl, walls: pl.walls.map((w) => (wallIds.has(w.id) ? { ...w, ...fn(w) } : w)) }))
     out.push(
       <fieldset key="w" className="group-fields">
@@ -565,7 +571,7 @@ function GroupFields({ items }: { items: PickItem[] }) {
         <NumberStepper label="Largo" meters value={lens[0]} min={100} max={500_000} step={1000} typedStep={10} hint={differ(lens)}
           onChange={(v) => each((w) => { const L = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y) || 1, k = v / L; return { b: { x: Math.round(w.a.x + (w.b.x - w.a.x) * k), y: Math.round(w.a.y + (w.b.y - w.a.y) * k) } } })} />
         <NumberStepper label="Espesor" meters value={walls[0].thickness} min={50} max={600} step={10} hint={differ(walls.map((w) => w.thickness))} onChange={(thickness) => each(() => ({ thickness }))} />
-        <NumberStepper label="Alto" meters value={heights[0]} min={500} max={plan.wallHeight} step={500} typedStep={10} hint={differ(heights)} onChange={(height) => each(() => ({ height }))} />
+        <NumberStepper label="Alto" meters value={heights[0]} min={0} max={roofMax(plan)} step={500} typedStep={10} hint={differ(heights)} onChange={(height) => each(() => ({ height }))} />
       </fieldset>,
     )
   }
@@ -594,7 +600,7 @@ function GroupFields({ items }: { items: PickItem[] }) {
       <fieldset key="d" className="group-fields">
         <legend>{plural2(doors.length, 'portón', 'portones')}</legend>
         <NumberStepper label="Ancho" meters value={doors[0].width} min={800} max={12_000} step={500} typedStep={10} hint={differ(doors.map((d) => d.width))} onChange={(width) => each({ width })} />
-        <NumberStepper label="Alto" meters value={doors[0].height} min={2000} max={plan.wallHeight} step={500} typedStep={10} hint={differ(doors.map((d) => d.height))} onChange={(height) => each({ height })} />
+        <NumberStepper label="Alto" meters value={doors[0].height} min={2000} max={roofMax(plan)} step={500} typedStep={10} hint={differ(doors.map((d) => d.height))} onChange={(height) => each({ height })} />
       </fieldset>,
     )
   }

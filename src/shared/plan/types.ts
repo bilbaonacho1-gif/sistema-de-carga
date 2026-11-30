@@ -163,6 +163,7 @@ export interface ModulePieces {
 
 export interface Plan {
   outline: PlanOutline
+  /** Alto de las paredes del contorno (mm). 0 = sin paredes: el depósito se ve abierto desde cualquier lado. */
   wallHeight: number
   wallThickness: number
   columns: PlanColumn[]

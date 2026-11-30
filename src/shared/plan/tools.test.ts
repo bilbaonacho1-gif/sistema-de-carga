@@ -29,6 +29,12 @@ describe('revisión del plano', () => {
     expect(checks.find((c) => /techo/.test(c.text))?.target).toEqual({ kind: 'rack', id: 'r1' })
   })
 
+  it('sin paredes (alto 0) no hay techo: no avisa que los racks lo tocan', () => {
+    const plan = { ...rectanglePlan(30_000, 20_000), wallHeight: 0 }
+    const checks = planChecks(plan, { racks: [{ placement: rack({ y: 12_000 }), height: 12_000 }], issues: {}, aisle: 3000 })
+    expect(checks.some((c) => /techo/.test(c.text))).toBe(false)
+  })
+
   it('sin problemas, sólo quedan consejos', () => {
     const plan = { ...rectanglePlan(30_000, 20_000), symbols: [{ id: 's', x: 1, y: 1, kind: 'salida' as const }, { id: 'm', x: 2, y: 2, kind: 'matafuego' as const }], doors: [{ id: 'd', edge: 0, t: 0.9, width: 3000, height: 4000 }] }
     const checks = planChecks(plan, { racks: [{ placement: rack({ y: 12_000 }), height: 6000 }], issues: {}, aisle: 3000 })

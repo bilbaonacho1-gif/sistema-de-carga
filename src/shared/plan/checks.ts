@@ -36,7 +36,8 @@ export function planChecks(plan: Plan, input: CheckInput): PlanCheck[] {
   const bad = Object.keys(issues)
   if (bad.length) out.push({ level: 'error', text: `${bad.length === 1 ? 'Hay 1 rack' : `Hay ${bad.length} racks`} con problemas: ${issues[bad[0]].toLowerCase()}${bad.length > 1 ? ', entre otros' : ''}.`, target: { kind: 'rack', id: bad[0] } })
 
-  const tall = racks.filter((r) => r.height > plan.wallHeight - ROOF_CLEARANCE)
+  // sin paredes (alto 0) no hay techo contra el cual medir
+  const tall = plan.wallHeight > 0 ? racks.filter((r) => r.height > plan.wallHeight - ROOF_CLEARANCE) : []
   if (tall.length) out.push({
     level: 'error',
     text: `${tall.length === 1 ? 'Un rack' : `${tall.length} racks`} de ${metros(tall[0].height)} no ${tall.length === 1 ? 'deja' : 'dejan'} ${metros(ROOF_CLEARANCE)} libres bajo el techo de ${metros(plan.wallHeight)}.`,

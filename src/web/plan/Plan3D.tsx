@@ -396,6 +396,8 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
   }, [poly])
   const placements: RackPlacement[] = useMemo(() => racks.map((r) => r.placement), [racks])
   sceneRacks = placements
+  // las columnas llegan hasta el techo; sin paredes, un poco más arriba que el rack más alto (o 6 m)
+  const columnH = plan.wallHeight > 0 ? plan.wallHeight : Math.max(6000, ...racks.map((r) => r.structure.config.height + 1000))
   // "ver solo este": se dibujan sólo los racks aislados (los cambios se siguen haciendo sobre todos)
   const isolate = usePlan((s) => s.isolate)
   const shown = useMemo(() => {
@@ -464,18 +466,19 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
       ))}
 
       {/* paredes del contorno (viendo un rack solo, no están: taparían el rack) */}
-      {shown === racks && <mesh geometry={ring} material={MAT.wall} castShadow />}
+      {shown === racks && plan.wallHeight > 0 && <mesh geometry={ring} material={MAT.wall} castShadow />}
 
       {/* esquinas del contorno: se arrastran para cambiar la forma del depósito */}
       {plan.outline.points.map((p, i) => (
-        <mesh key={`v${i}`} position={[m(p.x), m(plan.wallHeight) + handle * 0.6, m(p.y)]} material={isSel('vertex', i) ? MAT.selected : MAT.handle}
+        <mesh key={`v${i}`} position={[m(p.x), m(Math.max(plan.wallHeight, 0)) + handle * 0.6, m(p.y)]} material={isSel('vertex', i) ? MAT.selected : MAT.handle}
           {...drag({ kind: 'vertex', index: i }, (dx, dy, free) => live((pl) => moveVertex(pl, i, { x: snapTo(p.x + dx, free), y: snapTo(p.y + dy, free) })))}>
           <cylinderGeometry args={[handle, handle, handle * 1.2, 20]} />
         </mesh>
       ))}
 
       {/* portones: un panel amarillo sobre la pared; se corren a lo largo de ella */}
-      {plan.doors.map((d) => {
+      {/* sin paredes no hay portones a la vista (quedan guardados para cuando vuelvan las paredes) */}
+      {plan.wallHeight > 0 && plan.doors.map((d) => {
         const e = es[d.edge]
         if (!e) return null
         const c = pointOnEdge(e, d.t)
@@ -494,8 +497,9 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
       {plan.walls.map((w) => {
         const len = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y)
         if (len < 1) return null
-        // alto propio del tabique, o 3 m (sin pasar el alto de las paredes)
-        const h = Math.min(plan.wallHeight, w.height ?? 3000)
+        // alto propio del tabique, o 3 m (sin pasar el alto de las paredes, si hay); con alto 0 queda sólo en el plano
+        const h = Math.min(plan.wallHeight > 0 ? plan.wallHeight : Infinity, w.height ?? 3000)
+        if (h <= 0) return null
         return (
           <mesh key={w.id} material={isSel('wall', w.id) ? MAT.selected : MAT.inner} position={[m((w.a.x + w.b.x) / 2), m(h) / 2, m((w.a.y + w.b.y) / 2)]}
             rotation-y={-Math.atan2(w.b.y - w.a.y, w.b.x - w.a.x)} castShadow receiveShadow
@@ -513,13 +517,13 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
 
       {/* columnas */}
       {plan.columns.map((c) => (
-        <mesh key={c.id} material={isSel('column', c.id) ? MAT.selected : MAT.column} position={[m(c.x), m(plan.wallHeight) / 2, m(c.y)]} castShadow
+        <mesh key={c.id} material={isSel('column', c.id) ? MAT.selected : MAT.column} position={[m(c.x), m(columnH) / 2, m(c.y)]} castShadow
           {...drag({ kind: 'column', id: c.id }, (dx, dy, free) => live((pl) => ({
             ...pl, columns: pl.columns.map((x) => (x.id === c.id ? { ...x, x: snapTo(c.x + dx, free), y: snapTo(c.y + dy, free) } : x)),
           })))}>
           {c.shape === 'round'
-            ? <cylinderGeometry args={[m(c.w) / 2, m(c.w) / 2, m(plan.wallHeight), 24]} />
-            : <boxGeometry args={[m(c.w), m(plan.wallHeight), m(c.d)]} />}
+            ? <cylinderGeometry args={[m(c.w) / 2, m(c.w) / 2, m(columnH), 24]} />
+            : <boxGeometry args={[m(c.w), m(columnH), m(c.d)]} />}
         </mesh>
       ))}
 
