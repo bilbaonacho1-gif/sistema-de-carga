@@ -827,7 +827,8 @@ function FlyControls({ center, span, half }: { center: THREE.Vector3; span: numb
     const ndcOf = (e: MouseEvent) => { const r = el.getBoundingClientRect(); return new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1) }
     // doble clic: ir hasta lo que se tocó y dejarlo de centro
     const dbl = (e: MouseEvent) => {
-      if (usePlan.getState().walk) return
+      // con Ctrl o Shift se están eligiendo varias cosas: dos clics seguidos no son para ir hasta ahí
+      if (usePlan.getState().walk || e.ctrlKey || e.shiftKey || e.metaKey) return
       ray.setFromCamera(ndcOf(e), camera)
       const hit = ray.intersectObjects(scene.children, true).find((h) => h.object.visible && h.point.y > -0.5)
       const floor = new THREE.Vector3()
