@@ -5,7 +5,7 @@
  * cuántos racks entran en ESE depósito (filas, pasillos, columnas y zonas) y todo lo demás
  * (materiales, presupuesto) sale del depósito completo.
  */
-import { AlertTriangle, BookmarkPlus, Eye, Save, ChevronLeft, ClipboardPaste, ChevronRight, Download, Lightbulb, Mail, Phone, Plus, Trash2 } from 'lucide-react'
+import { AlertTriangle, BookmarkPlus, Eye, Printer, Save, ChevronLeft, ClipboardPaste, ChevronRight, Download, Lightbulb, Mail, Phone, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { buildDepot, moduleSize, type Depot } from '../shared/plan/depot'
 import { planArea } from '../shared/plan/geometry'
@@ -14,7 +14,7 @@ import { addRack, freezeRacks, rackSelection } from '../shared/plan/racks'
 import { calculateRackStructure } from '../shared/rack/calculateRackStructure'
 import { beamCapacityForSpan } from '../shared/rack/rules'
 import { CONTACT, DESIGN_RULES, OFFICIAL_REFERENCE } from '../shared/rack/technicalSpecs'
-import { moduleKits, moduleSplit } from '../shared/rack/kits'
+import { moduleKits } from '../shared/rack/kits'
 import { activeModuleId, addModule, addSavedModule, defaultModuleId, MAX_MODULES, moduleColor, moduleList, packModule, readSavedModule, removeModule, renameModule, selectModule } from '../shared/rack/modules'
 import { typeOf } from '../shared/plan/racks'
 import { beamName, isOwnProfile, PIECE_LIMITS as P, profilesOf, uprightName } from '../shared/rack/profiles'
@@ -35,6 +35,8 @@ import { StartProjectContext } from '../web/plan/startContext'
 import { useToast } from '../web/components/overlays'
 import { canEdit, clientLink, clientLinkCode, CloudError, deleteModule, listModules, saveModule, useAuth, type SavedModuleInfo } from './cloud'
 import { requestSave, saveAsNew, saveNow, useProject } from './projects'
+import { depotBreakdown } from '../shared/plan/breakdown'
+import { downloadReportCsv, openReport } from './report'
 import { metros, metrosNum } from '../shared/units'
 
 const L = DESIGN_RULES.limits
@@ -793,18 +795,56 @@ function SummaryStep({ depot }: { depot: Depot }) {
     const mine = depot.layout.placements.filter((p) => typeOf(p, size) === m.id)
     return [`Módulo ${m.name}`, `${fmt(mine.reduce((n, p) => n + p.modules * (p.pair ? 2 : 1), 0))} en ${plural(mine.reduce((n, p) => n + (p.pair ? 2 : 1), 0), 'fila', 'filas')} · ${kg(m.spec.palletWeight ?? config.palletWeight)} por pallet`]
   }) : []
+  // el desglose de la obra entera: pórticos con sus columnas, bases y riendas, vigas, etc.
+  const b = useMemo(() => depotBreakdown(depot.racks, (r) => {
+    const id = typeOf(r.placement, size) ?? defaultModuleId(config)
+    return { id, name: list.find((m) => m.id === id)?.name ?? id }
+  }), [depot.racks, size, config]) // eslint-disable-line react-hooks/exhaustive-deps -- list sale de config
+  const project = useProject((st) => st.current?.name) ?? 'Depósito'
+  const plan = usePlan((st) => st.plan)
+  const toast = useToast()
+  const input = () => ({ project, area: planArea(plan.outline), breakdown: b, materials: depot.materials })
+  const file = `desglose-${project.toLowerCase().replace(/[^a-z0-9áéíóúñü]+/gi, '-').replace(/^-|-$/g, '') || 'deposito'}`
   return (
     <div className="cot-fields">
+      <h3 className="desglose__title">Desglose de la obra</h3>
       <KeyValue items={[
-        ['Filas de rack', fmt(depot.layout.rows)],
-        ['Módulos iniciales', fmt(moduleSplit(depot.layout.rows, depot.layout.modules).initial)],
-        ['Módulos adicionales', fmt(moduleSplit(depot.layout.rows, depot.layout.modules).extra)],
+        ['Filas de rack', fmt(b.rows)],
+        ['Módulos', `${fmt(b.modules)} (${fmt(b.initial)} iniciales + ${fmt(b.extra)} adicionales)`],
         ...byModule,
+        ['Pórticos', fmt(b.frames)],
+        ['Columnas', fmt(b.columns)],
+        ['Bases', fmt(b.bases)],
+        ['Riendas diagonales', fmt(b.diagonals)],
+        ['Riendas horizontales', fmt(b.horizontals)],
+        ['Vigas', fmt(b.beams)],
+        ['Pasadores de seguridad', fmt(b.safetyPins)],
+        ['Anclajes al piso', fmt(b.anchorBolts)],
         ['Posiciones', fmt(depot.positions)],
         ['Capacidad estimada', kg(depot.capacity)],
       ]} />
-      <MaterialsList lines={depot.materials} />
-      <Button icon={Download} onClick={() => downloadMaterials(depot.materials, `materiales-deposito-${depot.positions}-posiciones`)} block>Descargar lista (CSV)</Button>
+      {b.frameGroups.length > 0 && (
+        <div className="desglose">
+          <span className="field__label">Pórticos por medida</span>
+          <ul>
+            {b.frameGroups.map((g) => (
+              <li key={`${g.front}-${g.back}-${g.depth}-${g.upright}`}>
+                <strong>{fmt(g.frames)} × {g.front === g.back ? mm(g.front) : `${mm(g.front)} / ${mm(g.back)}`} de alto · {mm(g.depth)} de fondo</strong>
+                <span>{g.upright} · {fmt(g.columns)} columnas · {fmt(g.bases)} bases · {fmt(g.diagonals)} riendas diagonales · {fmt(g.horizontals)} horizontales</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <Button icon={Printer} variant="primary" block onClick={() => { if (!openReport(input())) toast.error('El navegador bloqueó la ventana nueva: permití las ventanas emergentes para este sitio.') }}>
+        Ver e imprimir el desglose (PDF)
+      </Button>
+      <Button icon={Download} onClick={() => downloadReportCsv(input(), file)} block>Descargar el desglose (Excel)</Button>
+      <details className="plan-more">
+        <summary>Lista de materiales completa</summary>
+        <MaterialsList lines={depot.materials} />
+        <Button icon={Download} variant="ghost" onClick={() => downloadMaterials(depot.materials, `materiales-deposito-${depot.positions}-posiciones`)} block>Descargar sólo la lista (CSV)</Button>
+      </details>
       <SaveAtEnd />
     </div>
   )

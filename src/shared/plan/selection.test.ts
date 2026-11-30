@@ -74,3 +74,28 @@ describe('elegir varias cosas a la vez', () => {
     expect(r.selection?.kind).toBe('many')
   })
 })
+
+describe('desglose de la obra', () => {
+  it('cuenta pórticos (con columnas, bases y riendas), vigas y lo de cada módulo, y coincide con la lista de materiales', async () => {
+    const { buildDepot } = await import('./depot')
+    const { depotBreakdown } = await import('./breakdown')
+    const { DEFAULT_CONFIGURATION } = await import('../rack/technicalSpecs')
+    const { DEFAULT_LAYOUT } = await import('./layout')
+    const plan = { ...rectanglePlan(30000, 20000), racks: [rack('a', 2000, 2000), { ...rack('b', 2000, 8000), pair: true, modules: 3 }] }
+    const depot = buildDepot(plan, { ...DEFAULT_CONFIGURATION }, DEFAULT_LAYOUT)
+    const b = depotBreakdown(depot.racks, () => ({ id: 'A', name: 'A' }))
+    // un rack simple de 2 módulos (3 pórticos) y uno doble de 3 (4 + 4 pórticos)
+    expect(b.rows).toBe(3)
+    expect(b.modules).toBe(8)
+    expect(b.frames).toBe(11)
+    expect(b.columns).toBe(22)
+    expect(b.initial).toBe(3)
+    expect(b.extra).toBe(5)
+    expect(b.bases).toBe(depot.counts.basePlates)
+    expect(b.diagonals).toBe(depot.counts.diagonals)
+    expect(b.horizontals).toBe(depot.counts.horizontals)
+    expect(b.beams).toBe(depot.counts.beams)
+    expect(b.byModule[0]).toMatchObject({ name: 'A', rows: 3, modules: 8, frames: 11 })
+    expect(b.positions).toBe(depot.positions)
+  })
+})

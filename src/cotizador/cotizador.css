@@ -386,3 +386,10 @@
 .sectors__list select { min-height: 36px; padding-block: 4px; }
 .sectors__del { display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 8px; background: none; color: var(--ink-2); cursor: pointer; }
 .sectors__del:hover { color: var(--red); background: var(--red-tint); }
+/* Resumen: desglose de la obra */
+.desglose__title { margin: 0; font: 800 15px var(--f-display); text-transform: uppercase; letter-spacing: .04em; color: var(--ink); }
+.desglose { display: grid; gap: 6px; }
+.desglose ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.desglose li { display: grid; gap: 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.desglose li strong { font: 700 13px var(--f-body); color: var(--ink); }
+.desglose li span { font-size: 12px; color: var(--ink-2); }
