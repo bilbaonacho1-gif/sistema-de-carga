@@ -84,6 +84,10 @@ export function CameraRig({ structure, view, viewRequest, margin = 1.08, withDim
     return withDimensions ? expandForDimensions(b, structure) : b
   }, [structure, withDimensions])
   const first = useRef(true)
+  // si el usuario ya movió la cámara (arrastró, voló con el dron o hizo zoom), los cambios del rack no la mueven:
+  // sigue mirando donde la dejó hasta que pida una vista (Frontal, 3D, Ver todo...)
+  const userMoved = useRef(false)
+  const lastBox = useRef<THREE.Box3 | null>(null)
 
   const frame = (dir: THREE.Vector3) => {
     const target = box.getCenter(new THREE.Vector3())
@@ -103,6 +107,7 @@ export function CameraRig({ structure, view, viewRequest, margin = 1.08, withDim
   // vista pedida desde la barra de herramientas
   useEffect(() => {
     if (view === 'free') return
+    userMoved.current = false
     frame(DIRECTIONS[view])
     if ((first.current || reducedMotion) && controls) {
       jump()                    // primera vez (o sin animaciones): ubicar directo
@@ -112,7 +117,11 @@ export function CameraRig({ structure, view, viewRequest, margin = 1.08, withDim
 
   // la estructura cambió de tamaño: re-encuadrar con el ángulo actual
   useEffect(() => {
-    if (!controls || first.current) return
+    const prev = lastBox.current
+    lastBox.current = box.clone()
+    if (!controls || first.current || userMoved.current) return
+    // mismo tamaño (cambió un accesorio, un color, los pallets): no hace falta re-encuadrar
+    if (prev && prev.min.distanceTo(box.min) < 0.05 && prev.max.distanceTo(box.max) < 0.05) return
     frame(camera.position.clone().sub(controls.target).normalize())
     if (reducedMotion) jump()
   }, [box, size.width, size.height])
@@ -122,6 +131,7 @@ export function CameraRig({ structure, view, viewRequest, margin = 1.08, withDim
     if (!controls) return
     const cancel = () => {
       goal.current = null
+      userMoved.current = true
       onUserControl?.()
     }
     controls.addEventListener('start', cancel)
