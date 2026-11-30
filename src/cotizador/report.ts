@@ -32,6 +32,7 @@ function totals(b: Breakdown): [string, string][] {
     ['Vigas', n(b.beams)],
     ['Pasadores de seguridad', n(b.safetyPins)],
     ['Anclajes al piso', n(b.anchorBolts)],
+    ...(b.braces?.length ? [['Arriostres sobre el pasillo', `${n(b.braces.length)} (${n(Math.round(b.braces.reduce((a, x) => a + x, 0) / 100) / 10)} m en total)`] as [string, string]] : []),
     ['Posiciones de pallet', n(b.positions)],
     ['Capacidad estimada', `${n(b.capacity)} kg`],
   ]

@@ -792,7 +792,7 @@ function SummaryStep({ depot }: { depot: Depot }) {
   const project = useProject((st) => st.current?.name) ?? 'Depósito'
   const plan = usePlan((st) => st.plan)
   const toast = useToast()
-  const input = () => ({ project, area: planArea(plan.outline), breakdown: b, materials: depot.materials })
+  const input = () => ({ project, area: planArea(plan.outline), breakdown: { ...b, braces: depot.braces }, materials: depot.materials })
   const file = `desglose-${project.toLowerCase().replace(/[^a-z0-9áéíóúñü]+/gi, '-').replace(/^-|-$/g, '') || 'deposito'}`
   return (
     <div className="cot-fields">
@@ -809,6 +809,7 @@ function SummaryStep({ depot }: { depot: Depot }) {
         ['Vigas', fmt(b.beams)],
         ['Pasadores de seguridad', fmt(b.safetyPins)],
         ['Anclajes al piso', fmt(b.anchorBolts)],
+        ...(depot.braces.length ? [['Arriostres sobre el pasillo', `${fmt(depot.braces.length)} (${metrosNum(depot.braces.reduce((a, x) => a + x, 0))} m en total)`] as [string, string]] : []),
         ['Posiciones', fmt(depot.positions)],
         ['Capacidad estimada', kg(depot.capacity)],
       ]} />

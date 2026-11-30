@@ -12,6 +12,7 @@ import { manualLayout, rackIssues } from './racks'
 import type { Plan, RackPlacement } from './types'
 import { metros } from '../units'
 import { profilesOf } from '../rack/profiles'
+import { braceLines } from './braces'
 
 export interface PlacedRack { placement: RackPlacement; structure: RackStructure }
 
@@ -29,6 +30,17 @@ export interface Depot {
   materials: MaterialLine[]
   /** Piezas de todos los racks juntos (para los accesorios). */
   counts: ComponentCounts
+  /** Arriostres sobre el pasillo: largo de cada uno (mm). */
+  braces: number[]
+}
+
+/** Los arriostres sobre el pasillo en la lista de materiales: uno por largo (redondeado a 5 cm). */
+function braceMaterials(lengths: number[]): MaterialLine[] {
+  const by = new Map<number, number>()
+  for (const l of lengths) { const k = Math.ceil(l / 50) * 50; by.set(k, (by.get(k) ?? 0) + 1) }
+  return [...by].sort((a, b) => a[0] - b[0]).map(([len, qty]) => ({
+    code: `ARRIOSTRE-PASILLO-${len}`, group: 'Estructura', qty, name: 'Arriostre superior sobre el pasillo', detail: `${metros(len)} de largo · une las columnas de dos racks enfrentados`,
+  }))
 }
 
 /** Medidas de un módulo del rack configurado (las que usa la distribución). */
@@ -137,13 +149,15 @@ export function buildDepot(plan: Plan, config: RackConfiguration, options: Layou
   const layout = plan.racks ? manualLayout(plan.racks, size) : autoLayout(plan, size, options)
   const racks = layout.placements.map((placement) => ({ placement, structure: cachedStructure(config, placement) }))
   const positions = racks.reduce((n, r) => n + r.structure.positionsAvailable, 0)
+  const braces = plan.racks ? braceLines(plan, racks, size).map((b) => b.length) : []
   return {
     layout, racks, sample, positions,
     manual: !!plan.racks,
     issues: rackIssues(plan, layout.placements),
     // cada rack con la carga de su módulo
     capacity: racks.reduce((n, r) => n + r.structure.totalCapacity, 0),
-    materials: mergeMaterials(racks.map((r) => r.structure.materials)),
+    materials: mergeMaterials([...racks.map((r) => r.structure.materials), braceMaterials(braces)]),
+    braces,
     counts: sumCounts(racks.map((r) => r.structure.counts), sample.counts),
   }
 }

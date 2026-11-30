@@ -21,6 +21,7 @@ import { fmt } from '../lib/format'
 import { RackModel, RackPickContext, type PickedPart } from '../three/RackModel'
 import { LightModel } from '../three/Animated'
 import { BakedRacks } from './BakedRacks'
+import { braceLines } from '../../shared/plan/braces'
 import { RackInstances, type InstanceStats } from './RackInstances'
 import { EYE_HEIGHT, Forklift, Person } from './Figures'
 import { usePlan } from './planStore'
@@ -639,6 +640,7 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
           {/* el rack elegido va "vivo": con otro toque se elige una viga o un parante suyo (y Supr saca sólo esa pieza) */}
           {pickRack && <PickableRack key={pickRack.placement.id} rack={pickRack} showLoads={showLoads} />}
         </>)}
+      {!hidden.racks && shown === racks && size && <Braces plan={plan} racks={racks} size={size} />}
       {/* viendo un rack solo no hay caja para agarrarlo: se tocan sus piezas (vigas y parantes) */}
       {!simple && !hidden.racks && shown === racks && shown.map(({ placement: p, structure }) => {
         const b = placementRect(p)
@@ -653,6 +655,22 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
       })}
     </>
   )
+}
+
+const BRACE_MAT = new THREE.MeshStandardMaterial({ color: '#c8102e', metalness: 0.25, roughness: 0.55 })
+/** Arriostres sobre el pasillo: un perfil arriba de todo, de la columna de un rack a la del de enfrente. */
+function Braces({ plan, racks, size }: { plan: Plan; racks: PlacedRack[]; size: RackModuleSize }) {
+  const lines = useMemo(() => braceLines(plan, racks, size), [plan, racks, size])
+  return <>{lines.map((l) => {
+    const a = new THREE.Vector3(m(l.a.x), m(l.height) - 0.05, m(l.a.y)), b = new THREE.Vector3(m(l.b.x), m(l.height) - 0.05, m(l.b.y))
+    const mid = a.clone().add(b).multiplyScalar(0.5)
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), b.clone().sub(a).normalize())
+    return (
+      <mesh key={l.brace.id} position={mid} quaternion={q} material={BRACE_MAT} castShadow raycast={() => null}>
+        <boxGeometry args={[a.distanceTo(b) + 0.1, 0.08, 0.05]} />
+      </mesh>
+    )
+  })}</>
 }
 
 /** Cajas invisibles de todos los racks en una sola malla: el toque dice qué rack es (instanceId). */

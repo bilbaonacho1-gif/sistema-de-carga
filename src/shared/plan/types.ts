@@ -218,7 +218,12 @@ export interface Plan {
    * borrar uno, la distribución se copia acá y desde ahí se edita libremente.
    */
   racks?: RackPlacement[]
+  /** Arriostres superiores sobre el pasillo: unen, arriba de todo, un pórtico de un rack con el de enfrente. */
+  braces?: PlanBrace[]
 }
+
+/** Un arriostre sobre el pasillo: de la columna de un pórtico (rack y número de pórtico, de 0) a la del rack de enfrente. */
+export interface PlanBrace { id: string; a: { rack: string; frame: number }; b: { rack: string; frame: number } }
 
 /** Lo que se puede seleccionar en el editor. */
 export type PlanSelection =

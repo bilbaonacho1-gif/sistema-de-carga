@@ -41,6 +41,8 @@ export interface Breakdown {
   frameGroups: FrameGroup[]
   beamGroups: BeamGroup[]
   byModule: ModuleGroup[]
+  /** Arriostres sobre el pasillo: largo de cada uno (mm). Los pone quien arma el desglose (salen del plano). */
+  braces?: number[]
 }
 
 /**

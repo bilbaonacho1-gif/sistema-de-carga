@@ -11,6 +11,7 @@
  *  - Racks (si están a la vista): se arrastran igual; Supr los borra.
  * Rueda o pellizco: zoom. Arrastrar el fondo: mover. Ctrl+Z / Ctrl+Y: deshacer / rehacer.
  */
+import { braceEnds } from '../../shared/plan/braces'
 import { moduleColor } from '../../shared/rack/modules'
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { StartProjectContext } from './startContext'
@@ -870,6 +871,11 @@ export function PlanEditor({ fitRequest, rackLayer }: { fitRequest: number; rack
           return <rect className="no-export" x={b.x - px(6)} y={b.y - px(6)} width={b.w + px(12)} height={b.h + px(12)} fill="none" stroke={BLUE} strokeWidth={px(2.5)} strokeDasharray={`${px(8)} ${px(4)}`} pointerEvents="none" />
         })()}
         {rackLayer && showCotas && !hidden.numeros && !hidden.racks && <PlanRackNotes racks={rackLayer.racks} px={px} />}
+        {/* arriostres sobre el pasillo: de la columna de un rack a la del de enfrente */}
+        {rackLayer && !hidden.racks && (plan.braces ?? []).map((br) => {
+          const e = braceEnds(rackLayer.racks, br, rackLayer.size)
+          return e ? <line key={br.id} x1={e.a.x} y1={e.a.y} x2={e.b.x} y2={e.b.y} stroke={RED} strokeWidth={px(2.5)} strokeDasharray={`${px(10)} ${px(4)} ${px(2)} ${px(4)}`} pointerEvents="none" /> : null
+        })}
 
         {/* tabiques */}
         {!hidden.tabiques && plan.walls.map((w) => (

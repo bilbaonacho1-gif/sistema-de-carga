@@ -9,6 +9,8 @@
 import { AlertTriangle, Focus, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { placementStructure } from '../../shared/plan/depot'
+import { braceTargets } from '../../shared/plan/braces'
+import { newId } from '../../shared/plan/edit'
 import { freezeRacks, guarded, mapRacks, rackSelection, removeRackModule } from '../../shared/plan/racks'
 import type { ModulePieces, RackPlacement } from '../../shared/plan/types'
 import { isOwnProfile, profilesOf } from '../../shared/rack/profiles'
@@ -19,6 +21,7 @@ import { NumberStepper, Switch } from '../components/fields'
 import { Field, Select } from '../components/ui'
 import type { PlanRackLayer } from './PlanEditor'
 import { usePlan, type RackPiece } from './planStore'
+import { rackNames } from './PlanNotes'
 
 const L = DESIGN_RULES.limits
 const OWN: (keyof RackPlacement)[] = ['beamLength', 'frameDepth', 'beamElevations', 'uprightId', 'beamId', 'height', 'mods', 'frameHeights', 'frameParts']
@@ -79,6 +82,60 @@ export function removePickedPiece(piece: RackPiece, rackLayer: PlanRackLayer, s:
   return true
 }
 
+/**
+ * Arriostre sobre el pasillo desde este pórtico: une su columna, arriba de todo, con la del rack de
+ * enfrente (el sistema busca el rack y el pórtico que le quedan derecho). Va a la altura de la columna
+ * más baja de las dos: para que pase por encima de la carga, se suben las columnas de los dos lados.
+ */
+function BraceControls({ r, frame, top, loadTop, rackLayer }: { r: RackPlacement; frame: number; top: number; loadTop: number; rackLayer: PlanRackLayer }) {
+  const { plan, commit } = usePlan()
+  const mine = (plan.braces ?? []).filter((b) => (b.a.rack === r.id && b.a.frame === frame) || (b.b.rack === r.id && b.b.frame === frame))
+  const other = (b: (typeof mine)[number]) => (b.a.rack === r.id && b.a.frame === frame ? b.b : b.a)
+  const targets = braceTargets(rackLayer.racks, r.id, frame, rackLayer.size)
+    .filter((t) => !mine.some((b) => other(b).rack === t.rack && other(b).frame === t.frame))
+  // la altura que necesita: por encima de la carga de arriba (con 30 cm de aire), redondeada a 10 cm
+  const need = Math.ceil((loadTop + 300) / 100) * 100
+  /** Las dos columnas de ese pórtico a `h` (si eran más bajas). */
+  const raise = (q: RackPlacement, f: number, h: number): RackPlacement => {
+    const now = q.frameHeights?.[f] ?? q.height ?? 0
+    const parts = { ...q.frameParts?.[f] }
+    if (now >= h && (parts.frontHeight ?? h) >= h && (parts.backHeight ?? h) >= h) return q
+    delete parts.frontHeight; delete parts.backHeight
+    const fp = { ...q.frameParts }
+    if (Object.keys(parts).length) fp[f] = parts; else delete fp[f]
+    return { ...q, frameHeights: { ...q.frameHeights, [f]: Math.max(h, q.frameHeights?.[f] ?? 0) }, frameParts: Object.keys(fp).length ? fp : undefined }
+  }
+  /** Pone el arriostre y sube las columnas de los dos pórticos para que pase por encima de la carga. */
+  const add = (t: (typeof targets)[number]) => commit((p) => {
+    const base = freezeRacks(p, rackLayer.racks)
+    const racks = (base.racks ?? []).map((q) => (q.id === r.id ? raise(q, frame, need) : q.id === t.rack ? raise(q, t.frame, need) : q))
+    return { ...base, racks, braces: [...(base.braces ?? []), { id: newId('ar'), a: { rack: r.id, frame }, b: { rack: t.rack, frame: t.frame } }] }
+  })
+  const names = rackNames(rackLayer.racks)
+  const remove = (id: string) => commit((p) => { const braces = (p.braces ?? []).filter((b) => b.id !== id); return { ...p, braces: braces.length ? braces : undefined } })
+  return (
+    <div className="brace-ctl">
+      <span className="field__label">Arriostre sobre el pasillo</span>
+      {mine.map((b) => (
+        <div key={b.id} className="brace-ctl__row">
+          <span>Hasta el pórtico {other(b).frame + 1} de {names.get(other(b).rack) ? `la fila ${names.get(other(b).rack)}` : 'el rack de enfrente'}</span>
+          <button type="button" className="rack-part__x" aria-label="Sacar este arriostre" title="Sacar este arriostre" onClick={() => remove(b.id)}><Trash2 size={15} aria-hidden /></button>
+        </div>
+      ))}
+      {targets.map((t) => (
+        <button key={`${t.rack}-${t.frame}`} type="button" className="rack-part__del" onClick={() => add(t)}>
+          + Poner arriostre hasta {names.get(t.rack) ? `la fila ${names.get(t.rack)}` : 'el rack de enfrente'} · pasillo de {metros(t.gap)}
+        </button>
+      ))}
+      {!mine.length && !targets.length && <p className="muted small">No hay un rack enfrente (cruzando un pasillo) a la altura de este pórtico.</p>}
+      {(mine.length > 0 || targets.length > 0) && (top <= loadTop
+        ? <p className="rack-editor__issue"><AlertTriangle size={14} aria-hidden /> El arriostre va arriba de la columna ({metros(top)}) y la carga de arriba llega a {metros(Math.round(loadTop / 10) * 10)}: subí la columna de este pórtico (y la del de enfrente) para que pase por encima.</p>
+        : <p className="muted small">Va arriba de todo, a {metros(top)} (o a la columna más baja de las dos). Pasa por encima de la carga ({metros(Math.round(loadTop / 10) * 10)}).</p>)}
+      {targets.length > 0 && !mine.length && <p className="muted small">Al ponerlo, las columnas de los dos pórticos suben a {metros(need)} (si eran más bajas) para que pase por encima de la carga.</p>}
+    </div>
+  )
+}
+
 export function RackParts({ r, rackLayer, config }: { r: RackPlacement; rackLayer: PlanRackLayer; config: RackConfiguration }) {
   const { plan, commit, piece, setPiece, isolate, setIsolate, view3d, setView3d } = usePlan()
   const [note, setNote] = useState<string | null>(null)
@@ -119,6 +176,8 @@ export function RackParts({ r, rackLayer, config }: { r: RackPlacement; rackLaye
   const own = OWN.some((k) => r[k] !== undefined)
   const changed = Object.keys(r.mods ?? {}).length + new Set([...Object.keys(r.frameHeights ?? {}), ...Object.keys(r.frameParts ?? {})]).size
   const inIso = view3d && !!isolate?.includes(r.id)
+  // hasta dónde llega la carga de arriba (un arriostre sobre el pasillo tiene que pasar por encima)
+  const loadTop = Math.max(0, ...s.modules.map((mod) => { const t = mod.levels[mod.levels.length - 1]; return t ? t.elevation + s.pallet.height + t.loadHeight : 0 }))
   const profileHint = (id: string | undefined, name: string) => (id === undefined ? `Como el resto · ahora ${name}` : id === 'auto' ? `Automático · ahora ${name}` : 'Propio')
 
   // la pieza tocada
@@ -198,6 +257,7 @@ export function RackParts({ r, rackLayer, config }: { r: RackPlacement; rackLaye
           {(ownH !== undefined || op) && <button type="button" className="link-btn" onClick={() => { const fh = { ...r.frameHeights }, fp = { ...r.frameParts }; delete fh[k]; delete fp[k]; set({ frameHeights: Object.keys(fh).length ? fh : undefined, frameParts: Object.keys(fp).length ? fp : undefined }) }}>Dejar este pórtico como el resto</button>}
           <p className="muted small">El fondo y el perfil de las columnas son iguales en todo el rack: se cambian abajo, en "Todo este rack".</p>
           <p className="muted small">Un pórtico solo no se saca (sostiene dos módulos): para achicar el rack, elegí un módulo y sacalo.</p>
+          <BraceControls r={r} frame={k} top={Math.max(...f.columns)} loadTop={loadTop} rackLayer={rackLayer} />
         </section>
       )
     }
