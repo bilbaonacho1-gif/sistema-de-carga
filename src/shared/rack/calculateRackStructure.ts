@@ -96,6 +96,10 @@ export function sanitizeConfiguration(c: RackConfiguration): RackConfiguration {
     positions: range(c.positions, L.positions, 1),
     palletWeight: clamp(Math.round(num(c.palletWeight)) || 0, L.palletWeight.min, L.palletWeight.max),
     palletsPerModule: c.palletsPerModule === 'auto' ? 'auto' : range(c.palletsPerModule, { min: 1, max: 4 }),
+    // carga por pallet de cada plano de vigas (null = la de siempre)
+    levelWeights: Array.isArray(c.levelWeights) && c.levelWeights.some((w) => Number.isFinite(w) && (w as number) > 0)
+      ? c.levelWeights.slice(0, L.levels.max).map((w) => (Number.isFinite(w) && (w as number) > 0 ? clamp(Math.round(w as number), L.palletWeight.min, L.palletWeight.max) : null))
+      : undefined,
     levelBeamIds,
     // garra de cada plano de vigas: sólo vale "tope" (el resto, normal)
     levelClaws: Array.isArray(c.levelClaws) && c.levelClaws.some((x) => x === 'tope') ? c.levelClaws.slice(0, L.levels.max).map((x) => (x === 'tope' ? 'tope' : null)) : undefined,
@@ -205,6 +209,8 @@ interface SectionCalc {
   sec: RackSection
   ppm: number
   levelLoad: number
+  /** Lo que cargan todos los planos de vigas de un módulo juntos (cada uno con su peso). */
+  planesTotal: number
   beam: BeamProfile
   beamCapacity: number
   beamOk: boolean
@@ -252,11 +258,18 @@ export function calculateRackStructure(
     sections = [{ modules, width: config.width, height: config.height, levels: config.levels }]
   }
 
+  /** Carga por pallet del plano de vigas k (contando desde abajo). */
+  const weightAt = (k: number) => config.levelWeights?.[k] ?? config.palletWeight
   const calcs: SectionCalc[] = sections.map((sec, index) => {
     // cada tramo puede tener su propio perfil de viga y sus alturas de viga
     const forcedBeam = catalog.beams.find((b) => b.id === (sec.beamId ?? config.beamId))
     const ppm = ppmFor(sec.width, index)
-    const levelLoad = ppm * config.palletWeight
+    const floor = sec.floorStorage ?? config.floorStorage
+    const nBeams = floor ? sec.levels - 1 : sec.levels
+    // carga de cada plano de vigas (cada nivel puede llevar su peso); las vigas van con el más cargado
+    const planeLoads = Array.from({ length: Math.max(1, nBeams) }, (_, k) => ppm * weightAt(k))
+    const levelLoad = Math.max(...planeLoads)
+    const planesTotal = nBeams > 0 ? planeLoads.reduce((a, b) => a + b, 0) : 0
     let beam: BeamProfile, beamCapacity: number, beamOk: boolean
     if (forcedBeam) {
       beam = forcedBeam
@@ -265,7 +278,6 @@ export function calculateRackStructure(
     } else {
       ({ beam, capacity: beamCapacity, ok: beamOk } = rules.selectBeam(catalog.beams, sec.width, levelLoad))
     }
-    const floor = sec.floorStorage ?? config.floorStorage
     // perfil propio de cada plano de vigas (salvo en un tramo o módulo que tiene su propia viga)
     const ownBeams = !sec.beamId && config.levelBeamIds
       ? config.levelBeamIds.map((id) => (id ? catalog.beams.find((b) => b.id === id) : undefined))
@@ -276,9 +288,9 @@ export function calculateRackStructure(
     levels.filter((lv) => lv.hasBeam).forEach((lv, k) => {
       if (!lv.beam) return
       const cap = beamCapacityForSpan(lv.beam, sec.width)
-      if (cap < levelLoad) warn({
+      if (cap < planeLoads[k]) warn({
         code: `beam-${index}-v${k}`, level: 'validation',
-        message: `${label(index)}la viga ${k + 1} (${lv.beam.name}) soporta ${fmt(cap)} kg con ${metros(sec.width)} de luz y el nivel lleva ${fmt(levelLoad)} kg. Poné cuánto aguanta o elegí una viga mayor para ese nivel.`,
+        message: `${label(index)}la viga ${k + 1} (${lv.beam.name}) soporta ${fmt(cap)} kg con ${metros(sec.width)} de luz y el nivel lleva ${fmt(planeLoads[k])} kg. Poné cuánto aguanta o elegí una viga mayor para ese nivel.`,
       })
     })
     if (tight) warn({ code: 'clearance', level: 'warning', message: `${label(index)}la altura libre entre niveles es insuficiente para el pallet y la carga. Reducí la cantidad de niveles o aumentá la altura.` })
@@ -290,12 +302,13 @@ export function calculateRackStructure(
           : `${label(index)}ninguna viga del catálogo cubre ${fmt(levelLoad)} kg en una luz de ${metros(sec.width)}. La configuración ingresada requiere validación técnica.`,
       })
     }
-    return { index, sec, ppm, levelLoad, beam, beamCapacity, beamOk, levels, beamLevels: floor ? sec.levels - 1 : sec.levels }
+    return { index, sec, ppm, levelLoad, planesTotal, beam, beamCapacity, beamOk, levels, beamLevels: nBeams }
   })
 
   /* ---- 3. Parante: uno para todo el rack, según el pórtico más cargado ---- */
   const totalModules = calcs.reduce((n, c) => n + c.sec.modules, 0)
-  const moduleLoad = Math.max(...calcs.map((c) => c.levelLoad * c.beamLevels))
+  // cada pórtico carga la suma de los niveles (cada uno con su peso)
+  const moduleLoad = Math.max(...calcs.map((c) => c.planesTotal))
   const maxFrameLoad = totalModules > 1 ? moduleLoad : moduleLoad / 2
   const forcedUpright = catalog.uprights.find((u) => u.id === config.uprightId)
   let upright: UprightProfile, uprightOk: boolean
@@ -459,8 +472,9 @@ export function calculateRackStructure(
   /* ---- 9. Advertencias técnicas ---- */
   const VALIDATION = 'La configuración ingresada requiere validación técnica.'
   const levelLoad = Math.max(...calcs.map((c) => c.levelLoad))
-  if (config.palletWeight > OFFICIAL_REFERENCE.maxPalletWeight)
-    warn({ code: 'pallet-weight', level: 'validation', message: `Peso por pallet de ${fmt(config.palletWeight)} kg: supera la referencia publicada de ${fmt(OFFICIAL_REFERENCE.maxPalletWeight)} kg. ${VALIDATION}` })
+  const heaviest = Math.max(config.palletWeight, ...(config.levelWeights ?? []).map((w) => w ?? 0))
+  if (heaviest > OFFICIAL_REFERENCE.maxPalletWeight)
+    warn({ code: 'pallet-weight', level: 'validation', message: `Peso por pallet de ${fmt(heaviest)} kg: supera la referencia publicada de ${fmt(OFFICIAL_REFERENCE.maxPalletWeight)} kg. ${VALIDATION}` })
   if (levelLoad > OFFICIAL_REFERENCE.maxLevelLoad)
     warn({ code: 'level-load', level: 'validation', message: `Carga por plano de ${fmt(levelLoad)} kg: supera la referencia publicada de ${fmt(OFFICIAL_REFERENCE.maxLevelLoad)} kg por plano. ${VALIDATION}` })
   if (config.height > OFFICIAL_REFERENCE.maxHeight)
@@ -502,7 +516,12 @@ export function calculateRackStructure(
     positionsAvailable,
     positionsRequested: multi ? positionsAvailable : config.positions,
     totalWidth: rowLength, totalDepth, totalHeight,
-    totalCapacity: positionsAvailable * config.palletWeight,
+    // cada posición con el peso de su nivel (en el piso, el de siempre)
+    totalCapacity: positions.reduce((n, p) => {
+      const lv = perModule[p.module]?.levels
+      if (!lv?.[p.level]?.hasBeam) return n + config.palletWeight
+      return n + weightAt(lv.slice(0, p.level).filter((l) => l.hasBeam).length)
+    }, 0),
     levelLoad, maxFrameLoad,
     beamCapacity: Math.min(...calcs.map((c) => c.beamCapacity)),
     counts, materials: [], warnings,

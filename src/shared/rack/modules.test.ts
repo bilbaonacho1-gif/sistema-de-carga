@@ -284,3 +284,25 @@ describe('accesorios nivel por nivel', () => {
     expect(calculateRackStructure({ ...base, accessories: { ...base.accessories, levels: [{ decking: 'oro' as 'wood' }] } }).config.accessories?.levels).toBeUndefined()
   })
 })
+
+describe('carga distinta en cada nivel', () => {
+  it('cada plano lleva su peso: vigas con el suyo, pórticos con la suma, capacidad por posición', async () => {
+    const { calculateRackStructure } = await import('./calculateRackStructure')
+    const base: RackConfiguration = { ...DEFAULT_CONFIGURATION, levels: 3, floorStorage: true, positions: 4, palletWeight: 1000 }
+    const a = calculateRackStructure(base)
+    const ppm = a.palletsPerModule
+    // arriba 500 kg, abajo como siempre (1000)
+    const s = calculateRackStructure({ ...base, levelWeights: [null, 500] })
+    expect(s.config.levelWeights).toEqual([null, 500])
+    expect(s.levelLoad).toBe(ppm * 1000)
+    expect(s.maxFrameLoad).toBeLessThan(a.maxFrameLoad)
+    const perLevel = s.positions.length / 3
+    expect(s.totalCapacity).toBe(perLevel * 1000 + perLevel * 1000 + perLevel * 500)
+    expect(a.totalCapacity).toBe(s.positions.length * 1000)
+    // la carga por nivel viaja con el módulo
+    const packed = packModule({ ...base, levelWeights: [null, 500] })
+    expect(packed.spec.levelWeights).toEqual([null, 500])
+    // basura afuera
+    expect(calculateRackStructure({ ...base, levelWeights: ['x' as unknown as number] }).config.levelWeights).toBeUndefined()
+  })
+})

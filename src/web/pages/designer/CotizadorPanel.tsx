@@ -210,13 +210,50 @@ export function LoadStep({ s }: { s: RackStructure }) {
         <NumberStepper label="Alto del pallet" meters value={cp.height} min={L.palletHeight.min} max={L.palletHeight.max} step={5} onChange={(height) => update({ customPallet: { ...cp, height } })} />
       </div>}
       <LoadEditor s={s} />
-      {loadOf(config).mode !== 'boxes' && <NumberStepper label="Carga por pallet" unit="kg" value={config.palletWeight} min={L.palletWeight.min} max={L.palletWeight.max} step={50} onChange={(palletWeight) => update({ palletWeight })}
+      {loadOf(config).mode !== 'boxes' && <NumberStepper label={config.levelWeights?.some((w) => w) ? 'Carga por pallet (los demás niveles)' : 'Carga por pallet'} unit="kg" value={config.palletWeight} min={L.palletWeight.min} max={L.palletWeight.max} step={50} onChange={(palletWeight) => update({ palletWeight })}
         hint={config.palletWeight > OFFICIAL_REFERENCE.maxPalletWeight ? <span className="late">Supera la referencia de {kg(OFFICIAL_REFERENCE.maxPalletWeight)}.</span> : `Referencia publicada: hasta ${kg(OFFICIAL_REFERENCE.maxPalletWeight)} por pallet.`} />}
-      <Field label="Pallets por módulo" hint={`${plural(s.palletsPerLevel, 'pallet', 'pallets')} por nivel en todo el rack`}>{() => (
-        <Segmented label="Pallets por módulo" value={String(config.palletsPerModule)} onChange={(v) => update({ palletsPerModule: v === 'auto' ? 'auto' : Number(v) })}
+      <LevelWeights s={s} />
+      <Field label="Pallets por nivel" hint={`Cuántos pallets van uno al lado del otro en cada nivel del módulo · ${plural(s.palletsPerLevel, 'pallet', 'pallets')} por nivel en todo el rack`}>{() => (
+        <Segmented label="Pallets por nivel" value={String(config.palletsPerModule)} onChange={(v) => update({ palletsPerModule: v === 'auto' ? 'auto' : Number(v) })}
           options={[{ value: 'auto', label: 'Auto' }, ...[1, 2, 3, 4].map((n) => ({ value: String(n), label: String(n) }))]} />
       )}</Field>
     </div>
+  )
+}
+
+/**
+ * Carga distinta en cada nivel (por ejemplo, 500 kg arriba y 1000 kg abajo). Cada par de vigas se
+ * revisa con la carga de su nivel y los pórticos con la suma. Lo que no se toca lleva la de siempre.
+ */
+function LevelWeights({ s }: { s: RackStructure }) {
+  const { config, update } = useDesigner()
+  const planes = s.modules[0]?.levels.filter((l) => l.hasBeam) ?? []
+  if (!planes.length) return null
+  const own = config.levelWeights ?? []
+  const mixed = own.some((w) => w)
+  const set = (k: number, w: number) => {
+    const arr = planes.map((_, i) => own[i] ?? null)
+    arr[k] = w === config.palletWeight ? null : w
+    update({ levelWeights: arr.some((x) => x) ? arr : undefined })
+  }
+  const ppm = s.palletsPerModule
+  return (
+    <details className="plan-more level-weights" open={mixed}>
+      <summary>Carga distinta en cada nivel{mixed ? ' (elegida)' : ''}</summary>
+      <p className="muted small">Cada nivel puede llevar su peso por pallet. Las vigas de cada nivel se revisan con su carga y los pórticos con la suma de todos.</p>
+      {[...planes].map((lv, k) => ({ lv, k })).reverse().map(({ lv, k }) => {
+        const w = own[k] ?? config.palletWeight
+        return (
+          <div key={k} className={`level-weights__row${own[k] ? ' is-own' : ''}`}>
+            <NumberStepper label={`Nivel ${k + 1}${k === planes.length - 1 ? ' (arriba)' : ''} · ${metros(lv.elevation)}`} unit="kg" value={w}
+              min={L.palletWeight.min} max={L.palletWeight.max} step={50} onChange={(v) => set(k, v)}
+              hint={`${own[k] ? 'Propia de este nivel' : 'Como los demás'} · el par de vigas lleva ${kg(w * ppm)}`} />
+          </div>
+        )
+      })}
+      {config.floorStorage && <p className="muted small">En el piso: {kg(config.palletWeight)} por pallet (la carga de siempre).</p>}
+      {mixed && <Button size="sm" variant="ghost" onClick={() => update({ levelWeights: undefined })}>Todos los niveles con la misma carga</Button>}
+    </details>
   )
 }
 

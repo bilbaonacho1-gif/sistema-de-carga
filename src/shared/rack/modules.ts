@@ -12,7 +12,7 @@ import { mergeProfiles } from './profiles'
 import type { BeamProfile, RackConfiguration, UprightProfile } from './types'
 
 /** Lo del pallet y la carga, que también es de cada módulo. */
-export const LOAD_KEYS = ['palletTypeId', 'customPallet', 'palletWeight', 'palletsPerModule', 'load'] as const
+export const LOAD_KEYS = ['palletTypeId', 'customPallet', 'palletWeight', 'palletsPerModule', 'load', 'levelWeights'] as const
 export const SPEC_KEYS = ['width', 'depth', 'height', 'levels', 'floorStorage', 'beamElevations', 'levelBeamIds', 'levelClaws', 'beamLoads', 'uprightId', 'beamId', 'frameDefault', 'accessories', ...LOAD_KEYS] as const
 export type ModuleSpec = NonNullable<RackConfiguration['moduleTypes']>[number]['spec']
 export interface ModuleType { id: string; name: string; spec: ModuleSpec }
@@ -29,7 +29,7 @@ export function specOf(c: RackConfiguration): ModuleSpec {
     // los accesorios y los colores también son de cada módulo
     accessories: c.accessories,
     // y también el pallet y la carga
-    palletTypeId: c.palletTypeId, customPallet: c.customPallet, palletWeight: c.palletWeight, palletsPerModule: c.palletsPerModule, load: c.load,
+    palletTypeId: c.palletTypeId, customPallet: c.customPallet, palletWeight: c.palletWeight, palletsPerModule: c.palletsPerModule, load: c.load, levelWeights: c.levelWeights,
   }
 }
 
@@ -39,7 +39,7 @@ export function specOf(c: RackConfiguration): ModuleSpec {
  */
 export function withOwnLoads(c: RackConfiguration): RackConfiguration {
   if (!c.moduleTypes?.some((m) => m.spec.palletWeight === undefined)) return c
-  const mine = { palletTypeId: c.palletTypeId, customPallet: c.customPallet, palletWeight: c.palletWeight, palletsPerModule: c.palletsPerModule, load: c.load }
+  const mine = { palletTypeId: c.palletTypeId, customPallet: c.customPallet, palletWeight: c.palletWeight, palletsPerModule: c.palletsPerModule, load: c.load, levelWeights: c.levelWeights }
   return { ...c, moduleTypes: c.moduleTypes.map((m) => (m.spec.palletWeight === undefined ? { ...m, spec: { ...mine, ...m.spec } } : m)) }
 }
 
@@ -65,7 +65,7 @@ function withSpec(c: RackConfiguration, spec: ModuleSpec): RackConfiguration {
   const own = spec.palletWeight !== undefined
   return {
     ...c, beamElevations: undefined, levelBeamIds: undefined, levelClaws: undefined, beamLoads: undefined, uprightId: undefined, beamId: undefined, frameDefault: undefined,
-    ...(own ? { customPallet: undefined, load: undefined } : {}),
+    ...(own ? { customPallet: undefined, load: undefined, levelWeights: undefined } : {}),
     ...spec, accessories: spec.accessories ?? c.accessories,
   }
 }

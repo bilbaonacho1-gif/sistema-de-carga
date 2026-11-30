@@ -85,7 +85,7 @@ export function PiecesSection() {
     if (!obj) return
     if (!hasDepot) { toast.error('Primero dibujá el depósito (en la sección Depósito), y después ponés el objeto.'); return }
     const st = usePlan.getState()
-    if (st.flowStep === 'rack' || st.flowStep === 'carga') st.setFlowStep('distribucion')
+    if (st.flowStep === 'rack') st.setFlowStep('distribucion')
     st.setWalk(null)
     st.setPlaceObject(obj)
     setSection('deposito')

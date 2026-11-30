@@ -34,7 +34,8 @@ export type PlanTool = 'select' | 'outline' | 'column' | 'wall' | 'door' | 'zone
 export type PlanLayer = 'grilla' | 'calco' | 'paredes' | 'zonas' | 'areas' | 'pasillos' | 'racks' | 'numeros' | 'columnas' | 'tabiques' | 'portones' | 'textos' | 'simbolos' | 'cotasPropias'
 
 /** Pasos del cotizador de depósitos: primero el lugar, después el rack y su distribución. */
-export const FLOW = ['deposito', 'rack', 'carga', 'distribucion', 'resumen'] as const
+// (el pallet y la carga van dentro de Módulos: cada módulo tiene los suyos)
+export const FLOW = ['deposito', 'rack', 'distribucion', 'resumen'] as const
 export type FlowStep = (typeof FLOW)[number]
 
 /** El plano arranca vacío: el depósito se crea escribiendo sus medidas o dibujándolo. */

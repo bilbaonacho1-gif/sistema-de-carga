@@ -29,6 +29,11 @@ export interface RackConfiguration {
   palletTypeId: string
   /** Peso por pallet. */
   palletWeight: number
+  /**
+   * Carga por pallet de cada plano de vigas (de abajo hacia arriba; null = palletWeight). Así un nivel
+   * puede llevar 500 kg y otro 1000 kg. Los pallets en el piso usan palletWeight.
+   */
+  levelWeights?: (number | null)[]
   /** 'auto' = el motor decide cuántos pallets entran por módulo. */
   palletsPerModule: number | 'auto'
   /** Distribución en el depósito. */
@@ -70,7 +75,7 @@ export interface RackConfiguration {
   moduleTypes?: { id: string; name: string; spec: Pick<RackConfiguration, 'width' | 'depth' | 'height' | 'levels' | 'floorStorage' | 'beamElevations' | 'uprightId' | 'beamId' | 'frameDefault' | 'accessories'>
     & Partial<Pick<RackConfiguration, 'levelBeamIds' | 'levelClaws' | 'beamLoads'>>
     // el pallet y la carga de ese módulo (los guardados antes de esto no los traen: usan los del que se edita)
-    & Partial<Pick<RackConfiguration, 'palletTypeId' | 'customPallet' | 'palletWeight' | 'palletsPerModule' | 'load'>> }[]
+    & Partial<Pick<RackConfiguration, 'palletTypeId' | 'customPallet' | 'palletWeight' | 'palletsPerModule' | 'load' | 'levelWeights'>> }[]
   moduleId?: string
   /** Cómo es la carga del pallet: un bloque, o cajas apiladas (ver shared/rack/load.ts). */
   load?: { mode: 'block' | 'boxes'; boxW: number; boxD: number; boxH: number; boxKg: number; maxHeight: number }

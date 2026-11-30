@@ -45,8 +45,7 @@ const kg = (n: number) => `${fmt(n)} kg`
 
 const META: Record<FlowStep, { title: string; short: string; help: string }> = {
   deposito: { title: 'Tu depósito', short: 'Depósito', help: 'Dibujá el lugar: contorno, columnas, portones y las zonas donde no van racks. Si ya sabés dónde van los racks y los pasillos, marcalos con "Zona de racks" y "Pasillo". Todo lo demás se calcula a partir de este plano.' },
-  rack: { title: 'Los módulos', short: 'Módulos', help: 'Acá creás los módulos del proyecto (A, B, C…), cada uno con sus medidas, sus vigas, sus pórticos y sus perfiles. Quedan guardados en el proyecto. Después, en Distribución, elegís cuál va en cada lugar y los copiás.' },
-  carga: { title: 'Pallet y carga', short: 'Carga', help: 'El pallet define cuántos entran por módulo. Si el cliente usa uno especial, elegí "A medida".' },
+  rack: { title: 'Los módulos', short: 'Módulos', help: 'Acá creás los módulos del proyecto (A, B, C…), cada uno con sus medidas, sus vigas, sus pórticos, sus perfiles, su pallet y su carga (cada nivel puede llevar la suya). Quedan guardados en el proyecto. Después, en Distribución, elegís cuál va en cada lugar y los copiás.' },
   distribucion: { title: 'Cuántos racks entran', short: 'Distribución', help: 'Armá los racks desde un módulo inicial: lo ponés en el plano, le sumás módulos y lo copiás y pegás donde quieras. Si preferís, el sistema también llena el depósito solo.' },
   resumen: { title: 'Resumen y materiales', short: 'Resumen', help: 'El depósito completo: racks, posiciones y todas las piezas. Acá se baja la lista de materiales; el plano sale del panel "Exportar".' },
 }
@@ -81,8 +80,8 @@ export function DepotFlow() {
   const config = useDesigner((s) => s.config)
   const { size } = useMemo(() => moduleSize(config), [config])
   // los racks se ven en el plano desde el primer paso (mientras se dibuja el depósito ya se ve cuántos entran)
-  const showRacks = flowStep !== 'rack' && flowStep !== 'carga'
-  const rackView = flowStep === 'rack' || flowStep === 'carga'
+  const showRacks = flowStep !== 'rack'
+  const rackView = flowStep === 'rack'
   const rackLayer = showRacks ? { racks: depot.layout.placements, size, issues: depot.issues } : undefined
   // lo que se está editando en el plano va arriba de todo en el panel (en lugar de la ayuda del paso)
   const selection = usePlan((s) => s.selection)
@@ -158,6 +157,10 @@ export function DepotFlow() {
       {m.id === 'calco' && <CalcoPanel />}
       {m.id === 'revision' && <ChecksPanel checks={checks} />}
       {m.id === 'exportar' && <ExportPanel racks={showRacks ? depot.layout.placements : []} size={size} sheet={sheet} />}
+      {m.id === 'carga' && <>
+        <LoadNote />
+        <LoadStep s={preview} />
+      </>}
       {m.id === 'accesorios' && <>
         <AccessoriesNote />
         <AccessoriesStep s={depot.sample} counts={depot.counts} multiRow={depot.layout.rows > 1} closed />
@@ -214,8 +217,7 @@ const MODULES: Record<FlowStep, { id: string; title: string; collapsed?: boolean
     { id: 'calco', title: 'Calcar un plano', collapsed: true }, { id: 'capas', title: 'Capas', collapsed: true },
     { id: 'revision', title: 'Revisión del plano' }, { id: 'exportar', title: 'Exportar', collapsed: true },
   ],
-  rack: [{ id: 'paso', title: 'Módulos del proyecto' }, { id: 'accesorios', title: 'Accesorios' }],
-  carga: [{ id: 'paso', title: 'Pallet y carga' }],
+  rack: [{ id: 'paso', title: 'Módulos del proyecto' }, { id: 'carga', title: 'Pallet y carga' }, { id: 'accesorios', title: 'Accesorios' }],
   distribucion: [
     { id: 'marcar', title: 'Dónde van los racks' }, { id: 'paso', title: 'Distribución' },
     { id: 'herramientas', title: 'Herramientas', collapsed: true }, { id: 'capas', title: 'Capas', collapsed: true },
@@ -274,7 +276,6 @@ function StepBody({ step, depot, preview }: { step: FlowStep; depot: Depot; prev
   switch (step) {
     case 'deposito': return null
     case 'rack': return <RackStep s={preview} />
-    case 'carga': return <><LoadModule /><LoadStep s={preview} /></>
     case 'distribucion': return <LayoutStep depot={depot} />
     case 'resumen': return <SummaryStep depot={depot} />
   }
@@ -512,26 +513,12 @@ function SavedModules({ name, full }: { name: string; full: boolean }) {
  * El pallet y la carga son de cada módulo: con más de uno en el proyecto, acá se elige de cuál se
  * está cargando (los mismos botones que en "Módulos", sin crear ni borrar).
  */
-function LoadModule() {
+/** De qué módulo es el pallet y la carga que se están eligiendo. */
+function LoadNote() {
   const config = useDesigner((st) => st.config)
-  const list = moduleList(config), active = activeModuleId(config)
+  const list = moduleList(config), current = list.find((m) => m.id === activeModuleId(config)) ?? list[0]
   if (list.length < 2) return null
-  const current = list.find((m) => m.id === active) ?? list[0]
-  return (
-    <div className="mods mods--pick">
-      <div className="mods__row" role="tablist" aria-label="De qué módulo es la carga">
-        {list.map((m, i) => (
-          <button key={m.id} type="button" role="tab" aria-selected={m.id === active} className={`mods__tab${m.id === active ? ' is-on' : ''}`}
-            onClick={() => useDesigner.setState({ config: selectModule(config, m.id) })} title={`El pallet y la carga del módulo ${m.name}`}>
-            <i style={{ background: moduleColor(i).fill, borderColor: moduleColor(i).stroke }} aria-hidden />
-            <strong>{m.name}</strong>
-            <span>{kg(m.spec.palletWeight ?? config.palletWeight)} por pallet</span>
-          </button>
-        ))}
-      </div>
-      <p className="muted small">Lo de abajo es el pallet y la carga del <b>módulo {current.name}</b>: cada módulo tiene los suyos.</p>
-    </div>
-  )
+  return <p className="muted small">Son el pallet y la carga del <b>módulo {current.name}</b>: cada módulo tiene los suyos.</p>
 }
 
 /** De qué módulo son los accesorios y los colores que se están eligiendo. */
@@ -905,7 +892,7 @@ export function DepotStrip({ depot, area }: { depot: Depot; area: number }) {
 export function DepotPlate({ depot, area, compact }: { depot: Depot; area: number; compact?: boolean }) {
   const s = depot.sample
   // cada módulo puede llevar otra carga: si los racks puestos no pesan todos igual, se dice de cuánto a cuánto
-  const weights = depot.racks.map((r) => r.structure.config.palletWeight)
+  const weights = depot.racks.flatMap((r) => [r.structure.config.palletWeight, ...(r.structure.config.levelWeights ?? []).filter((w): w is number => !!w)])
   const low = weights.length ? Math.min(...weights) : s.config.palletWeight, high = weights.length ? Math.max(...weights) : s.config.palletWeight
   return (
     <div className={`plate${compact ? ' plate--compact' : ''}`}>

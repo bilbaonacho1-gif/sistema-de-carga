@@ -792,3 +792,5 @@
 .deck-levels__head { display: flex; justify-content: space-between; align-items: baseline; font-weight: 600; }
 .deck-levels__item .segmented__item { padding-left: 4px; padding-right: 4px; font-size: 12px; }
 .vp-btn:disabled { opacity: .45; cursor: default; }
+.level-weights__row { padding: 6px 0; border-bottom: 1px solid var(--line-2); }
+.level-weights__row.is-own .field__hint { color: var(--red); }

@@ -12,7 +12,7 @@ import { mergeProfiles } from '../shared/rack/profiles'
 import { DEFAULT_CONFIGURATION } from '../shared/rack/technicalSpecs'
 import type { RackConfiguration } from '../shared/rack/types'
 import { useDesigner } from '../web/pages/designer/designerStore'
-import { usePlan } from '../web/plan/planStore'
+import { FLOW, usePlan, type FlowStep } from '../web/plan/planStore'
 import { canEdit, CloudError, getProject, openShared, saveProject, useAuth } from './cloud'
 
 interface Snapshot { v: 1; plan: Plan; layout: typeof DEFAULT_LAYOUT; config: RackConfiguration }
@@ -153,7 +153,8 @@ function unstash(userId: string) {
   try {
     useDesigner.setState({ config: { ...DEFAULT_CONFIGURATION, ...d.config } })
     usePlan.setState({ plan: d.plan, layout: { ...DEFAULT_LAYOUT, ...d.layout }, past: [], future: [], selection: null, draft: [], tool: 'select', isolate: null, walk: null, piece: null,
-      flowStep: (d.flowStep as ReturnType<typeof usePlan.getState>['flowStep']) ?? 'deposito' })
+      // (el paso "carga" ahora está dentro de Módulos)
+      flowStep: d.flowStep === 'carga' ? 'rack' : (FLOW as readonly string[]).includes(d.flowStep) ? (d.flowStep as FlowStep) : 'deposito' })
     usePlan.getState().requestFit()
   } finally { loading = false }
   lastSaved = JSON.stringify(snapshot())

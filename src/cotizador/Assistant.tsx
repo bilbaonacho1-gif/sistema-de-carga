@@ -46,7 +46,7 @@ function goTo(step: FlowStep) {
 function show(target: PlanSelection) {
   const s = usePlan.getState()
   s.setSection('deposito')
-  if (s.flowStep === 'rack' || s.flowStep === 'carga') s.setFlowStep('distribucion')
+  if (s.flowStep === 'rack') s.setFlowStep('distribucion')
   s.select(target)
 }
 
@@ -209,7 +209,7 @@ function answer(text: string): Msg {
 
 /** Preguntas a mano según el paso en el que se está. */
 const BY_STEP: Record<FlowStep, string[]> = {
-  deposito: ['deposito', 'zonas'], rack: ['medidas', 'porticos'], carga: ['medidas', 'accesorios'],
+  deposito: ['deposito', 'zonas'], rack: ['medidas', 'porticos', 'accesorios'],
   distribucion: ['copiar', 'viga'], resumen: ['materiales', 'exportar'],
 }
 
