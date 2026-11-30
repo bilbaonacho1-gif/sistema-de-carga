@@ -2,7 +2,9 @@
  * Piezas del cotizador que no dependen de la app de gestión: visor 3D con sus cotas,
  * placa "Tu configuración" y advertencias. Las usan la página de la app y el cotizador suelto.
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { ArrowDown, ArrowUp } from 'lucide-react'
+import type { DroneBridge } from '../../three/DroneControls'
 import type { RackStructure, RackWarning } from '../../../shared/rack/types'
 import { fmt, plural } from '../../lib/format'
 import { useIsMobile } from '../../lib/useMediaQuery'
@@ -26,9 +28,17 @@ export function Viewport({ s }: { s: RackStructure }) {
   const labels = useMemo(() => sceneLabels(s, showDimensions, view), [s, showDimensions, view])
   const delta = useStructureDelta(s)
   const isMobile = useIsMobile()
+  // se maneja como el 3D del depósito: arrastrar apunta, Adelante y Atrás van hacia la cruz
+  const drone = useRef<DroneBridge | null>(null)
   return (
     <section className="designer__view" aria-label="Vista 3D del rack">
-      <RackScene structure={s} showDimensions={showDimensions} view={view} viewRequest={viewRequest} onUserControl={releaseView} />
+      <RackScene structure={s} showDimensions={showDimensions} view={view} viewRequest={viewRequest} onUserControl={releaseView} drone={drone} />
+      <span className="fly__aim" aria-hidden />
+      <div className="fly" role="group" aria-label="Moverse por la vista">
+        <DroneBtn bridge={drone} k="forward" label="Adelante: hacia donde estás mirando"><ArrowUp size={18} aria-hidden /> Adelante</DroneBtn>
+        <DroneBtn bridge={drone} k="back" label="Atrás"><ArrowDown size={18} aria-hidden /> Atrás</DroneBtn>
+        <button type="button" className="fly__home" onClick={() => setView('iso')} title="Volver a ver todo el rack">Ver todo</button>
+      </div>
       <div className="label-layer" aria-hidden="true">
         {labels.map((l) => l.kind === 'dim' ? (
           <div key={l.id} ref={bindLabel(l.id)} className={`dim-label dim-label--${l.spec.tone}`}>
@@ -55,8 +65,21 @@ export function Viewport({ s }: { s: RackStructure }) {
           {delta.items.map((d) => <span key={d.text} className={`delta__item${d.sign < 0 ? ' delta__item--minus' : ''}`}>{d.text}</span>)}
         </div>
       )}
-      {!isMobile && <p className="vp-hint">Arrastrá para girar · rueda para acercar · clic derecho para mover</p>}
+      {!isMobile && <p className="vp-hint">Arrastrá para apuntar (también para arriba) · Adelante (o W) va hacia la cruz · la rueda avanza hacia el mouse · doble clic en una pieza para ir hasta ella</p>}
     </section>
+  )
+}
+
+/** Un botón del dron: mientras se lo mantiene apretado, la cámara avanza (o retrocede). */
+function DroneBtn({ bridge, k, label, children }: { bridge: React.MutableRefObject<DroneBridge | null>; k: 'forward' | 'back'; label: string; children: ReactNode }) {
+  const stop = () => bridge.current?.hold(k, false)
+  return (
+    <button type="button" aria-label={label} title={label}
+      onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); bridge.current?.hold(k, true) }}
+      onPointerUp={stop} onPointerCancel={stop} onLostPointerCapture={stop}
+      onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) bridge.current?.nudge(k === 'forward' ? 1 : -1) }}>
+      {children}
+    </button>
   )
 }
 

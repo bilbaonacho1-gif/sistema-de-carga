@@ -1,6 +1,6 @@
 import { Environment, Grid, Lightformer, Line, OrbitControls } from '@react-three/drei'
 import { Canvas, useThree } from '@react-three/fiber'
-import { useLayoutEffect, useMemo, useRef } from 'react'
+import { useLayoutEffect, useMemo, useRef, type MutableRefObject } from 'react'
 import * as THREE from 'three'
 import type { RackStructure } from '../../shared/rack/types'
 import type { CameraView } from './types'
@@ -9,6 +9,7 @@ import { Dimensions } from './Dimensions'
 import { LabelProjector, sceneLabels } from './labels'
 import { m } from './materials'
 import { RackModel } from './RackModel'
+import { DroneControls, type DroneBridge } from './DroneControls'
 
 const BG = '#f2f3f5'
 
@@ -21,10 +22,13 @@ interface Props {
   interactive?: boolean
   /** Se llama cuando el usuario mueve la cámara a mano. */
   onUserControl?: () => void
+  /** Manejo "dron" (como el 3D del depósito): los botones de afuera se conectan por acá. Sin esto, se gira alrededor del rack. */
+  drone?: MutableRefObject<DroneBridge | null>
 }
 
-export function RackScene({ structure, showDimensions = false, view = 'iso', viewRequest = 0, interactive = true, onUserControl }: Props) {
+export function RackScene({ structure, showDimensions = false, view = 'iso', viewRequest = 0, interactive = true, onUserControl, drone }: Props) {
   const labels = useMemo(() => sceneLabels(structure, showDimensions, view), [structure, showDimensions, view])
+  const bounds = useMemo(() => structureBounds(structure), [structure])
   return (
     <Canvas
       shadows="percentage"
@@ -64,6 +68,7 @@ export function RackScene({ structure, showDimensions = false, view = 'iso', vie
         enableRotate={interactive}
       />
       <CameraRig structure={structure} view={view} viewRequest={viewRequest} withDimensions={showDimensions} onUserControl={onUserControl} />
+      {interactive && drone && <DroneControls bounds={bounds} bridge={drone} />}
     </Canvas>
   )
 }

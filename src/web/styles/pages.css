@@ -772,3 +772,6 @@
 .txt-btn:hover { border-color: var(--ink-3); color: var(--ink); }
 .txt-btn.is-on { border-color: var(--red); background: var(--red-tint); color: var(--red); }
 .txt-tools__sep { width: 1px; height: 24px; margin: 0 4px; background: var(--line); }
+/* visor del módulo con manejo de dron: la ayuda va arriba y los cambios, por encima de los botones */
+.designer__view .vp-hint { bottom: auto; top: 58px; right: 14px; padding: 3px 8px; border-radius: 6px; background: rgba(255, 255, 255, .85); width: fit-content; max-width: calc(100% - 28px); }
+.designer__view .delta { bottom: 74px; }
