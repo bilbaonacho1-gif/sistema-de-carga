@@ -33,6 +33,8 @@ export interface PlanWall {
   a: PlanPoint
   b: PlanPoint
   thickness: number
+  /** Alto del tabique (mm). Sin esto, 3 m. */
+  height?: number
 }
 
 /** Portón sobre una pared del contorno: `t` = posición del centro (0 a 1 a lo largo de la pared). */

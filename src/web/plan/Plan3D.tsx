@@ -14,7 +14,7 @@ import { addObject, moveVertex, updateRect, newId } from '../../shared/plan/edit
 import { placementRect, type RackModuleSize } from '../../shared/plan/layout'
 import { fitPlacement, freezeRacks, moveRack, moveRackWithin, rackSelection, selectedRackIds, pasteRacks } from '../../shared/plan/racks'
 import { snapRack } from '../../shared/plan/guides'
-import { isPicked, toggleItem } from '../../shared/plan/selection'
+import { isPicked, moveItems, toggleItem } from '../../shared/plan/selection'
 import type { Plan, PlanPoint, PlanSelection, RackPlacement } from '../../shared/plan/types'
 import { fmt } from '../lib/format'
 import { RackModel, RackPickContext, type PickedPart } from '../three/RackModel'
@@ -222,6 +222,9 @@ const placingNow = () => {
  * Al tocar un objeto: se lo selecciona, se frena la cámara y, mientras se arrastra, se proyecta
  * el puntero sobre un plano horizontal a la altura donde se lo agarró (así acompaña a la mano).
  */
+/** Los racks a la vista (para mover varias cosas juntas aunque los racks los haya puesto el llenado automático). */
+let sceneRacks: RackPlacement[] = []
+
 function useDrag() {
   const { camera, gl, controls } = useThree()
   return (select: PlanSelection, apply?: Apply) => ({
@@ -238,9 +241,16 @@ function useDrag() {
         s.select(toggleItem(s.selection, { kind: select.kind, id: select.id }))
         return
       }
-      s.select(select)
+      // si es una de varias cosas elegidas, se mueven todas juntas
+      const many = s.selection?.kind === 'many' && select && 'id' in select && isPicked(s.selection, select.kind, select.id) ? s.selection.items : null
+      if (many) {
+        const racks = sceneRacks
+        let base: Plan | null = null
+        apply = (dx, dy, free) => { base ??= usePlan.getState().plan; const b = base; usePlan.getState().live(() => moveItems(b, many, snapTo(dx, free), snapTo(dy, free), racks)) }
+      } else s.select(select)
       // con la edición bloqueada se elige, pero no se mueve nada (y el arrastre gira la vista)
       if (!apply || s.lock3d) return
+      const move3d = apply
       // mientras se arrastra, la vista no se mueve (ni girando ni apuntando)
       const ctrl = controls as unknown as { enabled: boolean } | null
       const wasEnabled = ctrl?.enabled ?? false
@@ -257,7 +267,7 @@ function useDrag() {
         if (!ray.ray.intersectPlane(plane, hit)) return
         const dx = (hit.x - start.x) * 1000, dy = (hit.z - start.z) * 1000
         if (!started) { if (Math.hypot(dx, dy) < 30) return; usePlan.getState().begin(); started = true }
-        apply(dx, dy, ev.altKey)
+        move3d(dx, dy, ev.altKey)
       }
       const up = () => {
         window.removeEventListener('pointermove', move)
@@ -385,6 +395,7 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
     return new THREE.ShapeGeometry(shape)
   }, [poly])
   const placements: RackPlacement[] = useMemo(() => racks.map((r) => r.placement), [racks])
+  sceneRacks = placements
   // "ver solo este": se dibujan sólo los racks aislados (los cambios se siguen haciendo sobre todos)
   const isolate = usePlan((s) => s.isolate)
   const shown = useMemo(() => {
@@ -483,7 +494,8 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
       {plan.walls.map((w) => {
         const len = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y)
         if (len < 1) return null
-        const h = Math.min(plan.wallHeight, 3000)
+        // alto propio del tabique, o 3 m (sin pasar el alto de las paredes)
+        const h = Math.min(plan.wallHeight, w.height ?? 3000)
         return (
           <mesh key={w.id} material={isSel('wall', w.id) ? MAT.selected : MAT.inner} position={[m((w.a.x + w.b.x) / 2), m(h) / 2, m((w.a.y + w.b.y) / 2)]}
             rotation-y={-Math.atan2(w.b.y - w.a.y, w.b.x - w.a.x)} castShadow receiveShadow

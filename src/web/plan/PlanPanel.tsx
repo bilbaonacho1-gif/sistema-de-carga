@@ -5,10 +5,10 @@
 import { moduleList } from '../../shared/rack/modules'
 import { useDesigner } from '../pages/designer/designerStore'
 import { Box, Circle, DoorOpen, Footprints, Grid3x3, LayoutGrid, Minus as WallIcon, MousePointer2, MoveHorizontal, PenLine, Redo2, RotateCcw, RotateCw, Ruler, Shapes, Square, Trash2, Type, Undo2, type LucideIcon } from 'lucide-react'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { columnGrid, itemsOutside, removeItem, removeOutside, removeVertex, rotateAisle, setEdgeLength, setSag, splitEdge, updateObject, updateRect } from '../../shared/plan/edit'
 import { arcOf, edgeLength, edges, planArea, planPerimeter, rectanglePlan } from '../../shared/plan/geometry'
-import type { ObjectShape, Plan, RackPlacement } from '../../shared/plan/types'
+import type { ObjectShape, PickItem, Plan, RackPlacement } from '../../shared/plan/types'
 import { describeItems, removeItems, selectionOf } from '../../shared/plan/selection'
 import { OBJECT_COLORS } from '../../shared/rack/technicalSpecs'
 import { NumberStepper } from '../components/fields'
@@ -164,12 +164,13 @@ export function Selection({ racks: layerRacks = [] }: { racks?: RackPlacement[] 
         <h2 className="section-label">{selection.items.length} cosas elegidas</h2>
         <p className="muted small">{describeItems(selection.items)}.</p>
         <ul className="muted small plan-sel__tips">
-          <li>Arrastrá cualquiera y se mueven todas juntas (también con las flechas del teclado).</li>
+          <li>Arrastrá cualquiera y se mueven todas juntas, en el plano o en el 3D (también con las flechas del teclado).</li>
           <li>Ctrl + clic suma o saca una. Ctrl + arrastrar el fondo elige todo lo que quede en el recuadro.</li>
           <li>Ctrl+C y Ctrl+V las copia; Supr las borra.</li>
         </ul>
+        <GroupFields items={selection.items} />
         {rackItems.length > 0 && rackItems.length < selection.items.length && (
-          <Button size="sm" variant="ghost" onClick={() => select(selectionOf(rackItems))}>Dejar elegidos sólo los racks</Button>
+          <Button size="sm" variant="ghost" onClick={() => select(selectionOf(rackItems))}>Dejar elegidos sólo los racks (para cambiarles las medidas juntos)</Button>
         )}
         <Button size="sm" variant="ghost" icon={Trash2} onClick={() => del((pl) => removeItems(pl, selection.items, racks))}>Borrar todo lo elegido</Button>
         <Button size="sm" variant="ghost" onClick={() => select(null)}>No elegir nada</Button>
@@ -263,6 +264,8 @@ export function Selection({ racks: layerRacks = [] }: { racks?: RackPlacement[] 
         </div>
         <NumberStepper label="Espesor" meters value={w.thickness} min={50} max={600} step={10}
           onChange={(thickness) => commit((pl) => ({ ...pl, walls: pl.walls.map((x) => (x.id === w.id ? { ...x, thickness } : x)) }))} />
+        <NumberStepper label="Alto" meters value={Math.min(plan.wallHeight, w.height ?? 3000)} min={500} max={plan.wallHeight} step={500} typedStep={10}
+          onChange={(height) => commit((pl) => ({ ...pl, walls: pl.walls.map((x) => (x.id === w.id ? { ...x, height } : x)) }))} />
         <Button size="sm" variant="ghost" icon={Trash2} onClick={() => del((pl) => removeItem(pl, 'wall', w.id))}>Quitar tabique</Button>
       </div>
     )
@@ -533,4 +536,100 @@ function AreaModule({ value, onChange }: { value: string | undefined; onChange(v
       </Select>
     )}</Field>
   )
+}
+
+/* ------------------------------ Varias cosas juntas ------------------------------ */
+
+const same = (vals: number[]) => vals.every((v) => v === vals[0])
+const plural2 = (n: number, one: string, many: string) => (n === 1 ? `El ${one}` : `Los ${n} ${many}`)
+
+/**
+ * Con varias cosas elegidas: las medidas que tienen en común, para cambiarlas todas de una vez (por
+ * ejemplo el largo, el espesor y el alto de varios tabiques). Si eran distintas, muestra la de la
+ * primera y avisa; lo que se ponga vale para todas.
+ */
+function GroupFields({ items }: { items: PickItem[] }) {
+  const { plan, commit } = usePlan()
+  const ids = (k: PickItem['kind']) => new Set(items.filter((i) => i.kind === k).map((i) => i.id))
+  const out: ReactNode[] = []
+  const differ = (vals: number[]) => (same(vals) ? undefined : 'Ahora no son iguales: lo que pongas vale para todos.')
+
+  const wallIds = ids('wall'), walls = plan.walls.filter((w) => wallIds.has(w.id))
+  if (walls.length > 1) {
+    const lens = walls.map((w) => Math.round(Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y)))
+    const heights = walls.map((w) => Math.min(plan.wallHeight, w.height ?? 3000))
+    const each = (fn: (w: (typeof walls)[number]) => Partial<(typeof walls)[number]>) => commit((pl) => ({ ...pl, walls: pl.walls.map((w) => (wallIds.has(w.id) ? { ...w, ...fn(w) } : w)) }))
+    out.push(
+      <fieldset key="w" className="group-fields">
+        <legend>{plural2(walls.length, 'tabique', 'tabiques')}</legend>
+        <NumberStepper label="Largo" meters value={lens[0]} min={100} max={500_000} step={1000} typedStep={10} hint={differ(lens)}
+          onChange={(v) => each((w) => { const L = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y) || 1, k = v / L; return { b: { x: Math.round(w.a.x + (w.b.x - w.a.x) * k), y: Math.round(w.a.y + (w.b.y - w.a.y) * k) } } })} />
+        <NumberStepper label="Espesor" meters value={walls[0].thickness} min={50} max={600} step={10} hint={differ(walls.map((w) => w.thickness))} onChange={(thickness) => each(() => ({ thickness }))} />
+        <NumberStepper label="Alto" meters value={heights[0]} min={500} max={plan.wallHeight} step={500} typedStep={10} hint={differ(heights)} onChange={(height) => each(() => ({ height }))} />
+      </fieldset>,
+    )
+  }
+
+  const colIds = ids('column'), cols = plan.columns.filter((c) => colIds.has(c.id))
+  if (cols.length > 1) {
+    const each = (fn: (c: (typeof cols)[number]) => Partial<(typeof cols)[number]>) => commit((pl) => ({ ...pl, columns: pl.columns.map((c) => (colIds.has(c.id) ? { ...c, ...fn(c) } : c)) }))
+    const round = cols.every((c) => c.shape === 'round')
+    out.push(
+      <fieldset key="c" className="group-fields">
+        <legend>{plural2(cols.length, 'columna', 'columnas')}</legend>
+        <Field label="Forma">{() => (
+          <Segmented label="Forma" value={round ? 'round' : 'rect'} onChange={(shape) => each((c) => (shape === 'round' ? { shape, d: c.w } : { shape }))}
+            options={[{ value: 'rect', label: <><Square size={14} aria-hidden /> Cuadradas</> }, { value: 'round', label: <><Circle size={14} aria-hidden /> Redondas</> }]} />
+        )}</Field>
+        <NumberStepper label={round ? 'Diámetro' : 'Ancho'} meters value={cols[0].w} min={100} max={3000} step={50} hint={differ(cols.map((c) => c.w))} onChange={(w) => each((c) => (c.shape === 'round' ? { w, d: w } : { w }))} />
+        {!round && <NumberStepper label="Fondo" meters value={cols[0].d} min={100} max={3000} step={50} hint={differ(cols.map((c) => c.d))} onChange={(d) => each((c) => (c.shape === 'round' ? {} : { d }))} />}
+      </fieldset>,
+    )
+  }
+
+  const doorIds = ids('door'), doors = plan.doors.filter((d) => doorIds.has(d.id))
+  if (doors.length > 1) {
+    const each = (patch: Partial<(typeof doors)[number]>) => commit((pl) => ({ ...pl, doors: pl.doors.map((d) => (doorIds.has(d.id) ? { ...d, ...patch } : d)) }))
+    out.push(
+      <fieldset key="d" className="group-fields">
+        <legend>{plural2(doors.length, 'portón', 'portones')}</legend>
+        <NumberStepper label="Ancho" meters value={doors[0].width} min={800} max={12_000} step={500} typedStep={10} hint={differ(doors.map((d) => d.width))} onChange={(width) => each({ width })} />
+        <NumberStepper label="Alto" meters value={doors[0].height} min={2000} max={plan.wallHeight} step={500} typedStep={10} hint={differ(doors.map((d) => d.height))} onChange={(height) => each({ height })} />
+      </fieldset>,
+    )
+  }
+
+  // zonas libres, zonas de racks y pasillos: ancho y fondo
+  const rects: [PickItem['kind'], string, string, { id: string; w: number; d: number }[]][] = [
+    ['zone', 'zona libre', 'zonas libres', plan.zones], ['area', 'zona de racks', 'zonas de racks', plan.rackAreas ?? []], ['aisle', 'pasillo', 'pasillos', plan.aisles ?? []],
+  ]
+  for (const [kind, one, many, list] of rects) {
+    const set = ids(kind), rs = list.filter((r) => set.has(r.id))
+    if (rs.length < 2) continue
+    const each = (patch: { w?: number; d?: number }) => commit((pl) => {
+      const fix = <T extends { id: string }>(xs: T[] | undefined) => xs?.map((r) => (set.has(r.id) ? { ...r, ...patch } : r))
+      return kind === 'zone' ? { ...pl, zones: fix(pl.zones)! } : kind === 'area' ? { ...pl, rackAreas: fix(pl.rackAreas) } : { ...pl, aisles: fix(pl.aisles) }
+    })
+    out.push(
+      <fieldset key={kind} className="group-fields">
+        <legend>{plural2(rs.length, one, many)}</legend>
+        <div className="plan-xy">
+          <NumberStepper label="Ancho" meters value={rs[0].w} min={500} max={500_000} step={1000} typedStep={10} hint={differ(rs.map((r) => r.w))} onChange={(w) => each({ w })} />
+          <NumberStepper label="Fondo" meters value={rs[0].d} min={500} max={500_000} step={1000} typedStep={10} hint={differ(rs.map((r) => r.d))} onChange={(d) => each({ d })} />
+        </div>
+      </fieldset>,
+    )
+  }
+
+  const textIds = ids('text'), texts = (plan.texts ?? []).filter((t) => textIds.has(t.id))
+  if (texts.length > 1) {
+    out.push(
+      <fieldset key="t" className="group-fields">
+        <legend>{plural2(texts.length, 'texto', 'textos')}</legend>
+        <NumberStepper label="Alto de letra" meters value={texts[0].size} min={100} max={5000} step={50} hint={differ(texts.map((t) => t.size))}
+          onChange={(size) => commit((pl) => ({ ...pl, texts: pl.texts?.map((t) => (textIds.has(t.id) ? { ...t, size } : t)) }))} />
+      </fieldset>,
+    )
+  }
+  return out.length ? <>{out}</> : null
 }
