@@ -87,7 +87,7 @@ export function DepotFlow() {
   const editing = !rackView && !!selection && ((selection.kind !== 'rack' && selection.kind !== 'racks') || !!rackLayer)
   const defaults = { height: config.height, levels: config.levels, config }
   // al tocar algo en el plano, su panel "Editando" sube a la vista (en pantallas bajas quedaba escondido abajo)
-  const selKey = !editing || !selection ? '' : `${selection.kind}:${'id' in selection ? selection.id : 'ids' in selection ? selection.ids.join() : 'index' in selection ? selection.index : ''}`
+  const selKey = !editing || !selection ? '' : `${selection.kind}:${'id' in selection ? selection.id : 'ids' in selection ? selection.ids.join() : 'items' in selection ? selection.items.map((i) => i.id).join() : 'index' in selection ? selection.index : ''}`
   useEffect(() => {
     if (!selKey) return
     const t = requestAnimationFrame(() => {
@@ -147,7 +147,7 @@ export function DepotFlow() {
       {panelsMoved && <button type="button" className="link-btn dock-reset" onClick={() => useDock.getState().reset()}>Volver a ordenar los paneles</button>}
     </> },
     ...(editing ? [{ id: 'editar', title: 'Editando', body: selection?.kind === 'rack' && rackLayer ? <RackEditor rackLayer={rackLayer} defaults={defaults} />
-      : selection?.kind === 'racks' && rackLayer ? <MultiRackEditor rackLayer={rackLayer} defaults={defaults} /> : <Selection /> }] : []),
+      : selection?.kind === 'racks' && rackLayer ? <MultiRackEditor rackLayer={rackLayer} defaults={defaults} /> : <Selection racks={rackLayer?.racks} /> }] : []),
     ...modules.map((m) => ({ ...m, body: <>
       {m.id === 'herramientas' && <div className="plan-panel"><PlanToolbar showSelection={false} /></div>}
       {m.id === 'deposito-datos' && <div className="plan-panel"><PlanDepotData /></div>}
@@ -637,7 +637,7 @@ function LayoutStep({ depot }: { depot: Depot }) {
         <label className="plan-snap"><input type="checkbox" checked={multi} onChange={(e) => setMulti(e.target.checked)} /> Elegir varios racks</label>
         <button type="button" className="link-btn" onClick={() => select(rackSelection(depot.layout.placements.map((p) => p.id)))}>Elegir todos</button>
       </div>
-      <p className="muted small">{multi ? 'Tocá cada rack para sumarlo, o arrastrá un recuadro sobre el plano.' : 'Para elegir varios: Shift + clic en cada rack, o Shift + arrastrar un recuadro.'} Después cambiás módulos, altura o niveles de todos juntos, o de cada uno por separado.</p>
+      <p className="muted small">{multi ? 'Tocá cada rack para sumarlo, o arrastrá un recuadro sobre el plano.' : 'Para elegir varios: Ctrl + clic en cada uno, o Ctrl + arrastrar un recuadro.'} Después cambiás módulos, altura o niveles de todos juntos, o de cada uno por separado.</p>
       <Button icon={Plus} onClick={add} block>Agregar un rack</Button>
     </>
   )

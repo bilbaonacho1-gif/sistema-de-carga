@@ -45,6 +45,8 @@ interface Props {
   objects?: PlanObject[]
   px: (n: number) => number
   selectedId?: string
+  /** Con varias cosas elegidas a la vez: los ids de todas. */
+  pickedIds?: Set<string>
   showTexts: boolean
   showSymbols: boolean
   showDims: boolean
@@ -52,7 +54,8 @@ interface Props {
   onDown?: (e: React.PointerEvent, kind: 'text' | 'symbol' | 'dim' | 'object', id: string) => void
 }
 
-export function PlanAnnotations({ texts, symbols, dims, objects = [], px, selectedId, showTexts, showSymbols, showDims, onDown }: Props) {
+export function PlanAnnotations({ texts, symbols, dims, objects = [], px, selectedId, pickedIds, showTexts, showSymbols, showDims, onDown }: Props) {
+  const on = (id: string) => id === selectedId || !!pickedIds?.has(id)
   const S = symbolSize(px)
   const grab = (kind: 'text' | 'symbol' | 'dim' | 'object', id: string) => (onDown ? (e: React.PointerEvent) => onDown(e, kind, id) : undefined)
   const cursor = onDown ? 'move' : undefined
@@ -60,7 +63,7 @@ export function PlanAnnotations({ texts, symbols, dims, objects = [], px, select
     <g>
       {showDims && dims.map((d) => {
         const g = dimGeometry(d)
-        const sel = d.id === selectedId, color = sel ? RED : DIM
+        const sel = on(d.id), color = sel ? RED : DIM
         const tick = (p: { x: number; y: number }) => {
           const tx = (d.b.x - d.a.x) / g.L, ty = (d.b.y - d.a.y) / g.L
           const k = px(5)
@@ -82,7 +85,7 @@ export function PlanAnnotations({ texts, symbols, dims, objects = [], px, select
       })}
       {/* objetos propios: su forma vista de arriba, con el nombre */}
       {objects.map((o) => {
-        const sel = o.id === selectedId
+        const sel = on(o.id)
         const stroke = sel ? RED : '#3d434a', sw = px(sel ? 2.5 : 1.3)
         return (
           <g key={o.id} style={{ cursor }} onPointerDown={grab('object', o.id)}>
@@ -97,7 +100,7 @@ export function PlanAnnotations({ texts, symbols, dims, objects = [], px, select
         )
       })}
       {showTexts && texts.map((t) => {
-        const sel = t.id === selectedId
+        const sel = on(t.id)
         return (
           <text key={t.id} x={t.x} y={t.y} fontSize={Math.max(t.size, px(11))} textAnchor="middle" dominantBaseline="middle"
             fill={sel ? RED : '#1f2328'} stroke="#fff" strokeWidth={Math.max(t.size, px(11)) * 0.16} strokeLinejoin="round" onPointerDown={grab('text', t.id)}
@@ -106,7 +109,7 @@ export function PlanAnnotations({ texts, symbols, dims, objects = [], px, select
       })}
       {showSymbols && symbols.map((s) => {
         const def = SYMBOLS[s.kind] ?? SYMBOLS.matafuego
-        const sel = s.id === selectedId
+        const sel = on(s.id)
         const Icon = def.icon
         return (
           <g key={s.id} style={{ cursor }} onPointerDown={grab('symbol', s.id)}>

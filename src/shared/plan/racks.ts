@@ -287,6 +287,7 @@ export function selectedRackIds(sel: PlanSelection): string[] {
   if (!sel) return []
   if (sel.kind === 'rack') return [sel.id]
   if (sel.kind === 'racks') return sel.ids
+  if (sel.kind === 'many') return sel.items.filter((i) => i.kind === 'rack').map((i) => i.id)
   return []
 }
 

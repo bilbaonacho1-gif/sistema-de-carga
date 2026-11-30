@@ -14,6 +14,7 @@ import { addObject, moveVertex, updateRect, newId } from '../../shared/plan/edit
 import { placementRect, type RackModuleSize } from '../../shared/plan/layout'
 import { fitPlacement, freezeRacks, moveRack, moveRackWithin, rackSelection, selectedRackIds, pasteRacks } from '../../shared/plan/racks'
 import { snapRack } from '../../shared/plan/guides'
+import { isPicked, toggleItem } from '../../shared/plan/selection'
 import type { Plan, PlanPoint, PlanSelection, RackPlacement } from '../../shared/plan/types'
 import { fmt } from '../lib/format'
 import { RackModel, RackPickContext, type PickedPart } from '../three/RackModel'
@@ -232,10 +233,9 @@ function useDrag() {
       // poniendo algo con un clic (pegar, un objeto, una figura): el clic es para el piso, no para agarrar lo que hay
       if (placingNow()) return
       e.stopPropagation()
-      // Shift / Ctrl + clic en un rack: lo suma o lo saca de la selección (sin moverlo)
-      if (select?.kind === 'rack' && (e.shiftKey || e.ctrlKey || e.metaKey || s.multi)) {
-        const cur = selectedRackIds(s.selection)
-        s.select(rackSelection(cur.includes(select.id) ? cur.filter((x) => x !== select.id) : [...cur, select.id]))
+      // Ctrl / Shift + clic: lo suma o lo saca de lo elegido, sea un rack o cualquier otra cosa (sin moverlo)
+      if (select && 'id' in select && (e.shiftKey || e.ctrlKey || e.metaKey || s.multi)) {
+        s.select(toggleItem(s.selection, { kind: select.kind, id: select.id }))
         return
       }
       s.select(select)
@@ -396,7 +396,8 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
   const shownPlacements = useMemo(() => shown.map((r) => r.placement), [shown])
   // con muchísimos módulos a la vista, van simplificados
   const simple = modulesIn(shown) > MANY_MODULES
-  const isSel = (kind: string, id: string | number) => !!selection && selection.kind === kind && ('id' in selection ? selection.id : 'index' in selection ? selection.index : undefined) === id
+  const isSel = (kind: string, id: string | number) => (!!selection && selection.kind === kind && ('id' in selection ? selection.id : 'index' in selection ? selection.index : undefined) === id)
+    || (selection?.kind === 'many' && typeof id === 'string' && isPicked(selection, kind, id))
   const selRacks = useMemo(() => new Set(selectedRackIds(selection)), [selection])
   const isRackSel = (id: string) => selRacks.has(id)
   const es = edges(plan.outline)

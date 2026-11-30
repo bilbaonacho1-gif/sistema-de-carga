@@ -19,15 +19,16 @@ import { rectanglePlan } from '../../shared/plan/geometry'
 import { metrosNum, parseMetros } from '../../shared/units'
 import './plan-extra.css'
 import { apex, arcOf, edgeLength, edges, nearestOnEdge, planBounds, pointOnEdge, tangentOnEdge, type Edge } from '../../shared/plan/geometry'
-import type { Plan, PlanPoint, PlanSelection } from '../../shared/plan/types'
+import type { Plan, PlanPoint, PlanSelection, PickItem } from '../../shared/plan/types'
 import type { RackModuleSize, RackPlacement } from '../../shared/plan/layout'
-import { freezeRacks, moveRack, moveRackWithin, moveRacksBy, rackSelection, racksInBox, removeRacks, selectedRackIds, attachRack, extendRack, rackDims } from '../../shared/plan/racks'
+import { freezeRacks, moveRack, moveRackWithin, moveRacksBy, rackSelection, removeRacks, selectedRackIds, attachRack, extendRack, rackDims } from '../../shared/plan/racks'
 import { PlanCotas } from './PlanCotas'
 import { Legend, PlanRackNotes, ScaleBar } from './PlanNotes'
 import { PlanAnnotations } from './PlanAnnotations'
 import { scaleCalco, useCalco } from './calco'
 import { nearestSnap, snapPoints, type SnapPoint } from '../../shared/plan/snap'
 import { copySelection, moveSelection, pasteClip, type Clip } from '../../shared/plan/clipboard'
+import { addItems, isPicked, itemsInBox, itemsOf, moveItems, removeItems, sameItem, toggleItem } from '../../shared/plan/selection'
 import { clearances, snapRack, type Guide } from '../../shared/plan/guides'
 import { resizeRect, type Side } from '../../shared/plan/transform'
 import { ObjectBar, patchRect, type RectKind } from './ObjectBar'
@@ -42,6 +43,7 @@ type Drag =
   | { type: 'pan'; cx: number; cy: number; vb: VB; moved: boolean }
   | { type: 'racks'; ids: string[]; start: PlanPoint; done: PlanPoint; started: boolean; clicked: string }
   | { type: 'box'; a: PlanPoint }
+  | { type: 'many'; items: PickItem[]; start: PlanPoint; done: PlanPoint; started: boolean }
   | { type: 'anno'; kind: 'text' | 'symbol' | 'dim' | 'object'; id: string; start: PlanPoint; started: boolean }
   | { type: 'calco'; start: PlanPoint; x: number; y: number }
   | { type: 'rackdraw'; a: PlanPoint }
@@ -130,7 +132,7 @@ export function PlanEditor({ fitRequest, rackLayer }: { fitRequest: number; rack
   const calco = useCalco((st) => st.calco)
   // al cambiar de herramienta se descarta lo que estaba a medio hacer
   useEffect(() => { setMeasure(null); setTwoPoint(null); setCalib(null); setHoverSnap(null) }, [tool])
-  /** Recuadro para elegir varios racks (Shift + arrastrar). */
+  /** Recuadro para elegir varias cosas (Ctrl o Shift + arrastrar). */
   const [boxDraft, setBoxDraft] = useState<{ a: PlanPoint; b: PlanPoint } | null>(null)
   const selectedSet = useMemo(() => new Set(selectedRackIds(selection)), [selection])
   const [rectDraft, setRectDraft] = useState<{ kind: 'area' | 'aisle'; a: PlanPoint; b: PlanPoint } | null>(null)
@@ -337,6 +339,7 @@ export function PlanEditor({ fitRequest, rackLayer }: { fitRequest: number; rack
         e.preventDefault()
         if (sel.kind === 'vertex') s.commit((p) => removeVertex(p, sel.index))
         else if (sel.kind === 'rack' || sel.kind === 'racks') s.commit((p) => removeRacks(freezeRacks(p, layerRef.current?.racks ?? []), selectedRackIds(sel)))
+        else if (sel.kind === 'many') s.commit((p) => removeItems(p, sel.items, layerRef.current?.racks ?? []))
         else if (sel.kind !== 'edge') s.commit((p) => removeItem(p, sel.kind, sel.id))
         s.select(null)
       }
@@ -401,8 +404,8 @@ export function PlanEditor({ fitRequest, rackLayer }: { fitRequest: number; rack
       return
     }
     const raw = toPlan(e.clientX, e.clientY)
-    // Shift + arrastrar el fondo: recuadro para elegir varios racks
-    if (tool === 'select' && (e.shiftKey || usePlan.getState().multi) && rackLayer && !usePlan.getState().viewOnly) {
+    // Ctrl o Shift + arrastrar el fondo: recuadro para elegir varias cosas
+    if (tool === 'select' && (e.shiftKey || e.ctrlKey || e.metaKey || usePlan.getState().multi) && !usePlan.getState().viewOnly) {
       drag.current = { type: 'box', a: raw }
       setBoxDraft({ a: raw, b: raw })
       return
@@ -529,6 +532,22 @@ export function PlanEditor({ fitRequest, rackLayer }: { fitRequest: number; rack
     drag.current = d
   }
 
+  /**
+   * Tocar una cosa del plano. Con Ctrl o Shift (o "Elegir varios") se suma a lo elegido o se saca; si
+   * ya era parte de varias elegidas, arrastrarla mueve todas juntas. Si no, `single` la elige sola.
+   */
+  const grabItem = (e: React.PointerEvent, item: PickItem, single: () => void) => {
+    const s = usePlan.getState()
+    if (tool !== 'select' || s.viewOnly) { single(); return }
+    if (e.shiftKey || e.ctrlKey || e.metaKey || s.multi) { e.stopPropagation(); select(toggleItem(s.selection, item)); return }
+    const items = itemsOf(s.selection)
+    if (items.length > 1 && items.some((i) => sameItem(i, item)) && s.selection?.kind === 'many') {
+      startDrag(e, { type: 'many', items, start: toPlan(e.clientX, e.clientY), done: { x: 0, y: 0 }, started: false })
+      return
+    }
+    single()
+  }
+
   const onMove = (e: React.PointerEvent<SVGSVGElement>) => {
     if (pointers.current.has(e.pointerId)) pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
     if (pinch.current && pointers.current.size === 2) {
@@ -560,6 +579,17 @@ export function PlanEditor({ fitRequest, rackLayer }: { fitRequest: number; rack
       d.start = { x: d.start.x + dx, y: d.start.y + dy }
       const sel = { kind: d.kind, id: d.id } as PlanSelection
       live((pl) => moveSelection(pl, sel, dx, dy, []))
+      return
+    }
+    if (d.type === 'many') {
+      // varias cosas de distinto tipo: se mueven juntas, sin frenar (la revisión avisa si algo queda mal)
+      const tx = sn(raw.x - d.start.x, e.altKey), ty = sn(raw.y - d.start.y, e.altKey)
+      const stepX = tx - d.done.x, stepY = ty - d.done.y
+      if (!stepX && !stepY) return
+      if (!d.started) { begin(); d.started = true }
+      const racks = layerRef.current?.racks ?? []
+      live((pl) => moveItems(pl, d.items, stepX, stepY, racks))
+      d.done = { x: tx, y: ty }
       return
     }
     if (d.type === 'racks') {
@@ -675,9 +705,8 @@ export function PlanEditor({ fitRequest, rackLayer }: { fitRequest: number; rack
     }
     if (d?.type === 'box') {
       const b = toPlan(e.clientX, e.clientY)
-      const ids = racksInBox(layerRef.current?.racks ?? [], d.a.x, d.a.y, b.x, b.y)
-      const prev = selectedRackIds(usePlan.getState().selection)
-      select(rackSelection([...new Set([...prev, ...ids])]))
+      const s = usePlan.getState()
+      select(addItems(s.selection, itemsInBox(s.plan, layerRef.current?.racks ?? [], d.a.x, d.a.y, b.x, b.y)))
       setBoxDraft(null)
     }
     if (d?.type === 'draw') {
@@ -718,7 +747,8 @@ export function PlanEditor({ fitRequest, rackLayer }: { fitRequest: number; rack
     const L = Math.hypot(dir.x, dir.y) || 1
     return { x: c.x + (dir.x / L) * px(pixels), y: c.y + (dir.y / L) * px(pixels) }
   }
-  const isSel = (kind: string, key: string | number) => selection && selection.kind === kind && ('id' in selection ? selection.id : 'index' in selection ? selection.index : undefined) === key
+  const isSel = (kind: string, key: string | number) => (selection && selection.kind === kind && ('id' in selection ? selection.id : 'index' in selection ? selection.index : undefined) === key)
+    || (selection?.kind === 'many' && typeof key === 'string' && isPicked(selection, kind, key))
 
   const label = (at: PlanPoint, text: string, key: string, color = '#1f2328') => (
     <text key={key} x={at.x} y={at.y} fontSize={px(12)} textAnchor="middle" dominantBaseline="middle" fill={color}
@@ -765,7 +795,7 @@ export function PlanEditor({ fitRequest, rackLayer }: { fitRequest: number; rack
         {/* piso y paredes */}
         {es.length >= 3 && <>
           {!hidden.zonas && plan.zones.map((z) => (
-            <g key={z.id} onPointerDown={(e) => { select({ kind: 'zone', id: z.id }); const p = toPlan(e.clientX, e.clientY); startDrag(e, { type: 'zone', id: z.id, dx: p.x - z.x, dy: p.y - z.y, started: false }) }}>
+            <g key={z.id} onPointerDown={(e) => grabItem(e, { kind: 'zone', id: z.id }, () => { select({ kind: 'zone', id: z.id }); const p = toPlan(e.clientX, e.clientY); startDrag(e, { type: 'zone', id: z.id, dx: p.x - z.x, dy: p.y - z.y, started: false }) })}>
               <rect x={z.x} y={z.y} width={z.w} height={z.d} fill="url(#plan-hatch)" stroke={isSel('zone', z.id) ? RED : '#c98a93'} strokeWidth={px(isSel('zone', z.id) ? 2.5 : 1.2)} strokeDasharray={`${px(6)} ${px(4)}`} />
               {label({ x: z.x + z.w / 2, y: z.y + z.d / 2 }, z.name, `zl${z.id}`, RED)}
             </g>
@@ -787,7 +817,7 @@ export function PlanEditor({ fitRequest, rackLayer }: { fitRequest: number; rack
           const ti = z.type && typeIds.length > 1 ? typeIds.indexOf(z.type) : -1
           const BLUE = ti >= 0 ? moduleColor(ti).stroke : ZONE_BLUE
           const of = ti >= 0 ? ` · MÓDULO ${(types![z.type!].name ?? z.type!).toUpperCase()}` : ''
-          const grab = (e: React.PointerEvent) => { select({ kind: 'area', id: z.id }); const p = toPlan(e.clientX, e.clientY); startDrag(e, { type: 'area', id: z.id, dx: p.x - z.x, dy: p.y - z.y, started: false }) }
+          const grab = (e: React.PointerEvent) => grabItem(e, { kind: 'area', id: z.id }, () => { select({ kind: 'area', id: z.id }); const p = toPlan(e.clientX, e.clientY); startDrag(e, { type: 'area', id: z.id, dx: p.x - z.x, dy: p.y - z.y, started: false }) })
           return (
             <g key={z.id}>
               <rect x={z.x} y={z.y} width={z.w} height={z.d} fill={BLUE} fillOpacity={sel ? 0.1 : 0.05} stroke={BLUE} strokeWidth={px(sel ? 2.5 : 1.5)}
@@ -805,7 +835,7 @@ export function PlanEditor({ fitRequest, rackLayer }: { fitRequest: number; rack
           const vertical = a.d > a.w
           return (
             <g key={a.id} style={{ cursor: tool === 'select' ? 'move' : undefined }}
-              onPointerDown={(e) => { select({ kind: 'aisle', id: a.id }); const p = toPlan(e.clientX, e.clientY); startDrag(e, { type: 'aisle', id: a.id, dx: p.x - a.x, dy: p.y - a.y, started: false }) }}>
+              onPointerDown={(e) => grabItem(e, { kind: 'aisle', id: a.id }, () => { select({ kind: 'aisle', id: a.id }); const p = toPlan(e.clientX, e.clientY); startDrag(e, { type: 'aisle', id: a.id, dx: p.x - a.x, dy: p.y - a.y, started: false }) })}>
               <rect x={a.x} y={a.y} width={a.w} height={a.d} fill="url(#plan-aisle)" stroke={sel ? '#8a6500' : '#d9a400'} strokeWidth={px(sel ? 2.5 : 1.2)} />
               <text x={a.x + a.w / 2} y={a.y + a.d / 2} fontSize={px(11)} textAnchor="middle" dominantBaseline="middle" fill="#6f4800"
                 stroke="#fff6cc" strokeWidth={px(4)} transform={vertical ? `rotate(-90 ${a.x + a.w / 2} ${a.y + a.d / 2})` : undefined}
@@ -821,17 +851,15 @@ export function PlanEditor({ fitRequest, rackLayer }: { fitRequest: number; rack
           selected={selectedSet}
           onDown={tool === 'select' ? (e, r) => {
             const p = toPlan(e.clientX, e.clientY)
-            const current = selectedRackIds(usePlan.getState().selection)
-            // Shift / Ctrl + clic: suma o saca este rack de la selección
-            if (e.shiftKey || e.ctrlKey || e.metaKey || usePlan.getState().multi) {
-              e.stopPropagation()
-              select(rackSelection(current.includes(r.id) ? current.filter((x) => x !== r.id) : [...current, r.id]))
-              return
-            }
-            // si es uno de varios elegidos, se mueven todos juntos
-            if (current.length > 1 && current.includes(r.id)) { startDrag(e, { type: 'racks', ids: current, start: p, done: { x: 0, y: 0 }, started: false, clicked: r.id }); return }
-            select({ kind: 'rack', id: r.id })
-            startDrag(e, { type: 'rack', id: r.id, dx: p.x - r.x, dy: p.y - r.y, started: false })
+            const sel = usePlan.getState().selection
+            const current = selectedRackIds(sel)
+            // Ctrl / Shift + clic: suma o saca este rack (y si hay otras cosas elegidas, se mueve con ellas)
+            grabItem(e, { kind: 'rack', id: r.id }, () => {
+              // si es uno de varios racks elegidos, se mueven todos juntos
+              if (sel?.kind === 'racks' && current.includes(r.id)) { startDrag(e, { type: 'racks', ids: current, start: p, done: { x: 0, y: 0 }, started: false, clicked: r.id }); return }
+              select({ kind: 'rack', id: r.id })
+              startDrag(e, { type: 'rack', id: r.id, dx: p.x - r.x, dy: p.y - r.y, started: false })
+            })
           } : undefined} />}
         {rackLayer && selection?.kind === 'racks' && focusRack && selection.ids.includes(focusRack) && (() => {
           const r = rackLayer.racks.find((x) => x.id === focusRack)
@@ -847,7 +875,7 @@ export function PlanEditor({ fitRequest, rackLayer }: { fitRequest: number; rack
             <line x1={w.a.x} y1={w.a.y} x2={w.b.x} y2={w.b.y} stroke={isSel('wall', w.id) || outside.has(w.id) ? RED : '#4b5058'} strokeWidth={Math.max(w.thickness, px(2))} strokeLinecap="square"
               strokeDasharray={outside.has(w.id) ? `${px(8)} ${px(5)}` : undefined} />
             {tool === 'select' && <line x1={w.a.x} y1={w.a.y} x2={w.b.x} y2={w.b.y} stroke="transparent" strokeWidth={px(14)} style={{ cursor: 'move' }}
-              onPointerDown={(e) => { select({ kind: 'wall', id: w.id }); const p = toPlan(e.clientX, e.clientY); startDrag(e, { type: 'wall', id: w.id, dx: p.x - w.a.x, dy: p.y - w.a.y, started: false }) }} />}
+              onPointerDown={(e) => grabItem(e, { kind: 'wall', id: w.id }, () => { select({ kind: 'wall', id: w.id }); const p = toPlan(e.clientX, e.clientY); startDrag(e, { type: 'wall', id: w.id, dx: p.x - w.a.x, dy: p.y - w.a.y, started: false }) })} />}
             {label({ x: (w.a.x + w.b.x) / 2, y: (w.a.y + w.b.y) / 2 - px(12) }, meters(Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y)), `wl${w.id}`, '#4b5058')}
             {isSel('wall', w.id) && (['a', 'b'] as const).map((end) => (
               <circle key={end} cx={w[end].x} cy={w[end].y} r={px(6)} fill="#fff" stroke={RED} strokeWidth={px(2)} style={{ cursor: 'grab' }}
@@ -863,7 +891,7 @@ export function PlanEditor({ fitRequest, rackLayer }: { fitRequest: number; rack
           const c = pointOnEdge(e, d.t), t = tangentOnEdge(e, d.t)
           const a = { x: c.x - t.x * d.width / 2, y: c.y - t.y * d.width / 2 }, b = { x: c.x + t.x * d.width / 2, y: c.y + t.y * d.width / 2 }
           return (
-            <g key={d.id} onPointerDown={(ev) => { select({ kind: 'door', id: d.id }); startDrag(ev, { type: 'door', id: d.id, started: false }) }} style={{ cursor: 'ew-resize' }}>
+            <g key={d.id} onPointerDown={(ev) => grabItem(ev, { kind: 'door', id: d.id }, () => { select({ kind: 'door', id: d.id }); startDrag(ev, { type: 'door', id: d.id, started: false }) })} style={{ cursor: 'ew-resize' }}>
               <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={isSel('door', d.id) ? RED : '#e0a100'} strokeWidth={Math.max(plan.wallThickness * 1.6, px(6))} />
               {label(inward(c, 52), `PORTÓN ${meters(d.width)}`, `dl${d.id}`, '#6f4800')}
             </g>
@@ -876,7 +904,7 @@ export function PlanEditor({ fitRequest, rackLayer }: { fitRequest: number; rack
           const props = {
             fill: sel ? RED : outside.has(c.id) ? '#fff' : '#3b3f45', stroke: sel || outside.has(c.id) ? RED : 'none', strokeWidth: px(2),
             strokeDasharray: outside.has(c.id) ? `${px(4)} ${px(3)}` : undefined, style: { cursor: tool === 'select' ? 'move' : undefined },
-            onPointerDown: (e: React.PointerEvent) => { select({ kind: 'column', id: c.id }); const p = toPlan(e.clientX, e.clientY); startDrag(e, { type: 'column', id: c.id, dx: p.x - c.x, dy: p.y - c.y, started: false }) },
+            onPointerDown: (e: React.PointerEvent) => grabItem(e, { kind: 'column', id: c.id }, () => { select({ kind: 'column', id: c.id }); const p = toPlan(e.clientX, e.clientY); startDrag(e, { type: 'column', id: c.id, dx: p.x - c.x, dy: p.y - c.y, started: false }) }),
           }
           const minR = px(4)
           return c.shape === 'round'
@@ -887,8 +915,9 @@ export function PlanEditor({ fitRequest, rackLayer }: { fitRequest: number; rack
         {/* anotaciones: cotas propias, textos y símbolos */}
         <PlanAnnotations texts={plan.texts ?? []} symbols={plan.symbols ?? []} dims={plan.dims ?? []} objects={plan.objects ?? []} px={px}
           selectedId={selection && 'id' in selection ? selection.id : undefined}
+          pickedIds={selection?.kind === 'many' ? new Set(selection.items.map((i) => i.id)) : undefined}
           showTexts={!hidden.textos} showSymbols={!hidden.simbolos} showDims={!hidden.cotasPropias}
-          onDown={tool === 'select' ? (e, kind, id) => { select({ kind, id }); startDrag(e, { type: 'anno', kind, id, start: toPlan(e.clientX, e.clientY), started: false }) } : undefined} />
+          onDown={tool === 'select' ? (e, kind, id) => grabItem(e, { kind, id }, () => { select({ kind, id }); startDrag(e, { type: 'anno', kind, id, start: toPlan(e.clientX, e.clientY), started: false }) }) : undefined} />
 
         {/* cotas (o, si están apagadas, el largo de cada pared) */}
         {showCotas && tool !== 'outline' && !empty && (

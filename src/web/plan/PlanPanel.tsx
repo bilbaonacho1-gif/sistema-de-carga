@@ -8,7 +8,8 @@ import { Box, Circle, DoorOpen, Footprints, Grid3x3, LayoutGrid, Minus as WallIc
 import { useState } from 'react'
 import { columnGrid, itemsOutside, removeItem, removeOutside, removeVertex, rotateAisle, setEdgeLength, setSag, splitEdge, updateObject, updateRect } from '../../shared/plan/edit'
 import { arcOf, edgeLength, edges, planArea, planPerimeter, rectanglePlan } from '../../shared/plan/geometry'
-import type { ObjectShape, Plan } from '../../shared/plan/types'
+import type { ObjectShape, Plan, RackPlacement } from '../../shared/plan/types'
+import { describeItems, removeItems, selectionOf } from '../../shared/plan/selection'
 import { OBJECT_COLORS } from '../../shared/rack/technicalSpecs'
 import { NumberStepper } from '../components/fields'
 import { Button, Field, Input, KeyValue, Segmented, Select } from '../components/ui'
@@ -149,10 +150,32 @@ export function PlanDepotData() {
 /* ------------------------------ Lo seleccionado ------------------------------ */
 
 /** Las medidas de lo seleccionado en el plano (pared, esquina, columna, zona, pasillo…). */
-export function Selection() {
+export function Selection({ racks: layerRacks = [] }: { racks?: RackPlacement[] } = {}) {
   const { plan, selection, commit, select, layout } = usePlan()
   if (!selection) return <p className="muted small">Tocá una pared, una esquina, una columna, una zona o un pasillo para ver y escribir sus medidas.</p>
   const del = (fn: (p: Plan) => Plan) => { commit(fn); select(null) }
+
+  if (selection.kind === 'many') {
+    // varias cosas elegidas con Ctrl o Shift
+    const rackItems = selection.items.filter((i) => i.kind === 'rack')
+    const racks = layerRacks
+    return (
+      <div className="plan-sel">
+        <h2 className="section-label">{selection.items.length} cosas elegidas</h2>
+        <p className="muted small">{describeItems(selection.items)}.</p>
+        <ul className="muted small plan-sel__tips">
+          <li>Arrastrá cualquiera y se mueven todas juntas (también con las flechas del teclado).</li>
+          <li>Ctrl + clic suma o saca una. Ctrl + arrastrar el fondo elige todo lo que quede en el recuadro.</li>
+          <li>Ctrl+C y Ctrl+V las copia; Supr las borra.</li>
+        </ul>
+        {rackItems.length > 0 && rackItems.length < selection.items.length && (
+          <Button size="sm" variant="ghost" onClick={() => select(selectionOf(rackItems))}>Dejar elegidos sólo los racks</Button>
+        )}
+        <Button size="sm" variant="ghost" icon={Trash2} onClick={() => del((pl) => removeItems(pl, selection.items, racks))}>Borrar todo lo elegido</Button>
+        <Button size="sm" variant="ghost" onClick={() => select(null)}>No elegir nada</Button>
+      </div>
+    )
+  }
 
   if (selection.kind === 'vertex') {
     const p = plan.outline.points[selection.index]

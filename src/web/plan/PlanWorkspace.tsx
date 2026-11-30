@@ -8,6 +8,7 @@ import { rackNames } from './PlanNotes'
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import type { PlacedRack } from '../../shared/plan/depot'
 import { removeItem, removeVertex } from '../../shared/plan/edit'
+import { removeItems } from '../../shared/plan/selection'
 import { duplicateWithin, fitPlacement, freezeRacks, joinRacks, mapRacks, rackSelection, removeRacks, selectedRackIds, guarded, moveRack, rotateRack, setRackModules, setRackPair, splitRack, typeOf } from '../../shared/plan/racks'
 import { outlinePolygon, planBounds, pointInPolygon } from '../../shared/plan/geometry'
 import { placementRect } from '../../shared/plan/layout'
@@ -171,6 +172,7 @@ function removeSelection(p: Plan, sel: PlanSelection, layer?: PlanRackLayer): Pl
   if (!sel || sel.kind === 'edge') return p
   if (sel.kind === 'vertex') return removeVertex(p, sel.index)
   if (sel.kind === 'rack' || sel.kind === 'racks') return removeRacks(freezeRacks(p, layer?.racks ?? []), selectedRackIds(sel))
+  if (sel.kind === 'many') return removeItems(p, sel.items, layer?.racks ?? [])
   return removeItem(p, sel.kind, sel.id)
 }
 
@@ -350,7 +352,7 @@ export function MultiRackEditor({ rackLayer, defaults }: { rackLayer: PlanRackLa
     <div className="plan-sel rack-editor">
       <h2 className="section-label">{racks.length} racks elegidos</h2>
       <h3 className="rack-list__t">Todos juntos</h3>
-      <span className="muted small">Shift + clic suma o saca un rack · arrastrá uno para moverlos juntos</span>
+      <span className="muted small">Ctrl + clic suma o saca un rack · arrastrá uno para moverlos juntos</span>
       <NumberStepper label="Módulos (todos)" value={modules ?? racks[0].modules} min={1} max={120} step={1}
         onChange={(v) => each((p, id) => setRackModules(p, id, v))} hint={modules === undefined ? 'Ahora tienen distintos módulos' : undefined} />
       <RackOverrides racks={racks} defaults={defaults} onChange={(patch) => commit(() => mapRacks(base, ids, (q) => ({ ...q, ...patch })))} />

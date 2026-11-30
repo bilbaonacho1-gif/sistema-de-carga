@@ -764,3 +764,4 @@
 
 /* sólo mirar (link del cliente): todo el plano se arrastra para moverse, nada se agarra */
 .plan-editor--view svg, .plan-editor--view svg * { cursor: grab !important; }
+.plan-sel__tips { margin: 0; padding-left: 18px; display: grid; gap: 2px; }

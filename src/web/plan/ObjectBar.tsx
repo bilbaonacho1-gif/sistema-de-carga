@@ -12,6 +12,7 @@ import { duplicateWithin, fitPlacement, freezeRacks, guarded, joinRacks, mapRack
 import { fitToDepot, growRect, growWall, rotatePlan, rotateRect, rotateWall, type Rect } from '../../shared/plan/transform'
 import type { Plan, RackPlacement } from '../../shared/plan/types'
 import { metros } from '../../shared/units'
+import { describeItems, itemsBounds, removeItems, selectionOf } from '../../shared/plan/selection'
 import { useDock } from '../components/dock'
 import { usePlan } from './planStore'
 
@@ -228,6 +229,22 @@ export function ObjectBar({ vb, size, layer, onFit }: Props) {
       </>
       break
     }
+    case 'many': {
+      // varias cosas de distinto tipo (elegidas con Ctrl o Shift): borrarlas, o quedarse con los racks
+      const racks = layer?.racks ?? []
+      box = itemsBounds(plan, selection.items, racks)
+      const rackItems = selection.items.filter((i) => i.kind === 'rack')
+      body = <>
+        <span className="obar__v obar__v--info">{describeItems(selection.items)}</span>
+        {rackItems.length > 0 && rackItems.length < selection.items.length && (
+          <button type="button" className="obar__t" title="Dejar elegidos sólo los racks" onClick={() => select(selectionOf(rackItems))}>Sólo los racks</button>
+        )}
+        <Btn title="Borrar todo lo elegido" onClick={() => del((p) => removeItems(p, selection.items, racks))}><Trash2 size={15} aria-hidden /></Btn>
+        <span className="obar__sep" aria-hidden />
+        {editBtn}
+      </>
+      break
+    }
     case 'edge': case 'vertex': {
       // tocando una pared o una esquina: el depósito entero
       const pts = plan.outline.points
@@ -252,7 +269,7 @@ export function ObjectBar({ vb, size, layer, onFit }: Props) {
   const top = ((box.y - vb.y) / vb.h) * size.h, bottom = ((box.y + box.h - vb.y) / vb.h) * size.h
   const y = top > 70 ? top - 14 : Math.min(size.h - 60, bottom + 14)
   // media barra (las de racks son más largas), para que no se salga por los costados
-  const half = Math.min(size.w / 2, selection.kind === 'rack' || selection.kind === 'racks' ? 380 : 170)
+  const half = Math.min(size.w / 2, selection.kind === 'rack' || selection.kind === 'racks' ? 380 : selection.kind === 'many' ? 260 : 170)
   return (
     <div className={`obar${top > 70 ? '' : ' obar--below'}`} role="toolbar" aria-label="Acciones sobre lo elegido"
       style={{ left: Math.max(half, Math.min(size.w - half, sx)), top: Math.max(8, y) }}

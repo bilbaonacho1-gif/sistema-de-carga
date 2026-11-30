@@ -199,6 +199,12 @@ export type PlanSelection =
   | { kind: 'object'; id: string }
   | { kind: 'dim'; id: string }
   | { kind: 'rack'; id: string }
-  /** Varios racks a la vez (Shift + clic, o Shift + arrastrar un recuadro). */
+  /** Varios racks a la vez (Ctrl o Shift + clic, o Ctrl o Shift + arrastrar un recuadro). */
   | { kind: 'racks'; ids: string[] }
+  /** Varias cosas de distinto tipo a la vez (racks, columnas, zonas…): ver shared/plan/selection. */
+  | { kind: 'many'; items: PickItem[] }
   | null
+
+/** Una cosa del plano que se puede elegir junto con otras. */
+export interface PickItem { kind: PickKind; id: string }
+export type PickKind = 'rack' | 'column' | 'wall' | 'door' | 'zone' | 'area' | 'aisle' | 'text' | 'symbol' | 'object' | 'dim'
