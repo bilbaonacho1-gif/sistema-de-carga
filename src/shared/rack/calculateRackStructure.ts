@@ -95,6 +95,10 @@ export function sanitizeConfiguration(c: RackConfiguration): RackConfiguration {
     palletWeight: clamp(Math.round(num(c.palletWeight)) || 0, L.palletWeight.min, L.palletWeight.max),
     palletsPerModule: c.palletsPerModule === 'auto' ? 'auto' : range(c.palletsPerModule, { min: 1, max: 4 }),
     levelBeamIds,
+    // cuánto aguanta cada viga puesto a mano: sólo vigas que existen, dentro de lo razonable
+    beamLoads: c.beamLoads && typeof c.beamLoads === 'object' && Object.keys(c.beamLoads).some((id) => all.beams.some((b) => b.id === id))
+      ? Object.fromEntries(Object.entries(c.beamLoads).filter(([id, v]) => all.beams.some((b) => b.id === id) && Number.isFinite(v) && v > 0).map(([id, v]) => [id, Math.round(Math.min(Math.max(v, 100), 50_000))]))
+      : undefined,
     layout: {
       ...c.layout,
       rows: range(c.layout?.rows, L.rows, 1),
@@ -208,7 +212,7 @@ export function calculateRackStructure(
 ): RackStructure {
   const config = sanitizeConfiguration(input)
   // el catálogo con el que se calcula: el de fábrica más las piezas propias del usuario
-  const catalog: Catalog = config.customProfiles ? { ...baseCatalog, ...profilesOf(config, baseCatalog) } : baseCatalog
+  const catalog: Catalog = config.customProfiles || config.beamLoads ? { ...baseCatalog, ...profilesOf(config, baseCatalog) } : baseCatalog
   const warnings: RackWarning[] = []
   const warn = (w: RackWarning) => { if (!warnings.some((x) => x.code === w.code)) warnings.push(w) }
   const R = DESIGN_RULES
@@ -261,12 +265,13 @@ export function calculateRackStructure(
       : undefined
     const { levels, tight } = computeLevels(sec.height, sec.levels, floor, pallet, beam.height, sec.beamElevations ?? config.beamElevations, ownBeams)
     // cada plano con perfil propio también tiene que aguantar la carga del nivel
-    levels.forEach((lv, k) => {
+    // (se nombran como en la pantalla: Viga 1 es la más baja)
+    levels.filter((lv) => lv.hasBeam).forEach((lv, k) => {
       if (!lv.beam) return
       const cap = beamCapacityForSpan(lv.beam, sec.width)
       if (cap < levelLoad) warn({
-        code: `beam-${index}-l${k}`, level: 'validation',
-        message: `${label(index)}la ${lv.beam.name} del nivel ${k + 1} soporta ${fmt(cap)} kg con ${metros(sec.width)} de luz y el nivel lleva ${fmt(levelLoad)} kg. Elegí una viga mayor para ese nivel.`,
+        code: `beam-${index}-v${k}`, level: 'validation',
+        message: `${label(index)}la viga ${k + 1} (${lv.beam.name}) soporta ${fmt(cap)} kg con ${metros(sec.width)} de luz y el nivel lleva ${fmt(levelLoad)} kg. Poné cuánto aguanta o elegí una viga mayor para ese nivel.`,
       })
     })
     if (tight) warn({ code: 'clearance', level: 'warning', message: `${label(index)}la altura libre entre niveles es insuficiente para el pallet y la carga. Reducí la cantidad de niveles o aumentá la altura.` })
@@ -274,7 +279,7 @@ export function calculateRackStructure(
       warn({
         code: `beam-${index}`, level: 'validation',
         message: forcedBeam
-          ? `${label(index)}la ${beam.name} soporta ${fmt(beamCapacity)} kg con ${metros(sec.width)} de luz y el nivel lleva ${fmt(levelLoad)} kg. Elegí una viga mayor o dejá la selección automática.`
+          ? `${label(index)}la ${beam.name} soporta ${fmt(beamCapacity)} kg con ${metros(sec.width)} de luz y el nivel lleva ${fmt(levelLoad)} kg. Poné cuánto aguanta (abajo de "Viga"), elegí una viga mayor o dejá la selección automática.`
           : `${label(index)}ninguna viga del catálogo cubre ${fmt(levelLoad)} kg en una luz de ${metros(sec.width)}. La configuración ingresada requiere validación técnica.`,
       })
     }

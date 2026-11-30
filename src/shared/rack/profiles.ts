@@ -58,14 +58,23 @@ export function sanitizeProfiles(c: Partial<CustomProfiles> | undefined): Custom
 }
 
 /** Todas las piezas que se pueden elegir: las de fábrica y las propias, de la más liviana a la más pesada. */
-export function profilesOf(config: Pick<RackConfiguration, 'customProfiles'> | undefined, base: { uprights: UprightProfile[]; beams: BeamProfile[] } = { uprights: UPRIGHT_PROFILES, beams: BEAM_PROFILES }): CustomProfiles {
+export function profilesOf(config: Pick<RackConfiguration, 'customProfiles' | 'beamLoads'> | undefined, base: { uprights: UprightProfile[]; beams: BeamProfile[] } = { uprights: UPRIGHT_PROFILES, beams: BEAM_PROFILES }): CustomProfiles {
   const own = config?.customProfiles
-  if (!own || (!own.uprights?.length && !own.beams?.length)) return base
-  return {
+  const all: CustomProfiles = !own || (!own.uprights?.length && !own.beams?.length) ? base : {
     ...(own.objects?.length ? { objects: own.objects } : {}),
     uprights: [...base.uprights, ...(own.uprights ?? [])].sort((a, b) => a.maxFrameLoad - b.maxFrameLoad),
     beams: [...base.beams, ...(own.beams ?? [])].sort((a, b) => a.height * a.depth - b.height * b.depth),
   }
+  // cuánto aguanta cada viga, puesto a mano para el módulo: vale con cualquier largo
+  const loads = config?.beamLoads
+  if (!loads || !Object.keys(loads).length) return all
+  return { ...all, beams: all.beams.map((b) => (loads[b.id] > 0 ? { ...b, capacityBySpan: [{ maxSpan: P.beamSpan.max, capacity: loads[b.id] }] } : b)) }
+}
+
+/** Cuánto aguanta una viga según su tabla (de fábrica o de "Mis piezas"), sin lo puesto a mano en el módulo. */
+export function tableCapacity(config: Pick<RackConfiguration, 'customProfiles'> | undefined, beamId: string, span: number): number {
+  const b = profilesOf({ customProfiles: config?.customProfiles }).beams.find((x) => x.id === beamId)
+  return b?.capacityBySpan.find((c) => span <= c.maxSpan)?.capacity ?? 0
 }
 
 /** ¿Es una pieza creada por el usuario? */

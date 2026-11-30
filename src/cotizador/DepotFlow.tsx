@@ -22,7 +22,7 @@ import type { BeamProfile, FrameParts, RackStructure, UprightProfile } from '../
 import { NumberStepper, Switch } from '../web/components/fields'
 import { Button, Field, Input, KeyValue, Segmented, Select } from '../web/components/ui'
 import { fmt, plural } from '../web/lib/format'
-import { AccessoriesStep, AccGroup, BeamHeights, LoadStep, MaterialsList, downloadMaterials } from '../web/pages/designer/CotizadorPanel'
+import { AccessoriesStep, AccGroup, BeamHeights, BeamLoadField, LoadStep, MaterialsList, downloadMaterials } from '../web/pages/designer/CotizadorPanel'
 import { Viewport, Warnings } from '../web/pages/designer/CotizadorView'
 import { useDesigner } from '../web/pages/designer/designerStore'
 import { MarkTools, PlanDepotData, PlanToolbar, Selection } from '../web/plan/PlanPanel'
@@ -388,6 +388,8 @@ function RackStep({ s }: { s: RackStructure }) {
             <button type="button" className="link-btn" onClick={toPieces}>Nombre, forma y otros largos, en "Mis piezas"…</button>
           </div>
         )}
+        {/* cuánto aguanta la viga elegida: cada perfil con su peso (las vigas propias lo tienen arriba) */}
+        {!myBeam && <BeamLoadField beamId={s.beam.id} beamName={s.beam.name} s={s} />}
         {!myBeam && !myUpright && <p className="muted small">Elegí una de la lista o poné vos las medidas con la última opción. Las tuyas quedan guardadas en "Mis piezas".</p>}
       </AccGroup>
     </div>

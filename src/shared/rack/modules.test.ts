@@ -220,3 +220,26 @@ describe('perfil de viga de cada nivel', () => {
     expect(calculateRackStructure({ ...base, levelBeamIds: ['no-existe'] }).config.levelBeamIds).toBeUndefined()
   })
 })
+
+describe('cuánto aguanta cada viga, puesto a mano', () => {
+  it('reemplaza la tabla de fábrica para ese perfil (cada perfil con el suyo) y se usa en el cálculo', async () => {
+    const { calculateRackStructure } = await import('./calculateRackStructure')
+    const { beamCapacityForSpan } = await import('./rules')
+    const { BEAM_PROFILES } = await import('./technicalSpecs')
+    const big = [...BEAM_PROFILES].sort((a, b) => b.height - a.height)[0], small = [...BEAM_PROFILES].sort((a, b) => a.height - b.height)[0]
+    // un largo que la tabla no cubre: la viga "no aguanta nada" y salta el aviso
+    const base: RackConfiguration = { ...DEFAULT_CONFIGURATION, width: 3600, beamId: big.id, palletWeight: 1500 }
+    const a = calculateRackStructure(base)
+    expect(beamCapacityForSpan(a.beam, 3600)).toBe(0)
+    expect(a.warnings.some((w) => w.code.startsWith('beam-'))).toBe(true)
+    // con lo que aguanta puesto a mano, deja de avisar
+    const b = calculateRackStructure({ ...base, beamLoads: { [big.id]: 5000, [small.id]: 1200 } })
+    expect(beamCapacityForSpan(b.beam, 3600)).toBe(5000)
+    expect(b.warnings.some((w) => w.code.startsWith('beam-'))).toBe(false)
+    // otro perfil tiene su propio peso: puesto en un nivel, avisa que no alcanza
+    const c = calculateRackStructure({ ...base, levels: 3, beamLoads: { [big.id]: 5000, [small.id]: 1200 }, levelBeamIds: [null, small.id] })
+    expect(c.warnings.find((w) => w.code.includes('-v1'))?.message).toMatch(/viga 2/)
+    // un perfil que no existe se descarta
+    expect(calculateRackStructure({ ...base, beamLoads: { nada: 3000 } }).config.beamLoads).toBeUndefined()
+  })
+})

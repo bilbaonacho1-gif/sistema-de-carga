@@ -50,6 +50,11 @@ export interface RackConfiguration {
    * abajo puede ser más fuerte y la de arriba más liviana.
    */
   levelBeamIds?: (string | null)[]
+  /**
+   * Cuánto aguanta el par de vigas de cada perfil (id → kg), puesto a mano para este módulo: reemplaza
+   * la tabla de fábrica (sirve, por ejemplo, para un largo que la tabla no cubre).
+   */
+  beamLoads?: Record<string, number>
   /** Alto propio de algunos bastidores (índice del bastidor → mm). Nunca más bajo que sus vigas. */
   frameHeights?: Record<number, number>
   /** Piezas propias de algunos pórticos (índice → riendas y bases). Si no, las que salen de la regla. */
@@ -61,7 +66,7 @@ export interface RackConfiguration {
    * levels…) son los del módulo que se está editando (`moduleId`); los demás esperan acá.
    */
   moduleTypes?: { id: string; name: string; spec: Pick<RackConfiguration, 'width' | 'depth' | 'height' | 'levels' | 'floorStorage' | 'beamElevations' | 'uprightId' | 'beamId' | 'frameDefault' | 'accessories'>
-    & Partial<Pick<RackConfiguration, 'levelBeamIds'>>
+    & Partial<Pick<RackConfiguration, 'levelBeamIds' | 'beamLoads'>>
     // el pallet y la carga de ese módulo (los guardados antes de esto no los traen: usan los del que se edita)
     & Partial<Pick<RackConfiguration, 'palletTypeId' | 'customPallet' | 'palletWeight' | 'palletsPerModule' | 'load'>> }[]
   moduleId?: string

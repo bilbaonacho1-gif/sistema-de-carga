@@ -17,7 +17,7 @@ import { Badge, Button, Field, KeyValue, Segmented, Select } from '../../compone
 import { fmt, plural } from '../../lib/format'
 import { STEPS, useDesigner, type StepId } from './designerStore'
 import { metros } from '../../../shared/units'
-import { profilesOf } from '../../../shared/rack/profiles'
+import { PIECE_LIMITS, profilesOf, tableCapacity } from '../../../shared/rack/profiles'
 import { loadOf, PALLET_TARE, stackBoxes } from '../../../shared/rack/load'
 
 const L = DESIGN_RULES.limits
@@ -225,6 +225,30 @@ export function LoadStep({ s }: { s: RackStructure }) {
  * Edición fina: la altura de cada plano de vigas (desde el piso), uno por uno. Tocando una viga en
  * el 3D se elige acá. "Repartir parejas" vuelve a la distribución automática.
  */
+/**
+ * Cuánto aguanta un par de vigas de ese perfil, con el largo del módulo. Se puede poner a mano (por
+ * ejemplo, para un largo que la tabla de fábrica no cubre): queda para ese perfil en este módulo, y
+ * cada perfil tiene el suyo.
+ */
+export function BeamLoadField({ beamId, beamName, s, label }: { beamId: string; beamName: string; s: RackStructure; label?: string }) {
+  const { config, update } = useDesigner()
+  const own = config.beamLoads?.[beamId]
+  const table = tableCapacity(config, beamId, s.config.width)
+  const value = own ?? table
+  const set = (v: number | null) => {
+    const next = { ...config.beamLoads }
+    if (v === null) delete next[beamId]; else next[beamId] = v
+    update({ beamLoads: Object.keys(next).length ? next : undefined })
+  }
+  return (
+    <NumberStepper label={label ?? `Cuánto aguanta el par de ${beamName}`} unit="kg" value={value} min={PIECE_LIMITS.beamCapacity.min} max={PIECE_LIMITS.beamCapacity.max} step={100} typedStep={10}
+      onChange={(v) => set(v)}
+      hint={own !== undefined
+        ? <>Lo pusiste vos (con cualquier largo). {table > 0 ? <>La tabla de fábrica dice {fmt(table)} kg con {metros(s.config.width)}. </> : null}<button type="button" className="link-btn" onClick={() => set(null)}>Volver a la tabla</button></>
+        : table > 0 ? `Según la tabla, con ${metros(s.config.width)} de largo. Si sabés otro valor, ponelo.` : <span className="late">La tabla no cubre {metros(s.config.width)} de largo: poné cuánto aguanta.</span>} />
+  )
+}
+
 export function BeamHeights({ s }: { s: RackStructure }) {
   const { config, update, pickedBeam, pickBeam } = useDesigner()
   const levels = s.rows[0]?.modules[0]?.levels ?? []
@@ -273,17 +297,18 @@ export function BeamHeights({ s }: { s: RackStructure }) {
                 hint={Number.isFinite(lv.clearHeight) ? `Libre hasta la viga de arriba: ${metros(lv.clearHeight)}` : undefined} />
               {/* cada nivel puede llevar otra viga (por ejemplo, más fuerte abajo y más liviana arriba) */}
               <Field label="Perfil de esta viga" hint={(() => {
-                const bp = lv.beam ?? s.beam
-                const cap = beamCapacityForSpan(bp, s.config.width)
+                const cap = beamCapacityForSpan(lv.beam ?? s.beam, s.config.width)
                 return cap < s.levelLoad
                   ? <span className="late">Aguanta {fmt(cap)} kg y el nivel lleva {fmt(s.levelLoad)} kg.</span>
-                  : `Aguanta ${fmt(cap)} kg con ${metros(s.config.width)} de luz (el nivel lleva ${fmt(s.levelLoad)} kg).`
+                  : `El nivel lleva ${fmt(s.levelLoad)} kg.`
               })()}>{(id) => (
                 <Select id={id} value={ownIds[i] && catalog.some((x) => x.id === ownIds[i]) ? ownIds[i]! : ''} onChange={(e) => setBeamAt(i, e.target.value)}>
                   <option value="">Como las demás ({s.beam.name})</option>
                   {catalog.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
                 </Select>
               )}</Field>
+              {/* el peso que aguanta la viga de este nivel (cada perfil con el suyo) */}
+              <BeamLoadField beamId={(lv.beam ?? s.beam).id} beamName={(lv.beam ?? s.beam).name} s={s} label={`Cuánto aguanta (${(lv.beam ?? s.beam).name})`} />
             </div>
             {/* sacar esta viga: queda un nivel menos (las demás no se mueven) */}
             <button type="button" className="rack-part__x" disabled={beams.length <= 1} aria-label={`Sacar la viga ${i + 1}`}
