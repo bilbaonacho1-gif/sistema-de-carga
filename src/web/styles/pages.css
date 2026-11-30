@@ -799,3 +799,5 @@
 .brace-ctl { display: grid; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line-2); }
 .brace-ctl__row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--ink); }
 .brace-ctl__row .rack-part__x { margin-top: 0; }
+.brace-editor { display: grid; gap: 10px; }
+.brace-editor__move { display: flex; gap: 6px; flex-wrap: wrap; }

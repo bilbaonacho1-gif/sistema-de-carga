@@ -223,7 +223,11 @@ export interface Plan {
 }
 
 /** Un arriostre sobre el pasillo: de la columna de un pórtico (rack y número de pórtico, de 0) a la del rack de enfrente. */
-export interface PlanBrace { id: string; a: { rack: string; frame: number }; b: { rack: string; frame: number } }
+export interface PlanBrace {
+  id: string; a: { rack: string; frame: number }; b: { rack: string; frame: number }
+  /** Cómo se llama en la lista de materiales (perfil o caño). Sin esto, "Arriostre superior sobre el pasillo". */
+  name?: string
+}
 
 /** Lo que se puede seleccionar en el editor. */
 export type PlanSelection =
@@ -235,6 +239,7 @@ export type PlanSelection =
   | { kind: 'zone'; id: string }
   | { kind: 'area'; id: string }
   | { kind: 'aisle'; id: string }
+  | { kind: 'brace'; id: string }
   | { kind: 'text'; id: string }
   | { kind: 'symbol'; id: string }
   | { kind: 'object'; id: string }
@@ -248,4 +253,4 @@ export type PlanSelection =
 
 /** Una cosa del plano que se puede elegir junto con otras. */
 export interface PickItem { kind: PickKind; id: string }
-export type PickKind = 'rack' | 'column' | 'wall' | 'door' | 'zone' | 'area' | 'aisle' | 'text' | 'symbol' | 'object' | 'dim'
+export type PickKind = 'rack' | 'column' | 'wall' | 'door' | 'zone' | 'area' | 'aisle' | 'text' | 'symbol' | 'object' | 'dim' | 'brace'

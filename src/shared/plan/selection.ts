@@ -9,7 +9,7 @@ import { placementRect } from './layout'
 import { freezeRacks, mapRacks, racksInBox, removeRacks } from './racks'
 import type { PickItem, PickKind, Plan, PlanSelection, RackPlacement } from './types'
 
-const PICK_KINDS: PickKind[] = ['rack', 'column', 'wall', 'door', 'zone', 'area', 'aisle', 'text', 'symbol', 'object', 'dim']
+const PICK_KINDS: PickKind[] = ['rack', 'column', 'wall', 'door', 'zone', 'area', 'aisle', 'text', 'symbol', 'object', 'dim', 'brace']
 
 /** Las cosas elegidas, una por una (una esquina o una pared del contorno no cuentan). */
 export function itemsOf(sel: PlanSelection): PickItem[] {
@@ -101,7 +101,7 @@ export function itemsInBox(plan: Plan, racks: RackPlacement[], x0: number, y0: n
 const NAMES: Record<PickKind, [string, string]> = {
   rack: ['rack', 'racks'], column: ['columna', 'columnas'], wall: ['tabique', 'tabiques'], door: ['portón', 'portones'],
   zone: ['zona libre', 'zonas libres'], area: ['zona de racks', 'zonas de racks'], aisle: ['pasillo', 'pasillos'],
-  text: ['texto', 'textos'], symbol: ['símbolo', 'símbolos'], object: ['objeto', 'objetos'], dim: ['medida', 'medidas'],
+  text: ['texto', 'textos'], symbol: ['símbolo', 'símbolos'], object: ['objeto', 'objetos'], dim: ['medida', 'medidas'], brace: ['arriostre', 'arriostres'],
 }
 
 /** "3 racks, 2 columnas y 1 pasillo". */

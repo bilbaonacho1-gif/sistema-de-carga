@@ -55,3 +55,17 @@ describe('herramienta Arriostre (tocar un rack)', () => {
     expect(toggleBraceAt(plan, size, { x: 30_000, y: 15_000 }, () => 0, 'w').result).toBe('none')
   })
 })
+
+describe('sacar un arriostre', () => {
+  it('las columnas que se subieron vuelven a ser como el resto (salvo que otro las use)', async () => {
+    const { toggleBraceAt } = await import('./braces')
+    const { removeItem } = await import('./edit')
+    const a = rack('a', 2000), b = rack('b', 2000 + 1100 + 3000)
+    const plan: Plan = { ...rectanglePlan(40_000, 20_000), racks: [a, b] }
+    const at = { x: 2000 + 2 * 2800 + 50, y: 2000 + 1000 }
+    const one = toggleBraceAt(plan, size, at, () => 7600, 'x').plan
+    const gone = removeItem(one, 'brace', 'x')
+    expect(gone.braces).toBeUndefined()
+    expect(gone.racks!.every((r) => !r.frameHeights)).toBe(true)
+  })
+})

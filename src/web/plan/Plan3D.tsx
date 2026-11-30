@@ -670,17 +670,28 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
 }
 
 const BRACE_MAT = new THREE.MeshStandardMaterial({ color: '#c8102e', metalness: 0.25, roughness: 0.55 })
-/** Arriostres sobre el pasillo: un perfil arriba de todo, de la columna de un rack a la del de enfrente. */
+const BRACE_SEL = new THREE.MeshStandardMaterial({ color: '#f2c200', metalness: 0.2, roughness: 0.5, emissive: '#f2c200', emissiveIntensity: 0.25 })
+const BRACE_HIT = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+/** Arriostres sobre el pasillo: un perfil arriba de todo, de la columna de un rack a la del de enfrente. Se tocan para elegirlos. */
 function Braces({ plan, racks, size }: { plan: Plan; racks: PlacedRack[]; size: RackModuleSize }) {
   const lines = useMemo(() => braceLines(plan, racks, size), [plan, racks, size])
+  const selection = usePlan((s) => s.selection)
+  const drag = useDrag()
   return <>{lines.map((l) => {
     const a = new THREE.Vector3(m(l.a.x), m(l.height) - 0.05, m(l.a.y)), b = new THREE.Vector3(m(l.b.x), m(l.height) - 0.05, m(l.b.y))
     const mid = a.clone().add(b).multiplyScalar(0.5)
     const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), b.clone().sub(a).normalize())
+    const sel = isPicked(selection, 'brace', l.brace.id)
     return (
-      <mesh key={l.brace.id} position={mid} quaternion={q} material={BRACE_MAT} castShadow raycast={() => null}>
-        <boxGeometry args={[a.distanceTo(b) + 0.1, 0.08, 0.05]} />
-      </mesh>
+      <group key={l.brace.id} position={mid} quaternion={q}>
+        <mesh material={sel ? BRACE_SEL : BRACE_MAT} castShadow raycast={() => null}>
+          <boxGeometry args={[a.distanceTo(b) + 0.1, 0.1, 0.06]} />
+        </mesh>
+        {/* más gruesa e invisible: para tocarlo fácil */}
+        <mesh material={BRACE_HIT} {...drag({ kind: 'brace', id: l.brace.id })}>
+          <boxGeometry args={[a.distanceTo(b), 0.4, 0.4]} />
+        </mesh>
+      </group>
     )
   })}</>
 }

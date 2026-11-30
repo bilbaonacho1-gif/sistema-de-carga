@@ -10,7 +10,7 @@ import { AlertTriangle, Focus, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { placementStructure } from '../../shared/plan/depot'
 import { addBrace, braceHeightFor, braceTargets } from '../../shared/plan/braces'
-import { newId } from '../../shared/plan/edit'
+import { dropBraces, newId } from '../../shared/plan/edit'
 import { freezeRacks, guarded, mapRacks, rackSelection, removeRackModule } from '../../shared/plan/racks'
 import type { ModulePieces, RackPlacement } from '../../shared/plan/types'
 import { isOwnProfile, profilesOf } from '../../shared/rack/profiles'
@@ -98,7 +98,7 @@ function BraceControls({ r, frame, top, loadTop, rackLayer }: { r: RackPlacement
   const add = (t: (typeof targets)[number]) => commit((p) => addBrace(freezeRacks(p, rackLayer.racks), { rack: r.id, frame }, { rack: t.rack, frame: t.frame },
     (id) => rackLayer.tops?.[id] ?? loadTop, newId('ar')))
   const names = rackNames(rackLayer.racks)
-  const remove = (id: string) => commit((p) => { const braces = (p.braces ?? []).filter((b) => b.id !== id); return { ...p, braces: braces.length ? braces : undefined } })
+  const remove = (id: string) => commit((p) => dropBraces(p, [id]))
   return (
     <div className="brace-ctl">
       <span className="field__label">Arriostre sobre el pasillo</span>

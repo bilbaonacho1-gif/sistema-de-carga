@@ -3,6 +3,7 @@
  * la del rack de enfrente, cruzando el pasillo. Se pone desde un pórtico: el sistema busca el rack que
  * tiene enfrente (de cada lado) y, en él, el pórtico que le queda más derecho.
  */
+import { dropBraces } from './edit'
 import { frameCenters } from './racks'
 import type { PlacedRack } from './depot'
 import type { RackModuleSize } from './layout'
@@ -108,10 +109,7 @@ export function toggleBraceAt(plan: Plan, size: RackModuleSize, at: PlanPoint, l
   const sideOf = (other: string) => { const o = racks.find((q) => q.id === other); return o && acrossOf(o) >= acrossOf(r) + r.depth ? 1 : -1 }
   // si en ese pórtico ya hay un arriostre hacia ese lado, se saca
   const here = (plan.braces ?? []).find((b) => (b.a.rack === r.id && b.a.frame === frame && sideOf(b.b.rack) === side) || (b.b.rack === r.id && b.b.frame === frame && sideOf(b.a.rack) === side))
-  if (here) {
-    const braces = (plan.braces ?? []).filter((b) => b.id !== here.id)
-    return { plan: { ...plan, braces: braces.length ? braces : undefined }, result: 'removed' }
-  }
+  if (here) return { plan: dropBraces(plan, [here.id]), result: 'removed' }
   const targets = braceTargets(racks, r.id, frame, size)
   const t = targets.find((x) => x.side === side) ?? (targets.length === 1 ? targets[0] : undefined)
   if (!t) return { plan, result: 'none', reason: 'De ese lado no hay un rack enfrente (cruzando un pasillo).' }

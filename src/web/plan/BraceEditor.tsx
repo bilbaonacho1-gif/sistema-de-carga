@@ -1,0 +1,92 @@
+/**
+ * EL ARRIOSTRE ELEGIDO (tocado en el plano o en el 3D): de qué pórtico a qué pórtico va, su largo,
+ * su altura (la de las columnas de los dos pórticos), correrlo al pórtico de al lado, cómo se llama
+ * en la lista de materiales, y sacarlo.
+ */
+import { AlertTriangle, ChevronLeft, ChevronRight, Trash2 } from 'lucide-react'
+import { braceEnds, braceTargets, frameTop, loadTopOf } from '../../shared/plan/braces'
+import type { PlacedRack } from '../../shared/plan/depot'
+import { dropBraces, setFrameHeight } from '../../shared/plan/edit'
+import { freezeRacks } from '../../shared/plan/racks'
+import type { Plan, PlanBrace } from '../../shared/plan/types'
+import { DESIGN_RULES } from '../../shared/rack/technicalSpecs'
+import { metros } from '../../shared/units'
+import { NumberStepper } from '../components/fields'
+import { Field } from '../components/ui'
+import type { PlanRackLayer } from './PlanEditor'
+import { rackNames } from './PlanNotes'
+import { usePlan } from './planStore'
+
+const L = DESIGN_RULES.limits
+
+/** ¿Algún otro arriostre usa ese pórtico? (entonces sus columnas se quedan como están) */
+const usedElsewhere = (plan: Plan, id: string, rack: string, frame: number) =>
+  (plan.braces ?? []).some((b) => b.id !== id && ((b.a.rack === rack && b.a.frame === frame) || (b.b.rack === rack && b.b.frame === frame)))
+
+export function BraceEditor({ id, rackLayer, racks }: { id: string; rackLayer: PlanRackLayer; racks: PlacedRack[] }) {
+  const { plan, commit, select } = usePlan()
+  const br = plan.braces?.find((b) => b.id === id)
+  if (!br) return <p className="muted small">Ese arriostre ya no está.</p>
+  const names = rackNames(rackLayer.racks)
+  const ends = braceEnds(rackLayer.racks, br, rackLayer.size)
+  const ra = racks.find((r) => r.placement.id === br.a.rack), rb = racks.find((r) => r.placement.id === br.b.rack)
+  const remove = () => { commit((p) => dropBraces(p, [id])); select(null) }
+  if (!ends || !ra || !rb) return (
+    <div className="plan-sel">
+      <h2 className="section-label">Arriostre</h2>
+      <p className="rack-editor__issue"><AlertTriangle size={14} aria-hidden /> Ya no están los dos racks que unía.</p>
+      <button type="button" className="rack-part__del" onClick={remove}><Trash2 size={14} aria-hidden /> Sacar este arriostre</button>
+    </div>
+  )
+  const height = Math.min(frameTop(ra, br.a.frame), frameTop(rb, br.b.frame))
+  const loadTop = Math.max(loadTopOf(ra), loadTopOf(rb))
+  const fila = (rack: string) => (names.get(rack) ? `la fila ${names.get(rack)}` : 'un rack')
+  const patch = (fn: (b: PlanBrace) => PlanBrace) => commit((p) => ({ ...p, braces: (p.braces ?? []).map((b) => (b.id === id ? fn(b) : b)) }))
+  /** La altura del arriostre: las columnas de los dos pórticos a esa altura. */
+  const setHeight = (h: number) => commit((p) => {
+    const base = freezeRacks(p, rackLayer.racks)
+    return { ...base, racks: (base.racks ?? []).map((q) => (q.id === br.a.rack ? setFrameHeight(q, br.a.frame, h) : q.id === br.b.rack ? setFrameHeight(q, br.b.frame, h) : q)) }
+  })
+  /** Correr el arriostre un pórtico para un lado: las columnas de los pórticos nuevos suben y las de los viejos vuelven a ser como el resto. */
+  const target = (step: number) => {
+    const f = br.a.frame + step
+    if (f < 0 || f > ra.placement.modules) return null
+    const t = braceTargets(rackLayer.racks, br.a.rack, f, rackLayer.size).find((x) => x.rack === br.b.rack)
+    return t ? { a: f, b: t.frame } : null
+  }
+  const move = (step: number) => {
+    const t = target(step)
+    if (!t) return
+    commit((p) => {
+      const base = freezeRacks(p, rackLayer.racks)
+      const racksNext = (base.racks ?? []).map((q) => {
+        let out = q
+        if (q.id === br.a.rack && !usedElsewhere(base, id, q.id, br.a.frame)) out = setFrameHeight(out, br.a.frame, undefined)
+        if (q.id === br.b.rack && !usedElsewhere(base, id, q.id, br.b.frame)) out = setFrameHeight(out, br.b.frame, undefined)
+        if (q.id === br.a.rack) out = setFrameHeight(out, t.a, height)
+        if (q.id === br.b.rack) out = setFrameHeight(out, t.b, height)
+        return out
+      })
+      return { ...base, racks: racksNext, braces: (base.braces ?? []).map((b) => (b.id === id ? { ...b, a: { ...b.a, frame: t.a }, b: { ...b.b, frame: t.b } } : b)) }
+    })
+  }
+  return (
+    <div className="plan-sel brace-editor">
+      <h2 className="section-label">Arriostre sobre el pasillo</h2>
+      <p className="muted small">Del pórtico {br.a.frame + 1} de {fila(br.a.rack)} al pórtico {br.b.frame + 1} de {fila(br.b.rack)} · {metros(ends.length)} de largo</p>
+      <NumberStepper label="Altura" meters value={height} min={L.height.min} max={L.height.max + 4000} step={100} typedStep={10}
+        onChange={setHeight} hint="Va arriba de todo: las columnas de los dos pórticos quedan a esta altura." />
+      {height <= loadTop && <p className="rack-editor__issue"><AlertTriangle size={14} aria-hidden /> La carga de arriba llega a {metros(Math.round(loadTop / 10) * 10)}: así el arriostre queda metido entre la carga. Subilo.</p>}
+      <div className="brace-editor__move">
+        <button type="button" className="vp-btn" disabled={!target(-1)} onClick={() => move(-1)}><ChevronLeft size={14} aria-hidden /> Pórtico anterior</button>
+        <button type="button" className="vp-btn" disabled={!target(1)} onClick={() => move(1)}>Pórtico siguiente <ChevronRight size={14} aria-hidden /></button>
+      </div>
+      <Field label="Cómo se llama en la lista de materiales" hint="Por ejemplo el perfil o el caño que se usa. Vacío: Arriostre superior sobre el pasillo.">{(fid) => (
+        <input id={fid} className="input" defaultValue={br.name ?? ''} placeholder="Arriostre superior sobre el pasillo"
+          onBlur={(e) => { const v = e.target.value.trim(); if (v !== (br.name ?? '')) patch((b) => ({ ...b, name: v || undefined })) }}
+          onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
+      )}</Field>
+      <button type="button" className="rack-part__del" onClick={remove}><Trash2 size={14} aria-hidden /> Sacar este arriostre (o Supr)</button>
+    </div>
+  )
+}

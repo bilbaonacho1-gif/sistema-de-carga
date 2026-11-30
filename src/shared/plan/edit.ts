@@ -3,7 +3,7 @@
  * Las usa el editor; al no tocar el plano original, deshacer/rehacer es guardar copias.
  */
 import { arcOf, edges, leftNormal, midpoint, outlinePolygon, pointInPolygon } from './geometry'
-import type { ObjectShape, Plan, PlanColumn, PlanDoor, PlanObject, PlanPoint } from './types'
+import type { ObjectShape, Plan, PlanColumn, PlanDoor, PlanObject, PlanPoint, RackPlacement } from './types'
 
 let seq = 0
 export const newId = (prefix: string) => `${prefix}${Date.now().toString(36)}${(seq++).toString(36)}`
@@ -154,7 +154,7 @@ export function removeOutside(plan: Plan): Plan {
 }
 
 /** Borra lo seleccionado. */
-export function removeItem(plan: Plan, kind: 'column' | 'wall' | 'door' | 'zone' | 'area' | 'aisle' | 'rack' | 'text' | 'symbol' | 'dim' | 'object', id: string): Plan {
+export function removeItem(plan: Plan, kind: 'column' | 'wall' | 'door' | 'zone' | 'area' | 'aisle' | 'rack' | 'text' | 'symbol' | 'dim' | 'object' | 'brace', id: string): Plan {
   switch (kind) {
     case 'column': return { ...plan, columns: plan.columns.filter((x) => x.id !== id) }
     case 'wall': return { ...plan, walls: plan.walls.filter((x) => x.id !== id) }
@@ -167,7 +167,35 @@ export function removeItem(plan: Plan, kind: 'column' | 'wall' | 'door' | 'zone'
     case 'object': return { ...plan, objects: (plan.objects ?? []).filter((x) => x.id !== id) }
     case 'dim': return { ...plan, dims: (plan.dims ?? []).filter((x) => x.id !== id) }
     case 'rack': return { ...plan, racks: (plan.racks ?? []).filter((x) => x.id !== id) }
+    case 'brace': return dropBraces(plan, [id])
   }
+}
+
+/* ------------------------------ Arriostres ------------------------------ */
+
+/** Las dos columnas de un pórtico exactamente a `h` (sin alturas propias distintas); sin `h`, como el resto del rack. */
+export function setFrameHeight(q: RackPlacement, f: number, h: number | undefined): RackPlacement {
+  const fh = { ...q.frameHeights }
+  if (h === undefined) delete fh[f]; else fh[f] = h
+  const parts = { ...q.frameParts?.[f] }
+  delete parts.frontHeight; delete parts.backHeight
+  const fp = { ...q.frameParts }
+  if (Object.keys(parts).length) fp[f] = parts; else delete fp[f]
+  return { ...q, frameHeights: Object.keys(fh).length ? fh : undefined, frameParts: Object.keys(fp).length ? fp : undefined }
+}
+
+/**
+ * Saca arriostres. Las columnas que se habían subido para ellos vuelven a ser como el resto del rack
+ * (salvo las que usa otro arriostre que queda).
+ */
+export function dropBraces(plan: Plan, ids: string[]): Plan {
+  const gone = (plan.braces ?? []).filter((b) => ids.includes(b.id))
+  if (!gone.length) return plan
+  const left = (plan.braces ?? []).filter((b) => !ids.includes(b.id))
+  const used = (rack: string, frame: number) => left.some((b) => (b.a.rack === rack && b.a.frame === frame) || (b.b.rack === rack && b.b.frame === frame))
+  const ends = gone.flatMap((b) => [b.a, b.b]).filter((e) => !used(e.rack, e.frame))
+  const racks = plan.racks?.map((q) => ends.filter((e) => e.rack === q.id).reduce((r, e) => setFrameHeight(r, e.frame, undefined), q))
+  return { ...plan, racks, braces: left.length ? left : undefined }
 }
 
 /* ------------------------------ Zonas de racks y pasillos ------------------------------ */

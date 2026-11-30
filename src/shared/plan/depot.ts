@@ -35,11 +35,17 @@ export interface Depot {
 }
 
 /** Los arriostres sobre el pasillo en la lista de materiales: uno por largo (redondeado a 5 cm). */
-function braceMaterials(lengths: number[]): MaterialLine[] {
-  const by = new Map<number, number>()
-  for (const l of lengths) { const k = Math.ceil(l / 50) * 50; by.set(k, (by.get(k) ?? 0) + 1) }
-  return [...by].sort((a, b) => a[0] - b[0]).map(([len, qty]) => ({
-    code: `ARRIOSTRE-PASILLO-${len}`, group: 'Estructura', qty, name: 'Arriostre superior sobre el pasillo', detail: `${metros(len)} de largo · une las columnas de dos racks enfrentados`,
+function braceMaterials(list: { length: number; name?: string }[]): MaterialLine[] {
+  const by = new Map<string, { len: number; name: string; qty: number }>()
+  for (const b of list) {
+    const len = Math.ceil(b.length / 50) * 50, name = b.name?.trim() || 'Arriostre superior sobre el pasillo'
+    const k = `${len}|${name}`
+    const g = by.get(k) ?? { len, name, qty: 0 }
+    g.qty++
+    by.set(k, g)
+  }
+  return [...by.values()].sort((a, b) => a.len - b.len || a.name.localeCompare(b.name)).map((g) => ({
+    code: `ARRIOSTRE-PASILLO-${g.len}-${g.name.toUpperCase().replace(/[^A-Z0-9]+/g, '-')}`, group: 'Estructura', qty: g.qty, name: g.name, detail: `${metros(g.len)} de largo · une las columnas de dos racks enfrentados sobre el pasillo`,
   }))
 }
 
@@ -149,14 +155,15 @@ export function buildDepot(plan: Plan, config: RackConfiguration, options: Layou
   const layout = plan.racks ? manualLayout(plan.racks, size) : autoLayout(plan, size, options)
   const racks = layout.placements.map((placement) => ({ placement, structure: cachedStructure(config, placement) }))
   const positions = racks.reduce((n, r) => n + r.structure.positionsAvailable, 0)
-  const braces = plan.racks ? braceLines(plan, racks, size).map((b) => b.length) : []
+  const braceList = plan.racks ? braceLines(plan, racks, size).map((b) => ({ length: b.length, name: b.brace.name })) : []
+  const braces = braceList.map((b) => b.length)
   return {
     layout, racks, sample, positions,
     manual: !!plan.racks,
     issues: rackIssues(plan, layout.placements),
     // cada rack con la carga de su módulo
     capacity: racks.reduce((n, r) => n + r.structure.totalCapacity, 0),
-    materials: mergeMaterials([...racks.map((r) => r.structure.materials), braceMaterials(braces)]),
+    materials: mergeMaterials([...racks.map((r) => r.structure.materials), braceMaterials(braceList)]),
     braces,
     counts: sumCounts(racks.map((r) => r.structure.counts), sample.counts),
   }

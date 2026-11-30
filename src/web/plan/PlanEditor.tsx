@@ -875,7 +875,16 @@ export function PlanEditor({ fitRequest, rackLayer }: { fitRequest: number; rack
         {/* arriostres sobre el pasillo: de la columna de un rack a la del de enfrente */}
         {rackLayer && !hidden.racks && (plan.braces ?? []).map((br) => {
           const e = braceEnds(rackLayer.racks, br, rackLayer.size)
-          return e ? <line key={br.id} x1={e.a.x} y1={e.a.y} x2={e.b.x} y2={e.b.y} stroke={RED} strokeWidth={px(2.5)} strokeDasharray={`${px(10)} ${px(4)} ${px(2)} ${px(4)}`} pointerEvents="none" /> : null
+          if (!e) return null
+          const on = isSel('brace', br.id) || (selection?.kind === 'many' && selection.items.some((i) => i.kind === 'brace' && i.id === br.id))
+          return (
+            <g key={br.id}>
+              <line x1={e.a.x} y1={e.a.y} x2={e.b.x} y2={e.b.y} stroke={on ? '#d4a300' : RED} strokeWidth={px(on ? 4 : 2.5)} strokeDasharray={`${px(10)} ${px(4)} ${px(2)} ${px(4)}`} pointerEvents="none" />
+              {/* más ancha e invisible: para tocarla fácil y elegir el arriostre */}
+              {tool === 'select' && <line x1={e.a.x} y1={e.a.y} x2={e.b.x} y2={e.b.y} stroke="transparent" strokeWidth={px(14)} style={{ cursor: 'pointer' }}
+                onPointerDown={(ev) => { ev.stopPropagation(); grabItem(ev, { kind: 'brace', id: br.id }, () => select({ kind: 'brace', id: br.id })) }} />}
+            </g>
+          )
         })}
 
         {/* tabiques */}

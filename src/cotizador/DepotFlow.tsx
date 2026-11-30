@@ -5,6 +5,7 @@
  * cuántos racks entran en ESE depósito (filas, pasillos, columnas y zonas) y todo lo demás
  * (materiales, presupuesto) sale del depósito completo.
  */
+import { BraceEditor } from '../web/plan/BraceEditor'
 import { loadTopOf } from '../shared/plan/braces'
 import { AlertTriangle, BookmarkPlus, Eye, Printer, Save, ChevronLeft, ClipboardPaste, ChevronRight, Download, Lightbulb, Mail, Phone, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
@@ -150,7 +151,8 @@ export function DepotFlow() {
       {panelsMoved && <button type="button" className="link-btn dock-reset" onClick={() => useDock.getState().reset()}>Volver a ordenar los paneles</button>}
     </> },
     ...(editing ? [{ id: 'editar', title: 'Editando', body: selection?.kind === 'rack' && rackLayer ? <RackEditor rackLayer={rackLayer} defaults={defaults} />
-      : selection?.kind === 'racks' && rackLayer ? <MultiRackEditor rackLayer={rackLayer} defaults={defaults} /> : <Selection racks={rackLayer?.racks} /> }] : []),
+      : selection?.kind === 'racks' && rackLayer ? <MultiRackEditor rackLayer={rackLayer} defaults={defaults} />
+      : selection?.kind === 'brace' && rackLayer ? <BraceEditor key={selection.id} id={selection.id} rackLayer={rackLayer} racks={depot.racks} /> : <Selection racks={rackLayer?.racks} /> }] : []),
     ...modules.map((m) => ({ ...m, body: <>
       {m.id === 'herramientas' && <div className="plan-panel"><PlanToolbar showSelection={false} /></div>}
       {m.id === 'deposito-datos' && <div className="plan-panel"><PlanDepotData /></div>}
