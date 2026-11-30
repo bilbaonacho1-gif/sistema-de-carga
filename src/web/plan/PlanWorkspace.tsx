@@ -374,6 +374,7 @@ export function MultiRackEditor({ rackLayer, defaults }: { rackLayer: PlanRackLa
 
       {/* cada uno por separado: tocás uno, se abre y lo cambiás sin tocar a los demás */}
       <h3 className="rack-list__t">Cada uno por separado</h3>
+      <p className="muted small">Para poner un arriostre sobre el pasillo, abrí uno acá abajo, elegí un número de "Pórtico" y tocá "Poner arriostre".</p>
       <ul className="rack-list">
         {racks.map((r) => <RackItem key={r.id} r={r} name={names.get(r.id)} rackLayer={rackLayer} defaults={defaults} ids={ids} />)}
       </ul>
