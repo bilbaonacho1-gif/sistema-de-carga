@@ -6,8 +6,8 @@ import { moduleList } from '../../shared/rack/modules'
 import { useDesigner } from '../pages/designer/designerStore'
 import { Box, Circle, DoorOpen, Footprints, Grid3x3, LayoutGrid, Minus as WallIcon, MousePointer2, MoveHorizontal, PenLine, Redo2, RotateCcw, RotateCw, Ruler, Shapes, Square, Trash2, Type, Undo2, type LucideIcon } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { columnGrid, itemsOutside, removeItem, removeOutside, removeVertex, rotateAisle, setEdgeLength, setSag, splitEdge, updateObject, updateRect } from '../../shared/plan/edit'
-import { arcOf, edgeLength, edges, planArea, planPerimeter, rectanglePlan } from '../../shared/plan/geometry'
+import { columnGrid, itemsOutside, removeItem, removeOutside, removeVertex, rotateAisle, setEdgeHeight, setEdgeLength, setSag, splitEdge, updateObject, updateRect } from '../../shared/plan/edit'
+import { arcOf, edgeHeight, edgeLength, edges, planArea, planPerimeter, rectanglePlan } from '../../shared/plan/geometry'
 import type { ObjectShape, PickItem, Plan, RackPlacement } from '../../shared/plan/types'
 import { describeItems, removeItems, selectionOf } from '../../shared/plan/selection'
 import { OBJECT_COLORS } from '../../shared/rack/technicalSpecs'
@@ -136,9 +136,10 @@ export function PlanDepotData() {
           <Button size="sm" onClick={() => commit(removeOutside)}>Quitar lo que quedó afuera</Button>
         </div>
       )}
-      <NumberStepper label="Altura de las paredes" meters value={plan.wallHeight} min={0} max={20_000} step={1000} typedStep={10}
+      <NumberStepper label={plan.outline.heights?.some((h) => h !== null && h !== undefined) ? 'Altura de las demás paredes' : 'Altura de las paredes'} meters value={plan.wallHeight} min={0} max={20_000} step={1000} typedStep={10}
         onChange={(wallHeight) => commit((p) => ({ ...p, wallHeight }))}
         hint={plan.wallHeight === 0 ? 'Sin paredes: en el 3D el depósito se ve abierto desde cualquier lado.' : 'Con 0 no hay paredes y en el 3D se ve todo desde cualquier lado.'} />
+      <EdgeHeights />
       <NumberStepper label="Espesor de las paredes" meters value={plan.wallThickness} min={100} max={600} step={10}
         onChange={(wallThickness) => commit((p) => ({ ...p, wallThickness }))} />
 
@@ -217,6 +218,11 @@ export function Selection({ racks: layerRacks = [] }: { racks?: RackPlacement[] 
             onChange={(v) => commit((pl) => setEdgeLength(pl, selection.index, v))}
             hint="La pared siguiente se corre: si el depósito es rectangular, sigue siendo rectángulo. También podés tocar la medida en el plano y escribirla." />
         )}
+        <NumberStepper label="Alto de esta pared" meters value={edgeHeight(plan, selection.index)} min={0} max={20_000} step={1000} typedStep={10}
+          onChange={(h) => commit((pl) => setEdgeHeight(pl, selection.index, h))}
+          hint={plan.outline.heights?.[selection.index] !== null && plan.outline.heights?.[selection.index] !== undefined
+            ? <>Tiene su propio alto (con 0, esta pared no está). <button type="button" className="link-btn" onClick={() => commit((pl) => setEdgeHeight(pl, selection.index, null))}>Igual que las demás ({metros(plan.wallHeight)})</button></>
+            : 'Con 0, esta pared no está (en el 3D se ve abierto de ese lado).'} />
         <Button size="sm" variant="ghost" onClick={() => { commit((pl) => splitEdge(pl, selection.index)); select({ kind: 'vertex', index: selection.index + 1 }) }}>Agregar esquina en el medio</Button>
       </div>
     )
@@ -536,6 +542,32 @@ function AreaModule({ value, onChange }: { value: string | undefined; onChange(v
         {mods.map((m) => <option key={m.id} value={m.id}>Módulo {m.name}</option>)}
       </Select>
     )}</Field>
+  )
+}
+
+/**
+ * El alto de cada pared del contorno por separado (por ejemplo, un lado abierto y los otros con
+ * pared). También se cambia tocando la pared en el plano o en el 3D.
+ */
+function EdgeHeights() {
+  const { plan, commit, select } = usePlan()
+  const es = edges(plan.outline)
+  if (es.length < 3) return null
+  const own = plan.outline.heights?.some((h) => h !== null && h !== undefined)
+  return (
+    <details className="plan-more" open={own}>
+      <summary>Alto de cada pared por separado</summary>
+      <p className="muted small">Con 0 esa pared no está. También podés tocar una pared en el plano o en el 3D.</p>
+      {es.length > 12
+        ? <p className="muted small">Este depósito tiene {es.length} paredes: tocá la que quieras en el plano para cambiarle el alto.</p>
+        : es.map((e) => (
+          <div key={e.index} className="edge-h" onFocus={() => select({ kind: 'edge', index: e.index })}>
+            <NumberStepper label={`Pared ${e.index + 1} · ${metros(Math.round(edgeLength(e)))} de largo`} meters value={edgeHeight(plan, e.index)} min={0} max={20_000} step={1000} typedStep={10}
+              onChange={(h) => commit((pl) => setEdgeHeight(pl, e.index, h))} />
+          </div>
+        ))}
+      {own && <Button size="sm" variant="ghost" onClick={() => commit((pl) => ({ ...pl, outline: { ...pl.outline, heights: undefined } }))}>Todas con el mismo alto ({metros(plan.wallHeight)})</Button>}
+    </details>
   )
 }
 

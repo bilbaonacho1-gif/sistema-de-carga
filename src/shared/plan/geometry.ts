@@ -70,6 +70,19 @@ export function sampleEdge(e: Edge, step = 250): PlanPoint[] {
   })
 }
 
+/** El alto de la pared i: el suyo, o el general de las paredes. */
+export const edgeHeight = (plan: { outline: PlanOutline; wallHeight: number }, i: number): number => {
+  const h = plan.outline.heights?.[i]
+  return h === null || h === undefined ? plan.wallHeight : Math.max(0, h)
+}
+
+/** Contorno como polígono y, para cada tramo (del punto k al k+1), de qué pared es. */
+export function outlineSegments(o: PlanOutline, step = 250): { points: PlanPoint[]; edgeOf: number[] } {
+  const points: PlanPoint[] = [], edgeOf: number[] = []
+  for (const e of edges(o)) for (const q of sampleEdge(e, step)) { points.push(q); edgeOf.push(e.index) }
+  return { points, edgeOf }
+}
+
 /** Contorno completo como polígono (las curvas, en tramos cortos). */
 export function outlinePolygon(o: PlanOutline, step = 250): PlanPoint[] {
   return edges(o).flatMap((e) => sampleEdge(e, step))

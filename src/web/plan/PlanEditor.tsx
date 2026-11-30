@@ -15,7 +15,7 @@ import { moduleColor } from '../../shared/rack/modules'
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { StartProjectContext } from './startContext'
 import { drawnRect, itemsOutside, setEdgeLength, setTotal, moveVertex, newId, pointAtLength, removeItem, removeVertex, sagFromPoint, setOutline, splitEdge, updateRect, addObject } from '../../shared/plan/edit'
-import { rectanglePlan } from '../../shared/plan/geometry'
+import { rectanglePlan, edgeHeight } from '../../shared/plan/geometry'
 import { metrosNum, parseMetros } from '../../shared/units'
 import './plan-extra.css'
 import { apex, arcOf, edgeLength, edges, nearestOnEdge, planBounds, pointOnEdge, tangentOnEdge, type Edge } from '../../shared/plan/geometry'
@@ -802,7 +802,9 @@ export function PlanEditor({ fitRequest, rackLayer }: { fitRequest: number; rack
           ))}
           {es.map((e) => (
             <g key={`e${e.index}`}>
-              <path d={edgeD(e)} fill="none" stroke={isSel('edge', e.index) ? RED : '#2b2e33'} strokeWidth={Math.max(plan.wallThickness, px(2))} strokeLinecap="square" />
+              {/* una pared con alto 0 (no está) se dibuja punteada */}
+              <path d={edgeD(e)} fill="none" stroke={isSel('edge', e.index) ? RED : '#2b2e33'} strokeWidth={Math.max(plan.wallThickness, px(2))} strokeLinecap="square"
+                strokeDasharray={edgeHeight(plan, e.index) <= 0 ? `${px(6)} ${px(5)}` : undefined} strokeOpacity={edgeHeight(plan, e.index) <= 0 ? 0.55 : 1} />
               {tool === 'select' && <path d={edgeD(e)} fill="none" stroke="transparent" strokeWidth={px(16)} style={{ cursor: 'pointer' }}
                 onPointerDown={(ev) => { ev.stopPropagation(); select({ kind: 'edge', index: e.index }) }} />}
             </g>

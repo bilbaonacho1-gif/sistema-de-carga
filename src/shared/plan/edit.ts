@@ -80,12 +80,15 @@ export function splitEdge(plan: Plan, i: number): Plan {
   mid = { x: Math.round(mid.x), y: Math.round(mid.y) }
   const points = [...plan.outline.points.slice(0, i + 1), mid, ...plan.outline.points.slice(i + 1)]
   const sags = [...plan.outline.sags.slice(0, i), halfSag, halfSag, ...plan.outline.sags.slice(i + 1)]
+  // las dos mitades quedan con el alto que tenía la pared
+  const hs = plan.outline.heights
+  const heights = hs ? [...hs.slice(0, i), hs[i] ?? null, hs[i] ?? null, ...hs.slice(i + 1)] : undefined
   const doors: PlanDoor[] = plan.doors.map((d) => {
     if (d.edge < i) return d
     if (d.edge > i) return { ...d, edge: d.edge + 1 }
     return d.t < 0.5 ? { ...d, t: d.t * 2 } : { ...d, edge: i + 1, t: (d.t - 0.5) * 2 }
   })
-  return { ...plan, outline: { points, sags }, doors }
+  return { ...plan, outline: { points, sags, ...(heights ? { heights } : {}) }, doors }
 }
 
 /** Quita un punto del contorno (quedan al menos 3). Las dos paredes vecinas se unen en una recta. */
@@ -95,10 +98,19 @@ export function removeVertex(plan: Plan, i: number): Plan {
   const prev = (i - 1 + n) % n
   const points = plan.outline.points.filter((_, j) => j !== i)
   const sags = plan.outline.sags.map((s, j) => (j === prev ? 0 : s)).filter((_, j) => j !== i)
+  // la pared que queda (la de antes del punto) conserva su alto
+  const heights = plan.outline.heights?.filter((_, j) => j !== i)
   const doors = plan.doors
     .filter((d) => d.edge !== i && d.edge !== prev)
     .map((d) => (d.edge > i ? { ...d, edge: d.edge - 1 } : d))
-  return { ...plan, outline: { points, sags }, doors }
+  return { ...plan, outline: { points, sags, ...(heights ? { heights } : {}) }, doors }
+}
+
+/** Cambia el alto de una pared del contorno (null = vuelve al alto general). */
+export function setEdgeHeight(plan: Plan, i: number, h: number | null): Plan {
+  const n = plan.outline.points.length
+  const heights = Array.from({ length: n }, (_, j) => (j === i ? h : plan.outline.heights?.[j] ?? null))
+  return { ...plan, outline: { ...plan.outline, heights: heights.every((x) => x === null) ? undefined : heights } }
 }
 
 /**

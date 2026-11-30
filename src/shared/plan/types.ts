@@ -15,6 +15,8 @@ export interface PlanOutline {
    * se separa esa distancia del medio de la recta (positivo = hacia la izquierda de la pared).
    */
   sags: number[]
+  /** Alto propio de cada pared (mm). Sin valor (o null), el alto general de las paredes. 0 = esa pared no está. */
+  heights?: (number | null)[]
 }
 
 export interface PlanColumn {

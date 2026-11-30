@@ -8,7 +8,7 @@ import { Grid, OrbitControls } from '@react-three/drei'
 import { Canvas, invalidate, useThree, type ThreeEvent } from '@react-three/fiber'
 import { memo, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import * as THREE from 'three'
-import { edges, nearestOnEdge, outlinePolygon, planBounds, pointOnEdge, tangentOnEdge } from '../../shared/plan/geometry'
+import { edges, nearestOnEdge, outlinePolygon, planBounds, pointOnEdge, tangentOnEdge, edgeHeight, outlineSegments } from '../../shared/plan/geometry'
 import type { PlacedRack } from '../../shared/plan/depot'
 import { addObject, moveVertex, updateRect, newId } from '../../shared/plan/edit'
 import { placementRect, type RackModuleSize } from '../../shared/plan/layout'
@@ -58,32 +58,49 @@ const MAT = {
  * Paredes del contorno como UNA pieza continua: cada esquina se corta a inglete (como un marco),
  * así las curvas no muestran uniones ni superposiciones.
  */
-function wallRingGeometry(poly: PlanPoint[], height: number, thickness: number): THREE.BufferGeometry {
-  const n = poly.length
-  const H = m(height), t = m(thickness) / 2
+/**
+ * Las paredes del contorno, una malla por pared (así se pueden tocar y cada una puede tener su alto).
+ * `points` es el contorno en tramos cortos y `edgeOf[k]` dice de qué pared es el tramo k → k+1. Las
+ * esquinas van a inglete; donde una pared es más alta que la de al lado, se tapa el canto.
+ */
+function wallGeometries(points: PlanPoint[], edgeOf: number[], heightOf: (edge: number) => number, thickness: number): Map<number, THREE.BufferGeometry> {
+  const n = points.length
+  const t = m(thickness) / 2
   const normal = (a: PlanPoint, b: PlanPoint) => { const L = Math.hypot(b.x - a.x, b.y - a.y) || 1; return { x: (a.y - b.y) / L, y: (b.x - a.x) / L } }
   // desplazamiento a cada lado de la pared en cada esquina (inglete, con tope en esquinas muy agudas)
-  const off = poly.map((p, i) => {
-    const n1 = normal(poly[(i - 1 + n) % n], p), n2 = normal(p, poly[(i + 1) % n])
+  const off = points.map((p, i) => {
+    const n1 = normal(points[(i - 1 + n) % n], p), n2 = normal(p, points[(i + 1) % n])
     let mx = n1.x + n2.x, my = n1.y + n2.y
     const ml = Math.hypot(mx, my) || 1
     mx /= ml; my /= ml
     const k = Math.min(3, 1 / Math.max(0.2, mx * n1.x + my * n1.y))
     return { x: mx * k * t, y: my * k * t }
   })
-  const P = (i: number, side: 1 | -1, top: boolean) => [m(poly[i].x) + side * off[i].x, top ? H : 0, m(poly[i].y) + side * off[i].y]
-  const pos: number[] = []
-  const quad = (a: number[], b: number[], c: number[], d: number[]) => pos.push(...a, ...b, ...c, ...a, ...c, ...d)
-  for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n
-    quad(P(i, 1, false), P(j, 1, false), P(j, 1, true), P(i, 1, true))     // una cara
-    quad(P(j, -1, false), P(i, -1, false), P(i, -1, true), P(j, -1, true))  // la otra
-    quad(P(i, 1, true), P(j, 1, true), P(j, -1, true), P(i, -1, true))      // arriba
+  const P = (i: number, side: 1 | -1, h: number) => [m(points[i].x) + side * off[i].x, m(h), m(points[i].y) + side * off[i].y]
+  const byEdge = new Map<number, number[]>()
+  for (let k = 0; k < n; k++) {
+    const H = heightOf(edgeOf[k])
+    if (H <= 0) continue
+    const j = (k + 1) % n
+    let pos = byEdge.get(edgeOf[k])
+    if (!pos) { pos = []; byEdge.set(edgeOf[k], pos) }
+    const quad = (a: number[], b: number[], c: number[], d: number[]) => pos!.push(...a, ...b, ...c, ...a, ...c, ...d)
+    quad(P(k, 1, 0), P(j, 1, 0), P(j, 1, H), P(k, 1, H))     // una cara
+    quad(P(j, -1, 0), P(k, -1, 0), P(k, -1, H), P(j, -1, H))  // la otra
+    quad(P(k, 1, H), P(j, 1, H), P(j, -1, H), P(k, -1, H))    // arriba
+    // canto al costado, donde la pared de al lado es más baja (o no está)
+    const before = heightOf(edgeOf[(k - 1 + n) % n]), after = heightOf(edgeOf[j])
+    if (edgeOf[(k - 1 + n) % n] !== edgeOf[k] && before < H) quad(P(k, 1, before), P(k, -1, before), P(k, -1, H), P(k, 1, H))
+    if (edgeOf[j] !== edgeOf[k] && after < H) quad(P(j, -1, after), P(j, 1, after), P(j, 1, H), P(j, -1, H))
   }
-  const g = new THREE.BufferGeometry()
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
-  g.computeVertexNormals()
-  return g
+  const out = new Map<number, THREE.BufferGeometry>()
+  for (const [edge, pos] of byEdge) {
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    g.computeVertexNormals()
+    out.set(edge, g)
+  }
+  return out
 }
 
 /* ------------------------------ Arrastrar sobre el piso ------------------------------ */
@@ -388,7 +405,12 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
   const drag = useDrag()
   const live = usePlan((s) => s.live)
   const poly = useMemo(() => outlinePolygon(plan.outline, 300), [plan.outline])
-  const ring = useMemo(() => wallRingGeometry(poly, plan.wallHeight, plan.wallThickness), [poly, plan.wallHeight, plan.wallThickness])
+  // una malla por pared del contorno, cada una con su alto
+  const wallMeshes = useMemo(() => {
+    const seg = outlineSegments(plan.outline, 300)
+    return wallGeometries(seg.points, seg.edgeOf, (i) => edgeHeight(plan, i), plan.wallThickness)
+  }, [plan.outline, plan.wallHeight, plan.wallThickness]) // eslint-disable-line react-hooks/exhaustive-deps -- el alto sale de outline y wallHeight
+  useEffect(() => () => { for (const g of wallMeshes.values()) g.dispose() }, [wallMeshes])
   const floor = useMemo(() => {
     // la figura se dibuja en XY y se acuesta: (x, y) del plano → (x, -y) para que quede en +z
     const shape = new THREE.Shape(poly.map((p) => new THREE.Vector2(m(p.x), -m(p.y))))
@@ -466,11 +488,20 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
       ))}
 
       {/* paredes del contorno (viendo un rack solo, no están: taparían el rack) */}
-      {shown === racks && plan.wallHeight > 0 && <mesh geometry={ring} material={MAT.wall} castShadow />}
+      {shown === racks && [...wallMeshes].map(([i, g]) => (
+        // tocando una pared (sin arrastrar) se elige, para cambiarle el alto
+        <mesh key={`pared${i}`} geometry={g} material={isSel('edge', i) ? MAT.selected : MAT.wall} castShadow
+          onClick={(e: ThreeEvent<MouseEvent>) => {
+            const s = usePlan.getState()
+            if (e.delta > 6 || s.walk || s.viewOnly || placingNow()) return
+            e.stopPropagation()
+            s.select({ kind: 'edge', index: i })
+          }} />
+      ))}
 
       {/* esquinas del contorno: se arrastran para cambiar la forma del depósito */}
       {plan.outline.points.map((p, i) => (
-        <mesh key={`v${i}`} position={[m(p.x), m(Math.max(plan.wallHeight, 0)) + handle * 0.6, m(p.y)]} material={isSel('vertex', i) ? MAT.selected : MAT.handle}
+        <mesh key={`v${i}`} position={[m(p.x), m(Math.max(edgeHeight(plan, i), edgeHeight(plan, (i - 1 + plan.outline.points.length) % plan.outline.points.length))) + handle * 0.6, m(p.y)]} material={isSel('vertex', i) ? MAT.selected : MAT.handle}
           {...drag({ kind: 'vertex', index: i }, (dx, dy, free) => live((pl) => moveVertex(pl, i, { x: snapTo(p.x + dx, free), y: snapTo(p.y + dy, free) })))}>
           <cylinderGeometry args={[handle, handle, handle * 1.2, 20]} />
         </mesh>
@@ -478,9 +509,10 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
 
       {/* portones: un panel amarillo sobre la pared; se corren a lo largo de ella */}
       {/* sin paredes no hay portones a la vista (quedan guardados para cuando vuelvan las paredes) */}
-      {plan.wallHeight > 0 && plan.doors.map((d) => {
+      {plan.doors.map((d) => {
         const e = es[d.edge]
-        if (!e) return null
+        // en una pared sin alto no hay portón a la vista (queda guardado)
+        if (!e || edgeHeight(plan, d.edge) <= 0) return null
         const c = pointOnEdge(e, d.t)
         const t = tangentOnEdge(e, d.t)
         return (

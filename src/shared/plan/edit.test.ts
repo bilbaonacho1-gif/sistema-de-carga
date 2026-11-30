@@ -81,3 +81,21 @@ describe('edición del contorno', () => {
   })
 })
 
+
+describe('alto de cada pared del contorno', () => {
+  it('cada pared puede tener su alto; sin alto propio usa el general', async () => {
+    const { rectanglePlan, edgeHeight } = await import('./geometry')
+    const { setEdgeHeight, splitEdge, removeVertex } = await import('./edit')
+    let p = { ...rectanglePlan(40_000, 20_000), wallHeight: 8000 }
+    p = setEdgeHeight(p, 2, 0)
+    expect([0, 1, 2, 3].map((i) => edgeHeight(p, i))).toEqual([8000, 8000, 0, 8000])
+    // partir la pared sin alto: las dos mitades siguen sin alto
+    const q = splitEdge(p, 2)
+    expect([0, 1, 2, 3, 4].map((i) => edgeHeight(q, i))).toEqual([8000, 8000, 0, 0, 8000])
+    // sacar el punto del medio: vuelve a ser una sola pared sin alto
+    const r = removeVertex(q, 3)
+    expect([0, 1, 2, 3].map((i) => edgeHeight(r, i))).toEqual([8000, 8000, 0, 8000])
+    // volver todas al alto general
+    expect(setEdgeHeight(p, 2, null).outline.heights).toBeUndefined()
+  })
+})
