@@ -89,6 +89,8 @@ export function placementStructure(all: RackConfiguration, p: RackPlacement): Ra
     width: p.beamLength ?? config.width, depth: p.frameDepth ?? config.depth,
     beamElevations: p.beamElevations ?? config.beamElevations,
     uprightId: p.uprightId ?? config.uprightId, beamId: p.beamId ?? config.beamId,
+    // un rack con su propia viga la usa en todos los niveles
+    levelBeamIds: p.beamId ? undefined : config.levelBeamIds,
   })
   return calculateRackStructure({
     ...c,

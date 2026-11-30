@@ -200,3 +200,23 @@ describe('módulos guardados en la cuenta', () => {
     expect(next.customProfiles?.uprights.map((u) => u.id)).toEqual(['mp-1'])
   })
 })
+
+describe('perfil de viga de cada nivel', () => {
+  it('cada plano de vigas puede llevar su perfil; la lista de materiales, la altura libre y el aviso de carga lo toman', async () => {
+    const { calculateRackStructure } = await import('./calculateRackStructure')
+    const { BEAM_PROFILES } = await import('./technicalSpecs')
+    const strong = [...BEAM_PROFILES].sort((a, b) => b.height - a.height)[0], light = [...BEAM_PROFILES].sort((a, b) => a.height - b.height)[0]
+    const base: RackConfiguration = { ...DEFAULT_CONFIGURATION, levels: 4, floorStorage: true, positions: 6, beamId: strong.id }
+    const s = calculateRackStructure({ ...base, levelBeamIds: [null, null, light.id] })
+    const planes = s.modules[0].levels.filter((l) => l.hasBeam)
+    expect(planes.map((l) => (l.beam ?? s.modules[0].beam).id)).toEqual([strong.id, strong.id, light.id])
+    const names = s.materials.filter((l) => l.code.startsWith('VIGA-')).map((l) => `${l.code.split('-')[1]}:${l.qty}`)
+    expect(names).toContain(`${light.id}:${2 * s.modules.length}`)
+    expect(names).toContain(`${strong.id}:${4 * s.modules.length}`)
+    // sin perfiles propios, todas iguales
+    const t = calculateRackStructure(base)
+    expect(t.modules[0].levels.some((l) => l.beam)).toBe(false)
+    // un perfil que no existe se ignora
+    expect(calculateRackStructure({ ...base, levelBeamIds: ['no-existe'] }).config.levelBeamIds).toBeUndefined()
+  })
+})

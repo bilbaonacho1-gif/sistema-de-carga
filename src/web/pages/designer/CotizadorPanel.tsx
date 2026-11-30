@@ -232,6 +232,14 @@ export function BeamHeights({ s }: { s: RackStructure }) {
   const custom = !!config.beamElevations && config.beamElevations.length === beams.length
   // al tocar una viga en el 3D, su campo queda a la vista
   useEffect(() => { if (pickedBeam !== null) document.querySelector('.beam-heights__row.is-picked')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, [pickedBeam])
+  // perfil de cada viga: el propio de ese nivel, o el del módulo
+  const catalog = profilesOf(config).beams
+  const ownIds = config.levelBeamIds ?? []
+  const setBeamAt = (i: number, id: string) => {
+    const arr = beams.map((_, k) => ownIds[k] ?? null)
+    arr[i] = id || null
+    update({ levelBeamIds: arr.some(Boolean) ? arr : undefined })
+  }
   const setAt = (i: number, v: number) => {
     const arr = beams.map((b) => b.elevation)
     arr[i] = v
@@ -241,8 +249,8 @@ export function BeamHeights({ s }: { s: RackStructure }) {
   }
   return (
     <details className="plan-more beam-heights" open={pickedBeam !== null || custom}>
-      <summary>Altura de cada viga{custom ? ' (a mano)' : ''}</summary>
-      <p className="muted small">De abajo hacia arriba, medida desde el piso hasta la viga. También podés tocar una viga en el 3D.</p>
+      <summary>Cada viga: altura y perfil{custom ? ' (a mano)' : ''}</summary>
+      <p className="muted small">De abajo hacia arriba: a qué altura va cada viga (desde el piso) y qué perfil lleva. También podés tocar una viga en el 3D.</p>
       {/* el piso también es un nivel: se saca con su tacho y abajo queda libre (las vigas no se mueven) */}
       {config.floorStorage ? (
         <div className="beam-heights__row beam-heights__row--x beam-heights__floor">
@@ -259,19 +267,38 @@ export function BeamHeights({ s }: { s: RackStructure }) {
         const lv = levels[b.index]
         return (
           <div key={b.index} className={`beam-heights__row beam-heights__row--x${pickedBeam === i ? ' is-picked' : ''}`} onFocusCapture={() => pickBeam(i)}>
-            <NumberStepper label={`Viga ${i + 1}${i === beams.length - 1 ? ' (la de arriba)' : ''}`} meters value={b.elevation} min={50} max={s.config.height} step={50} typedStep={50}
-              onChange={(v) => setAt(i, v)}
-              hint={Number.isFinite(lv.clearHeight) ? `Libre hasta la viga de arriba: ${metros(lv.clearHeight)}` : undefined} />
+            <div className="beam-heights__fields">
+              <NumberStepper label={`Viga ${i + 1}${i === beams.length - 1 ? ' (la de arriba)' : ''}`} meters value={b.elevation} min={50} max={s.config.height} step={50} typedStep={50}
+                onChange={(v) => setAt(i, v)}
+                hint={Number.isFinite(lv.clearHeight) ? `Libre hasta la viga de arriba: ${metros(lv.clearHeight)}` : undefined} />
+              {/* cada nivel puede llevar otra viga (por ejemplo, más fuerte abajo y más liviana arriba) */}
+              <Field label="Perfil de esta viga" hint={(() => {
+                const bp = lv.beam ?? s.beam
+                const cap = beamCapacityForSpan(bp, s.config.width)
+                return cap < s.levelLoad
+                  ? <span className="late">Aguanta {fmt(cap)} kg y el nivel lleva {fmt(s.levelLoad)} kg.</span>
+                  : `Aguanta ${fmt(cap)} kg con ${metros(s.config.width)} de luz (el nivel lleva ${fmt(s.levelLoad)} kg).`
+              })()}>{(id) => (
+                <Select id={id} value={ownIds[i] && catalog.some((x) => x.id === ownIds[i]) ? ownIds[i]! : ''} onChange={(e) => setBeamAt(i, e.target.value)}>
+                  <option value="">Como las demás ({s.beam.name})</option>
+                  {catalog.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                </Select>
+              )}</Field>
+            </div>
             {/* sacar esta viga: queda un nivel menos (las demás no se mueven) */}
             <button type="button" className="rack-part__x" disabled={beams.length <= 1} aria-label={`Sacar la viga ${i + 1}`}
               title={beams.length <= 1 ? 'Es la última viga' : 'Sacar esta viga (queda un nivel menos)'}
-              onClick={() => { update({ levels: config.levels - 1, beamElevations: beams.filter((_, k) => k !== i).map((x) => x.elevation) }); pickBeam(null) }}>
+              onClick={() => {
+                const ids = beams.map((_, k) => ownIds[k] ?? null).filter((_, k) => k !== i)
+                update({ levels: config.levels - 1, beamElevations: beams.filter((_, k) => k !== i).map((x) => x.elevation), levelBeamIds: ids.some(Boolean) ? ids : undefined }); pickBeam(null)
+              }}>
               <Trash2 size={15} aria-hidden />
             </button>
           </div>
         )
       })}
       {custom && <Button size="sm" variant="ghost" onClick={() => { update({ beamElevations: undefined }); pickBeam(null) }}>Repartir parejas otra vez</Button>}
+      {ownIds.some(Boolean) && <Button size="sm" variant="ghost" onClick={() => update({ levelBeamIds: undefined })}>Todas las vigas con el mismo perfil</Button>}
       <p className="muted small">Esto vale para todos los módulos. Para sacarle una viga a un módulo solo (por ejemplo, para que pase el autoelevador), andá a Distribución, tocá el rack y elegí el módulo.</p>
     </details>
   )

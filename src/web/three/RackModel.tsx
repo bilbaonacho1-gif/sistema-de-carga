@@ -320,7 +320,8 @@ function BeamLevel({ structure, mod, plane }: { structure: RackStructure; mod: M
     const st = useDesigner.getState(); st.pickBeam(st.pickedBeam === plane ? null : plane)
   }
   const { config, upright } = structure
-  const beam = mod.beam
+  // el perfil propio de este plano de vigas, o el del módulo
+  const beam = mod.levels.filter((l) => l.hasBeam)[plane]?.beam ?? mod.beam
   const W = m(mod.width)
   const D = m(config.depth)
   const bh = m(beam.height)

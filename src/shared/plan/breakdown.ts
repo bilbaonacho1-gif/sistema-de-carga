@@ -73,14 +73,15 @@ export function depotBreakdown(racks: PlacedRack[], moduleOf?: (r: PlacedRack) =
       g.horizontals += f.horizontals
       frames.set(key, g)
     }
-    for (const m of s.modules) {
-      const n = m.levels.filter((l) => l.hasBeam).length * DESIGN_RULES.beamsPerLevel
-      if (!n) continue
-      const key = `${m.beam.id}|${m.width}`
-      const g = beams.get(key) ?? { beam: m.beam.name, length: m.width, beams: 0 }
-      g.beams += n
-      beams.set(key, g)
-    }
+    for (const m of s.modules)
+      for (const lv of m.levels) {
+        if (!lv.hasBeam) continue
+        const bp = lv.beam ?? m.beam
+        const key = `${bp.id}|${m.width}`
+        const g = beams.get(key) ?? { beam: bp.name, length: m.width, beams: 0 }
+        g.beams += DESIGN_RULES.beamsPerLevel
+        beams.set(key, g)
+      }
     if (moduleOf) {
       const t = moduleOf(r)
       const g = mods.get(t.id) ?? { id: t.id, name: t.name, rows: 0, modules: 0, frames: 0, positions: 0 }

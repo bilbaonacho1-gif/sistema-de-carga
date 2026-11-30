@@ -28,13 +28,16 @@ export function buildMaterials(s: RackStructure): MaterialLine[] {
 
   // vigas: por perfil y largo
   const beams = new Map<string, { qty: number; name: string; length: number; id: string }>()
-  for (const mod of s.modules) {
-    const beamLevels = mod.levels.filter((l) => l.hasBeam).length
-    const key = `${mod.beam.id}-${mod.width}`
-    const prev = beams.get(key) ?? { qty: 0, name: mod.beam.name, length: mod.width, id: mod.beam.id }
-    prev.qty += beamLevels * DESIGN_RULES.beamsPerLevel
-    beams.set(key, prev)
-  }
+  for (const mod of s.modules)
+    for (const lv of mod.levels) {
+      if (!lv.hasBeam) continue
+      // cada nivel con su perfil (el propio, o el del módulo)
+      const b = lv.beam ?? mod.beam
+      const key = `${b.id}-${mod.width}`
+      const prev = beams.get(key) ?? { qty: 0, name: b.name, length: mod.width, id: b.id }
+      prev.qty += DESIGN_RULES.beamsPerLevel
+      beams.set(key, prev)
+    }
   for (const b of [...beams.values()].sort((a, c) => a.length - c.length))
     add({ code: `VIGA-${b.id}-${b.length}`, group: 'Estructura', qty: b.qty, name: `${b.name} · ${metros(b.length)}`, detail: `Pintada ${colorName(acc.beamColor).toLowerCase()}, con conectores soldados en ambos extremos` })
 

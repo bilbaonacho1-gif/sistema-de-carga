@@ -775,3 +775,6 @@
 /* visor del módulo con manejo de dron: la ayuda va arriba y los cambios, por encima de los botones */
 .designer__view .vp-hint { bottom: auto; top: 58px; right: 14px; padding: 3px 8px; border-radius: 6px; background: rgba(255, 255, 255, .85); width: fit-content; max-width: calc(100% - 28px); }
 .designer__view .delta { bottom: 74px; }
+.beam-heights__fields { display: grid; gap: 8px; min-width: 0; }
+.beam-heights .beam-heights__row--x:not(.beam-heights__floor) { border-bottom: 1px solid var(--line-2); border-radius: 0; padding-bottom: 10px; }
+.beam-heights .beam-heights__row--x.is-picked { border-radius: 8px; }

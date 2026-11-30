@@ -45,6 +45,11 @@ export interface RackConfiguration {
    * está (o no coincide con la cantidad de planos), las vigas se reparten parejas.
    */
   beamElevations?: number[]
+  /**
+   * Perfil de viga de cada plano de vigas (de abajo hacia arriba; null = el del módulo). Así la de
+   * abajo puede ser más fuerte y la de arriba más liviana.
+   */
+  levelBeamIds?: (string | null)[]
   /** Alto propio de algunos bastidores (índice del bastidor → mm). Nunca más bajo que sus vigas. */
   frameHeights?: Record<number, number>
   /** Piezas propias de algunos pórticos (índice → riendas y bases). Si no, las que salen de la regla. */
@@ -56,6 +61,7 @@ export interface RackConfiguration {
    * levels…) son los del módulo que se está editando (`moduleId`); los demás esperan acá.
    */
   moduleTypes?: { id: string; name: string; spec: Pick<RackConfiguration, 'width' | 'depth' | 'height' | 'levels' | 'floorStorage' | 'beamElevations' | 'uprightId' | 'beamId' | 'frameDefault' | 'accessories'>
+    & Partial<Pick<RackConfiguration, 'levelBeamIds'>>
     // el pallet y la carga de ese módulo (los guardados antes de esto no los traen: usan los del que se edita)
     & Partial<Pick<RackConfiguration, 'palletTypeId' | 'customPallet' | 'palletWeight' | 'palletsPerModule' | 'load'>> }[]
   moduleId?: string
@@ -248,6 +254,8 @@ export interface LevelLayout {
   hasBeam: boolean
   /** Altura libre disponible hasta la viga siguiente (o hasta el tope). */
   clearHeight: number
+  /** Perfil propio de las vigas de este nivel (si no, el del módulo: ModuleLayout.beam). */
+  beam?: BeamProfile
   /** Altura de la carga dibujada sobre el pallet. */
   loadHeight: number
 }

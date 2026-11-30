@@ -81,6 +81,10 @@ export function sanitizeConfiguration(c: RackConfiguration): RackConfiguration {
     ...(s?.beamId && all.beams.some((b) => b.id === s.beamId) ? { beamId: s.beamId } : {}),
   }))
   const cp = c.customPallet
+  // perfil de cada plano de vigas: sólo perfiles que existen (el resto, como el módulo)
+  const levelBeamIds = Array.isArray(c.levelBeamIds) && c.levelBeamIds.some((id) => typeof id === 'string' && all.beams.some((b) => b.id === id))
+    ? c.levelBeamIds.slice(0, L.levels.max).map((id) => (typeof id === 'string' && all.beams.some((b) => b.id === id) ? id : null))
+    : undefined
   const out: RackConfiguration = {
     ...c,
     width: range(c.width, L.width),
@@ -90,6 +94,7 @@ export function sanitizeConfiguration(c: RackConfiguration): RackConfiguration {
     positions: range(c.positions, L.positions, 1),
     palletWeight: clamp(Math.round(num(c.palletWeight)) || 0, L.palletWeight.min, L.palletWeight.max),
     palletsPerModule: c.palletsPerModule === 'auto' ? 'auto' : range(c.palletsPerModule, { min: 1, max: 4 }),
+    levelBeamIds,
     layout: {
       ...c.layout,
       rows: range(c.layout?.rows, L.rows, 1),
@@ -131,7 +136,10 @@ export function resolvePallet(config: RackConfiguration, catalog: Catalog = defa
 function computeLevels(
   height: number, storageLevels: number, floorStorage: boolean, pallet: PalletType, beamHeight: number,
   custom?: number[],
+  /** Perfil propio de cada plano de vigas (de abajo hacia arriba), si lo tiene. */
+  ownBeams?: (BeamProfile | undefined)[],
 ): { levels: LevelLayout[]; tight: boolean } {
+  const bh = (i: number) => ownBeams?.[i]?.height ?? beamHeight
   const R = DESIGN_RULES
   const beamLevels = floorStorage ? storageLevels - 1 : storageLevels
   const topBeam = height - R.topMargin
@@ -153,7 +161,7 @@ function computeLevels(
     for (let i = 0; i < beamLevels; i++) {
       const v = Number(custom[i])
       if (!Number.isFinite(v) || v <= 0) continue
-      const minV = prev + beamHeight + R.holePitch
+      const minV = prev + bh(i) + R.holePitch
       beamElevations[i] = clamp(snap(v, R.holePitch), Math.max(R.holePitch, minV), topBeam)
       prev = beamElevations[i]
     }
@@ -162,8 +170,11 @@ function computeLevels(
   const supports = floorStorage ? [0, ...beamElevations] : beamElevations
   const levels: LevelLayout[] = supports.map((elevation, index) => {
     const next = supports[index + 1]
-    const clearHeight = next !== undefined ? next - beamHeight - elevation : Infinity
-    return { index, elevation, hasBeam: elevation > 0, clearHeight, loadHeight: 0 }
+    // el plano de vigas de este nivel (0 = el más bajo) y el de arriba, con sus perfiles
+    const plane = floorStorage ? index - 1 : index
+    const clearHeight = next !== undefined ? next - bh(plane + 1) - elevation : Infinity
+    const own = elevation > 0 ? ownBeams?.[plane] : undefined
+    return { index, elevation, hasBeam: elevation > 0, clearHeight, loadHeight: 0, ...(own ? { beam: own } : {}) }
   })
 
   let tight = false
@@ -244,7 +255,20 @@ export function calculateRackStructure(
       ({ beam, capacity: beamCapacity, ok: beamOk } = rules.selectBeam(catalog.beams, sec.width, levelLoad))
     }
     const floor = sec.floorStorage ?? config.floorStorage
-    const { levels, tight } = computeLevels(sec.height, sec.levels, floor, pallet, beam.height, sec.beamElevations ?? config.beamElevations)
+    // perfil propio de cada plano de vigas (salvo en un tramo o módulo que tiene su propia viga)
+    const ownBeams = !sec.beamId && config.levelBeamIds
+      ? config.levelBeamIds.map((id) => (id ? catalog.beams.find((b) => b.id === id) : undefined))
+      : undefined
+    const { levels, tight } = computeLevels(sec.height, sec.levels, floor, pallet, beam.height, sec.beamElevations ?? config.beamElevations, ownBeams)
+    // cada plano con perfil propio también tiene que aguantar la carga del nivel
+    levels.forEach((lv, k) => {
+      if (!lv.beam) return
+      const cap = beamCapacityForSpan(lv.beam, sec.width)
+      if (cap < levelLoad) warn({
+        code: `beam-${index}-l${k}`, level: 'validation',
+        message: `${label(index)}la ${lv.beam.name} del nivel ${k + 1} soporta ${fmt(cap)} kg con ${metros(sec.width)} de luz y el nivel lleva ${fmt(levelLoad)} kg. Elegí una viga mayor para ese nivel.`,
+      })
+    })
     if (tight) warn({ code: 'clearance', level: 'warning', message: `${label(index)}la altura libre entre niveles es insuficiente para el pallet y la carga. Reducí la cantidad de niveles o aumentá la altura.` })
     if (!beamOk) {
       warn({
@@ -278,7 +302,7 @@ export function calculateRackStructure(
   /** Lo mínimo que puede medir un pórtico: por encima de la viga más alta de los módulos que sostiene. */
   const minFrameHeight = (i: number) => Math.max(0, ...[perModule[i - 1], perModule[i]].filter(Boolean).map((c) => {
     const top = c!.levels.filter((l) => l.hasBeam).pop()
-    return top ? top.elevation + c!.beam.height + R.holePitch : 0
+    return top ? top.elevation + (top.beam ?? c!.beam).height + R.holePitch : 0
   }))
   const frameHeight = (i: number) => {
     const own = config.frameHeights?.[i]
@@ -427,7 +451,7 @@ export function calculateRackStructure(
     })
 
   const overhang = (pallet.deep - config.depth) / 2
-  const beamDepth = Math.max(...calcs.map((c) => c.beam.depth))
+  const beamDepth = Math.max(...calcs.flatMap((c) => [c.beam.depth, ...c.levels.map((l) => l.beam?.depth ?? 0)]))
   if (pallet.deep < config.depth - 2 * beamDepth)
     warn({ code: 'depth', level: 'validation', message: `El pallet (${metros(pallet.deep)}) no llega a apoyar sobre las dos vigas con una profundidad de ${metros(config.depth)}.` })
   else if (overhang > R.palletOverhang.max)

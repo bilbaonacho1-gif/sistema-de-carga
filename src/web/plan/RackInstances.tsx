@@ -77,9 +77,10 @@ function partsFor(s: RackStructure): Parts {
     }
     for (const mod of row.modules) {
       const W = m(mod.width), x0 = m(mod.xStart)
-      const bh = m(mod.beam.height), bd = m(mod.beam.depth)
       for (const lv of mod.levels) {
         if (!lv.hasBeam) continue
+        const bp = lv.beam ?? mod.beam
+        const bh = m(bp.height), bd = m(bp.depth)
         const y = m(lv.elevation) - bh / 2
         put('beam', x0 + W / 2, y, -bd / 2, W, bh, bd)
         put('beam', x0 + W / 2, y, -D + bd / 2, W, bh, bd)
