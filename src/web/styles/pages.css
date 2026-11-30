@@ -782,3 +782,10 @@
 .level-acc__row strong { display: flex; justify-content: space-between; font: 700 13px var(--f-body); color: var(--ink); }
 .level-acc__row strong span { font: 600 12px var(--f-mono); color: var(--ink-2); }
 .level-acc__check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink); cursor: pointer; }
+.deck-levels { display: grid; gap: 6px; margin: 2px 0 10px; }
+.deck-levels__label { font: 600 12px var(--f-body); color: var(--ink-2); display: flex; justify-content: space-between; }
+.deck-levels__label em { font-style: normal; font-family: var(--f-mono); }
+.deck-levels__list { display: grid; gap: 4px; }
+.deck-levels__item { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; padding: 7px 10px; border: 1px solid var(--line-2); border-radius: 8px; cursor: pointer; font-size: 13px; color: var(--ink); background: var(--paper, #fff); }
+.deck-levels__item.is-on { border-color: var(--red, #c8102e); background: color-mix(in srgb, var(--red, #c8102e) 6%, transparent); }
+.deck-levels__item small { font: 600 12px var(--f-mono); color: var(--ink-2); }

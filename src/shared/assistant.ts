@@ -215,8 +215,9 @@ export function parseOrder(text: string): Order {
   if (/travesan/.test(t)) acc.palletSupports = true
   if (/conectores? superior/.test(t)) acc.topTies = true
   if (/cruces|arriostramiento/.test(t)) acc.crossBracing = true
-  const deck = /pisos? de (madera|malla|chapa)/.exec(t)?.[1]
-  if (deck) acc.decking = deck === 'madera' ? 'wood' : deck === 'malla' ? 'mesh' : 'steel'
+  const deck = /pisos? de (madera|malla|chapa)|(entablillad)/.exec(t)
+  const deckKind = deck?.[1] ?? (deck?.[2] ? 'madera' : undefined)
+  if (deckKind) acc.decking = deckKind === 'madera' ? 'wood' : deckKind === 'malla' ? 'mesh' : 'steel'
   const beamColor = color(/vigas? (?:de color |color |en )?(roj\w*|naranj\w*|amarill\w*|azul\w*|gris\w*)/.exec(t)?.[1])
   if (beamColor) acc.beamColor = beamColor
   const up = /(?:parantes?|columnas?) (?:de color |color |en )?(roj\w*|naranj\w*|amarill\w*|azul\w*|gris\w*|galvaniz\w*)/.exec(t)?.[1]
@@ -296,7 +297,7 @@ export function describeOrder(o: Order): string[] {
     if (a.palletSupports) out.push('Travesaños de apoyo de pallet')
     if (a.topTies) out.push('Conectores superiores')
     if (a.crossBracing) out.push('Cruces de arriostramiento')
-    if (a.decking) out.push(`Piso de ${a.decking === 'wood' ? 'madera' : a.decking === 'mesh' ? 'malla' : 'chapa'} en los niveles`)
+    if (a.decking) out.push(`Piso de ${a.decking === 'wood' ? 'madera (entablillado)' : a.decking === 'mesh' ? 'malla' : 'chapa'} en los niveles`)
     if (a.beamColor) out.push(`Vigas color ${a.beamColor}`)
     if (a.uprightColor) out.push(`Parantes color ${a.uprightColor}`)
     if (a.protectorColor) out.push(`Protecciones color ${a.protectorColor}`)
