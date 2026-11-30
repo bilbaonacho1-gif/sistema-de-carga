@@ -767,3 +767,8 @@
 .plan-sel__tips { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
 .group-fields { display: grid; gap: 10px; margin: 0; padding: 10px; border: 1px solid var(--line-2); border-radius: 10px; background: #fff; min-width: 0; }
 .group-fields legend { padding: 0 4px; font: 700 13px var(--f-body); color: var(--ink); }
+.txt-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.txt-btn { display: grid; place-items: center; width: 38px; height: 36px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink-2); cursor: pointer; }
+.txt-btn:hover { border-color: var(--ink-3); color: var(--ink); }
+.txt-btn.is-on { border-color: var(--red); background: var(--red-tint); color: var(--red); }
+.txt-tools__sep { width: 1px; height: 24px; margin: 0 4px; background: var(--line); }

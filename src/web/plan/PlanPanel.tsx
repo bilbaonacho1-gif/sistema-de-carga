@@ -4,11 +4,11 @@
  */
 import { moduleList } from '../../shared/rack/modules'
 import { useDesigner } from '../pages/designer/designerStore'
-import { Box, Circle, DoorOpen, Footprints, Grid3x3, LayoutGrid, Minus as WallIcon, MousePointer2, MoveHorizontal, PenLine, Redo2, RotateCcw, RotateCw, Ruler, Shapes, Square, Trash2, Type, Undo2, type LucideIcon } from 'lucide-react'
+import { AlignCenter, AlignLeft, AlignRight, Bold, Italic, Underline, Box, Circle, DoorOpen, Footprints, Grid3x3, LayoutGrid, Minus as WallIcon, MousePointer2, MoveHorizontal, PenLine, Redo2, RotateCcw, RotateCw, Ruler, Shapes, Square, Trash2, Type, Undo2, type LucideIcon } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { columnGrid, itemsOutside, removeItem, removeOutside, removeVertex, rotateAisle, setEdgeHeight, setEdgeLength, setSag, splitEdge, updateObject, updateRect } from '../../shared/plan/edit'
 import { arcOf, edgeHeight, edgeLength, edges, planArea, planPerimeter, rectanglePlan } from '../../shared/plan/geometry'
-import type { ObjectShape, PickItem, Plan, RackPlacement } from '../../shared/plan/types'
+import { fontCss, TEXT_COLORS, TEXT_FONTS, type ObjectShape, type PickItem, type Plan, type PlanText, type RackPlacement } from '../../shared/plan/types'
 import { describeItems, removeItems, selectionOf } from '../../shared/plan/selection'
 import { OBJECT_COLORS } from '../../shared/rack/technicalSpecs'
 import { NumberStepper } from '../components/fields'
@@ -359,7 +359,7 @@ export function Selection({ racks: layerRacks = [] }: { racks?: RackPlacement[] 
       <div className="plan-sel">
         <h2 className="section-label">Texto</h2>
         <Field label="Qué dice">{(id) => <Input id={id} value={t.text} onChange={(e) => upd({ text: e.target.value })} />}</Field>
-        <NumberStepper label="Alto de la letra" meters value={t.size} min={100} max={5000} step={100} typedStep={10} onChange={(size) => upd({ size })} />
+        <TextStyle t={t} onChange={upd} />
         <div className="plan-xy">
           <NumberStepper label="X" meters value={t.x} min={-500_000} max={500_000} step={1000} typedStep={10} onChange={(x) => upd({ x })} />
           <NumberStepper label="Y" meters value={t.y} min={-500_000} max={500_000} step={1000} typedStep={10} onChange={(y) => upd({ y })} />
@@ -576,6 +576,54 @@ const roofMax = (plan: Plan) => (plan.wallHeight > 0 ? plan.wallHeight : 20_000)
 /** El alto de un tabique: el suyo, o 3 m; nunca más que las paredes (si hay). */
 const wallTall = (plan: Plan, w: Plan['walls'][number]) => Math.min(roofMax(plan), w.height ?? 3000)
 
+/* ------------------------------ Formato de los textos ------------------------------ */
+
+type TextFormat = Pick<PlanText, 'size' | 'font' | 'bold' | 'italic' | 'underline' | 'color' | 'align'>
+const TEXT_SIZES = [{ value: 300, label: 'Chico' }, { value: 600, label: 'Mediano' }, { value: 1000, label: 'Grande' }, { value: 2000, label: 'Enorme' }]
+
+/** Tipografía, tamaño, negrita, cursiva, subrayado, alineación y color de un texto (o de varios juntos). */
+function TextStyle({ t, onChange }: { t: TextFormat; onChange(patch: Partial<TextFormat>): void }) {
+  const bold = t.bold !== false
+  const align = t.align ?? 'center'
+  const toggle = (on: boolean, label: string, Icon: LucideIcon, patch: Partial<TextFormat>) => (
+    <button type="button" className={`txt-btn${on ? ' is-on' : ''}`} aria-pressed={on} title={label} aria-label={label} onClick={() => onChange(patch)}><Icon size={16} aria-hidden /></button>
+  )
+  return <>
+    <Field label="Tipografía">{(id) => (
+      <Select id={id} value={TEXT_FONTS.some((f) => f.id === t.font) ? t.font : 'sistema'} onChange={(e) => onChange({ font: e.target.value === 'sistema' ? undefined : e.target.value })}
+        style={{ fontFamily: fontCss(t.font) }}>
+        {TEXT_FONTS.map((f) => <option key={f.id} value={f.id} style={{ fontFamily: f.css }}>{f.name}</option>)}
+      </Select>
+    )}</Field>
+    <div className="txt-tools" role="toolbar" aria-label="Formato del texto">
+      {toggle(bold, 'Negrita', Bold, { bold: !bold })}
+      {toggle(!!t.italic, 'Cursiva', Italic, { italic: !t.italic || undefined })}
+      {toggle(!!t.underline, 'Subrayado', Underline, { underline: !t.underline || undefined })}
+      <span className="txt-tools__sep" aria-hidden />
+      {toggle(align === 'left', 'Alinear a la izquierda', AlignLeft, { align: 'left' })}
+      {toggle(align === 'center', 'Centrar', AlignCenter, { align: undefined })}
+      {toggle(align === 'right', 'Alinear a la derecha', AlignRight, { align: 'right' })}
+    </div>
+    <Field label="Tamaño">{() => (
+      <Segmented label="Tamaño" value={String(TEXT_SIZES.find((x) => x.value === t.size)?.value ?? '')} onChange={(v) => onChange({ size: Number(v) })}
+        options={TEXT_SIZES.map((x) => ({ value: String(x.value), label: x.label }))} />
+    )}</Field>
+    <NumberStepper label="Alto de la letra (a medida)" meters value={t.size} min={100} max={5000} step={100} typedStep={10} onChange={(size) => onChange({ size })} />
+    <div className="field">
+      <span className="field__label">Color</span>
+      <div className="swatches" role="radiogroup" aria-label="Color del texto">
+        {TEXT_COLORS.map((c) => {
+          const on = (t.color ?? TEXT_COLORS[0].hex) === c.hex
+          return (
+            <button key={c.id} type="button" role="radio" aria-checked={on} className={`swatch swatch--dot${on ? ' is-on' : ''}`} title={c.name} aria-label={c.name}
+              onClick={() => onChange({ color: c.id === 'negro' ? undefined : c.hex })}><i style={{ background: c.hex }} aria-hidden /></button>
+          )
+        })}
+      </div>
+    </div>
+  </>
+}
+
 /* ------------------------------ Varias cosas juntas ------------------------------ */
 
 const same = (vals: number[]) => vals.every((v) => v === vals[0])
@@ -664,8 +712,7 @@ function GroupFields({ items }: { items: PickItem[] }) {
     out.push(
       <fieldset key="t" className="group-fields">
         <legend>{plural2(texts.length, 'texto', 'textos')}</legend>
-        <NumberStepper label="Alto de letra" meters value={texts[0].size} min={100} max={5000} step={50} hint={differ(texts.map((t) => t.size))}
-          onChange={(size) => commit((pl) => ({ ...pl, texts: pl.texts?.map((t) => (textIds.has(t.id) ? { ...t, size } : t)) }))} />
+        <TextStyle t={texts[0]} onChange={(patch) => commit((pl) => ({ ...pl, texts: pl.texts?.map((t) => (textIds.has(t.id) ? { ...t, ...patch } : t)) }))} />
       </fieldset>,
     )
   }

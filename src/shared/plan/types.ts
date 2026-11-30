@@ -88,7 +88,38 @@ export interface PlanAisle {
 }
 
 /** Texto suelto sobre el plano (aclaraciones, nombres de sectores…). `size` = alto de letra en mm. */
-export interface PlanText { id: string; x: number; y: number; text: string; size: number }
+export interface PlanText {
+  id: string; x: number; y: number; text: string; size: number
+  /** Tipografía (id de TEXT_FONTS); sin esto, la del sistema. */
+  font?: string
+  /** Negrita (sin esto, sí: como se veían los textos siempre). */
+  bold?: boolean
+  italic?: boolean
+  underline?: boolean
+  /** Color de la letra; sin esto, casi negro. */
+  color?: string
+  /** Alineación respecto del punto donde se puso; sin esto, centrado. */
+  align?: 'left' | 'center' | 'right'
+}
+
+/** Las tipografías de los textos del plano: las de siempre, que tiene cualquier computadora. */
+export const TEXT_FONTS: { id: string; name: string; css: string }[] = [
+  { id: 'sistema', name: 'La del sistema', css: 'var(--f-body), system-ui, sans-serif' },
+  { id: 'arial', name: 'Arial', css: 'Arial, Helvetica, Arimo, "Liberation Sans", sans-serif' },
+  { id: 'verdana', name: 'Verdana', css: 'Verdana, Geneva, "DejaVu Sans", sans-serif' },
+  { id: 'tahoma', name: 'Tahoma', css: 'Tahoma, Verdana, "DejaVu Sans", sans-serif' },
+  { id: 'trebuchet', name: 'Trebuchet MS', css: '"Trebuchet MS", "Lucida Grande", sans-serif' },
+  { id: 'times', name: 'Times New Roman', css: '"Times New Roman", Times, Tinos, "Liberation Serif", serif' },
+  { id: 'georgia', name: 'Georgia', css: 'Georgia, "DejaVu Serif", serif' },
+  { id: 'courier', name: 'Courier New', css: '"Courier New", Courier, Cousine, "Liberation Mono", monospace' },
+]
+export const fontCss = (id: string | undefined) => (TEXT_FONTS.find((f) => f.id === id) ?? TEXT_FONTS[0]).css
+
+/** Colores para los textos. */
+export const TEXT_COLORS: { id: string; name: string; hex: string }[] = [
+  { id: 'negro', name: 'Negro', hex: '#1f2328' }, { id: 'gris', name: 'Gris', hex: '#6b7178' }, { id: 'rojo', name: 'Rojo', hex: '#c3241f' },
+  { id: 'naranja', name: 'Naranja', hex: '#d9641c' }, { id: 'verde', name: 'Verde', hex: '#2e8b57' }, { id: 'azul', name: 'Azul', hex: '#1f4fa3' }, { id: 'violeta', name: 'Violeta', hex: '#6b3fa0' },
+]
 
 /** Símbolos que se pueden poner en el plano (matafuegos, salidas, baños…). */
 export type SymbolKind = 'matafuego' | 'hidrante' | 'salida' | 'botiquin' | 'banio' | 'tablero' | 'cargador' | 'autoelevador' | 'picking' | 'anden' | 'persona'

@@ -3,7 +3,7 @@
  * mano. Se dibujan en el plano (SVG en mm) y se tocan para elegirlas y arrastrarlas.
  */
 import { Ambulance, BatteryCharging, Droplets, FireExtinguisher, Forklift, LogOut, PackageSearch, Toilet, Truck, Zap, type LucideIcon, PersonStanding } from 'lucide-react'
-import type { PlanDim, PlanObject, PlanSymbol, PlanText, SymbolKind } from '../../shared/plan/types'
+import { fontCss, type PlanDim, type PlanObject, type PlanSymbol, type PlanText, type SymbolKind } from '../../shared/plan/types'
 import { metros } from '../../shared/units'
 
 export const SYMBOLS: Record<SymbolKind, { label: string; icon: LucideIcon; color: string }> = {
@@ -101,10 +101,12 @@ export function PlanAnnotations({ texts, symbols, dims, objects = [], px, select
       })}
       {showTexts && texts.map((t) => {
         const sel = on(t.id)
+        // tipografía, negrita, cursiva, subrayado, color y alineación elegidos (elegido: en rojo)
         return (
-          <text key={t.id} x={t.x} y={t.y} fontSize={Math.max(t.size, px(11))} textAnchor="middle" dominantBaseline="middle"
-            fill={sel ? RED : '#1f2328'} stroke="#fff" strokeWidth={Math.max(t.size, px(11)) * 0.16} strokeLinejoin="round" onPointerDown={grab('text', t.id)}
-            style={{ paintOrder: 'stroke', fontFamily: 'var(--f-body)', fontWeight: 600, letterSpacing: '0.03em', wordSpacing: '0.08em', cursor, textDecoration: sel ? 'underline' : undefined }}>{t.text}</text>
+          <text key={t.id} x={t.x} y={t.y} fontSize={Math.max(t.size, px(11))} textAnchor={t.align === 'left' ? 'start' : t.align === 'right' ? 'end' : 'middle'} dominantBaseline="middle"
+            fill={sel ? RED : t.color ?? '#1f2328'} stroke="#fff" strokeWidth={Math.max(t.size, px(11)) * 0.16} strokeLinejoin="round" onPointerDown={grab('text', t.id)}
+            style={{ paintOrder: 'stroke', fontFamily: fontCss(t.font), fontWeight: t.bold === false ? 400 : 700, fontStyle: t.italic ? 'italic' : undefined,
+              letterSpacing: '0.02em', wordSpacing: '0.08em', cursor, textDecoration: t.underline ? 'underline' : undefined }}>{t.text}</text>
         )
       })}
       {showSymbols && symbols.map((s) => {
