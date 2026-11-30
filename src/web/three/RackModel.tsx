@@ -363,8 +363,12 @@ function BeamLevel({ structure, mod, plane }: { structure: RackStructure; mod: M
   )
 }
 
-function PalletLoad({ structure, loadHeight }: { structure: RackStructure; loadHeight: number }) {
+/** false = los pallets se dibujan vacíos (sin las cajas ni la carga encima). */
+export const ShowLoadContext = createContext(true)
+
+function PalletLoad({ structure, loadHeight: fullHeight }: { structure: RackStructure; loadHeight: number }) {
   const { pallet } = structure
+  const loadHeight = useContext(ShowLoadContext) ? fullHeight : 0
   const load = loadOf(structure.config)
   // con cajas: las capas que entran en el nivel (sin pasarse del alto libre)
   const stack = load.mode === 'boxes' ? stackBoxes(pallet, load) : null

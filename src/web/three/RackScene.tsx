@@ -8,7 +8,7 @@ import { CameraRig, structureBounds } from './CameraRig'
 import { Dimensions } from './Dimensions'
 import { LabelProjector, sceneLabels } from './labels'
 import { m } from './materials'
-import { RackModel } from './RackModel'
+import { RackModel, ShowLoadContext } from './RackModel'
 import { DroneControls, type DroneBridge } from './DroneControls'
 
 const BG = '#f2f3f5'
@@ -24,9 +24,11 @@ interface Props {
   onUserControl?: () => void
   /** Manejo "dron" (como el 3D del depósito): los botones de afuera se conectan por acá. Sin esto, se gira alrededor del rack. */
   drone?: MutableRefObject<DroneBridge | null>
+  /** false = pallets vacíos, sin las cajas encima. */
+  showLoad?: boolean
 }
 
-export function RackScene({ structure, showDimensions = false, view = 'iso', viewRequest = 0, interactive = true, onUserControl, drone }: Props) {
+export function RackScene({ structure, showDimensions = false, view = 'iso', viewRequest = 0, interactive = true, onUserControl, drone, showLoad = true }: Props) {
   const labels = useMemo(() => sceneLabels(structure, showDimensions, view), [structure, showDimensions, view])
   const bounds = useMemo(() => structureBounds(structure), [structure])
   return (
@@ -49,7 +51,7 @@ export function RackScene({ structure, showDimensions = false, view = 'iso', vie
 
       <Floor />
       <WarehouseOutline structure={structure} />
-      <RackModel structure={structure} />
+      <ShowLoadContext.Provider value={showLoad}><RackModel structure={structure} /></ShowLoadContext.Provider>
       {showDimensions && <Dimensions structure={structure} view={view} />}
       <LabelProjector labels={labels} />
 

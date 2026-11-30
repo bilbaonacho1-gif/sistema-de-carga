@@ -33,10 +33,13 @@ export function Viewport({ s }: { s: RackStructure }) {
   // con o sin pallets (sin pallets se ven bien las vigas, las garras y los pisos)
   const [loads, setLoads] = useState(() => { try { return localStorage.getItem('sdc-modulo-sin-pallets') !== '1' } catch { return true } })
   const toggleLoads = () => setLoads((v) => { try { localStorage.setItem('sdc-modulo-sin-pallets', v ? '1' : '0') } catch { /* sin memoria */ } return !v })
+  // con o sin las cajas arriba de los pallets (los pallets quedan, vacíos)
+  const [boxes, setBoxes] = useState(() => { try { return localStorage.getItem('sdc-modulo-sin-cajas') !== '1' } catch { return true } })
+  const toggleBoxes = () => setBoxes((v) => { try { localStorage.setItem('sdc-modulo-sin-cajas', v ? '1' : '0') } catch { /* sin memoria */ } return !v })
   const shown = useMemo(() => (loads ? s : { ...s, pallets: [] }), [s, loads])
   return (
     <section className="designer__view" aria-label="Vista 3D del rack">
-      <RackScene structure={shown} showDimensions={showDimensions} view={view} viewRequest={viewRequest} onUserControl={releaseView} drone={drone} />
+      <RackScene structure={shown} showDimensions={showDimensions} view={view} viewRequest={viewRequest} onUserControl={releaseView} drone={drone} showLoad={boxes} />
       <span className="fly__aim" aria-hidden />
       <div className="fly" role="group" aria-label="Moverse por la vista">
         <DroneBtn bridge={drone} k="forward" label="Adelante: hacia donde estás mirando"><ArrowUp size={18} aria-hidden /> Adelante</DroneBtn>
@@ -60,6 +63,9 @@ export function Viewport({ s }: { s: RackStructure }) {
         <div className="vp-toolbar__group">
           <button type="button" className={`vp-btn vp-btn--measure${showDimensions ? ' is-active' : ''}`} aria-pressed={showDimensions} onClick={toggleDimensions}>
             <span className="measure-icon" aria-hidden /> Medidas
+          </button>
+          <button type="button" className={`vp-btn${loads && boxes ? ' is-active' : ''}`} aria-pressed={loads && boxes} disabled={!loads} onClick={toggleBoxes} title={boxes ? 'Sacar las cajas (quedan los pallets vacíos)' : 'Mostrar las cajas'}>
+            Cajas
           </button>
           <button type="button" className={`vp-btn${loads ? ' is-active' : ''}`} aria-pressed={loads} onClick={toggleLoads} title={loads ? 'Sacar los pallets de la vista' : 'Mostrar los pallets'}>
             Pallets
