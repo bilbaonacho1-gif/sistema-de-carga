@@ -6,6 +6,7 @@
  */
 import { Grid, OrbitControls } from '@react-three/drei'
 import { Canvas, invalidate, useThree, type ThreeEvent } from '@react-three/fiber'
+import { restoreCamera, saveCamera } from '../three/cameraMemory'
 import { memo, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import * as THREE from 'three'
 import { edges, nearestOnEdge, outlinePolygon, planBounds, pointOnEdge, tangentOnEdge, edgeHeight, outlineSegments } from '../../shared/plan/geometry'
@@ -344,7 +345,7 @@ const PlacedRackModel = memo(function PlacedRackModel({ rack, showLoads }: { rac
 
 /* ------------------------------ Escena ------------------------------ */
 
-interface Props { plan: Plan; racks?: PlacedRack[]; showLoads?: boolean; issues?: Record<string, string>; size?: RackModuleSize }
+interface Props { plan: Plan; racks?: PlacedRack[]; showLoads?: boolean; issues?: Record<string, string>; size?: RackModuleSize; cameraStamp?: number }
 
 /**
  * A partir de esta cantidad de módulos (contando las dos filas de un rack doble) los racks se dibujan
@@ -385,6 +386,7 @@ export function Plan3D(props: Props) {
       <WalkControls center={center} span={span} />
       <ZoomBridge zoomRef={zoomRef} min={2} max={span * 6} />
       <IsolateCamera racks={props.racks} center={center} span={span} />
+      <CameraMemory stamp={props.cameraStamp ?? 0} />
     </Canvas>
     {!walking && <div className="zoom-btns" role="group" aria-label="Zoom">
       <button type="button" onClick={() => zoomRef.current?.(1 / 1.4)} aria-label="Acercar" title="Acercar">+</button>
@@ -751,6 +753,19 @@ function PickableRack({ rack, showLoads }: { rack: PlacedRack; showLoads: boolea
  * Viendo un rack solo, la vista vuelve a girar alrededor de él (para tocar sus piezas): ahí el
  * teclado corre la vista sobre el piso, Q y E giran, R y F suben y bajan.
  */
+/** Al volver al 3D (desde el plano o desde otro paso) la cámara sigue donde había quedado. */
+function CameraMemory({ stamp }: { stamp: number }) {
+  const camera = useThree((s) => s.camera)
+  const controls = useThree((s) => s.controls) as unknown as { target: THREE.Vector3; update(): void } | null
+  const invalidate = useThree((s) => s.invalidate)
+  useEffect(() => {
+    if (!controls) return
+    if (restoreCamera('deposito', camera, controls, stamp)) invalidate()
+    return () => saveCamera('deposito', camera, controls.target, stamp)
+  }, [controls, camera, stamp, invalidate])
+  return null
+}
+
 function FlyControls({ center, span, half }: { center: THREE.Vector3; span: number; half: { x: number; z: number } }) {
   const camera = useThree((s) => s.camera)
   const gl = useThree((s) => s.gl)

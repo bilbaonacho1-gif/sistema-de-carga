@@ -11,6 +11,7 @@ import type { RackStructure } from '../../shared/rack/types'
 import type { CameraPreset, CameraView } from './types'
 import { expandForDimensions } from './dimensionsModel'
 import { m } from './materials'
+import { restoreCamera, saveCamera } from './cameraMemory'
 
 /** Lo mínimo que usamos de OrbitControls. */
 interface ControlsLike {
@@ -65,6 +66,8 @@ interface Props {
   withDimensions?: boolean
   /** Se llama cuando el usuario mueve la cámara a mano. */
   onUserControl?: () => void
+  /** Con esto, la cámara se acuerda de dónde quedó (si la escena se vuelve a armar, sigue ahí). */
+  memoryKey?: string
 }
 
 const reducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -72,7 +75,7 @@ const reducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(pre
 /** Diferencia angular por el camino más corto (para no dar la vuelta larga). */
 const shortest = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 
-export function CameraRig({ structure, view, viewRequest, margin = 1.08, withDimensions = false, onUserControl }: Props) {
+export function CameraRig({ structure, view, viewRequest, margin = 1.08, withDimensions = false, onUserControl, memoryKey }: Props) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
   const controls = useThree((s) => s.controls) as unknown as ControlsLike | null
   const size = useThree((s) => s.size)
@@ -104,8 +107,22 @@ export function CameraRig({ structure, view, viewRequest, margin = 1.08, withDim
     goal.current = null
   }
 
+  // al volver a esta vista: la cámara donde había quedado (salvo que se haya pedido una vista nueva)
+  const viewRequestRef = useRef(viewRequest)
+  viewRequestRef.current = viewRequest
+  const skipRequest = useRef<number | null>(null)
+  useEffect(() => {
+    if (!memoryKey || !controls) return
+    if (restoreCamera(memoryKey, camera, controls, viewRequestRef.current)) {
+      first.current = false; userMoved.current = true; goal.current = null
+      skipRequest.current = viewRequestRef.current
+    }
+    return () => saveCamera(memoryKey, camera, controls.target, viewRequestRef.current)
+  }, [controls, memoryKey])
+
   // vista pedida desde la barra de herramientas
   useEffect(() => {
+    if (skipRequest.current === viewRequest) return
     if (view === 'free') return
     userMoved.current = false
     frame(DIRECTIONS[view])

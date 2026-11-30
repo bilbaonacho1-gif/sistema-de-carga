@@ -26,9 +26,11 @@ interface Props {
   drone?: MutableRefObject<DroneBridge | null>
   /** false = pallets vacíos, sin las cajas encima. */
   showLoad?: boolean
+  /** La cámara se acuerda de dónde quedó con esta clave (al volver a la vista sigue ahí). */
+  memoryKey?: string
 }
 
-export function RackScene({ structure, showDimensions = false, view = 'iso', viewRequest = 0, interactive = true, onUserControl, drone, showLoad = true }: Props) {
+export function RackScene({ structure, showDimensions = false, view = 'iso', viewRequest = 0, interactive = true, onUserControl, drone, showLoad = true, memoryKey }: Props) {
   const labels = useMemo(() => sceneLabels(structure, showDimensions, view), [structure, showDimensions, view])
   const bounds = useMemo(() => structureBounds(structure), [structure])
   return (
@@ -69,7 +71,7 @@ export function RackScene({ structure, showDimensions = false, view = 'iso', vie
         enablePan={interactive}
         enableRotate={interactive}
       />
-      <CameraRig structure={structure} view={view} viewRequest={viewRequest} withDimensions={showDimensions} onUserControl={onUserControl} />
+      <CameraRig structure={structure} view={view} viewRequest={viewRequest} withDimensions={showDimensions} onUserControl={onUserControl} memoryKey={memoryKey} />
       {interactive && drone && <DroneControls bounds={bounds} bridge={drone} />}
     </Canvas>
   )
