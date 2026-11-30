@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { buildDepot } from './depot'
 import { rectanglePlan } from './geometry'
 import { DEFAULT_LAYOUT, autoLayout, placementRect, type RackModuleSize } from './layout'
-import { addRack, attachRack, duplicateRack, extendRack, fitPlacement, freezeRacks, joinRacks, moveRack, rackIssues, rotateRack, setRackModules, splitRack } from './racks'
+import { addRack, attachRack, duplicateRack, extendRack, fitPlacement, freezeRacks, joinRacks, moveRack, rackIssues, rotateRack, setRackModules, splitRack, removeRackModule } from './racks'
 import { DEFAULT_CONFIGURATION } from '../rack/technicalSpecs'
 import type { Plan, RackPlacement } from './types'
 
@@ -249,5 +249,32 @@ describe('módulo inicial y módulos de continuación', () => {
     expect(attachRack(plan([one, { ...one, id: 'b', x: 20_000 }]), 'b', size)).toBeNull()
     expect(attachRack(plan([one, { ...one, id: 'b', x: 12_950, y: 9000 }]), 'b', size)).toBeNull()
     expect(attachRack(plan([one, { ...one, id: 'b', x: 12_950, pair: true }]), 'b', size)).toBeNull()
+  })
+})
+
+describe('sacar un solo módulo de un rack', () => {
+  const size = { width: 2700, depth: 1100, upright: 100, backToBackGap: 200 }
+  const plan = (racks: RackPlacement[]): Plan => ({ ...rectanglePlan(60_000, 20_000), racks: racks.map((r) => fitPlacement(r, size)) })
+  const base: RackPlacement = { id: 'a', x: 2000, y: 2000, orientation: 'x', modules: 5, length: 0, depth: 0, pair: false }
+  it('uno del medio: quedan dos racks, sin mover nada', () => {
+    const out = removeRackModule(plan([{ ...base, mods: { 3: { beamId: 'V160' } }, frameHeights: { 4: 8000 } }]), 'a', 2, size)
+    const [first, second] = out.plan.racks!
+    expect([first.modules, second.modules]).toEqual([2, 2])
+    expect(first.x).toBe(2000)
+    // el segundo arranca donde estaba el pórtico 3 (después del hueco del módulo sacado)
+    expect(second.x).toBe(2000 + 3 * (2700 + 100))
+    expect(second.mods).toEqual({ 0: { beamId: 'V160' } })
+    expect(second.frameHeights).toEqual({ 1: 8000 })
+    expect(out.ids).toEqual(['a', second.id])
+  })
+  it('el de una punta: el rack se acorta', () => {
+    const a = removeRackModule(plan([base]), 'a', 4, size)
+    expect(a.plan.racks!.map((r) => [r.x, r.modules])).toEqual([[2000, 4]])
+    const b = removeRackModule(plan([base]), 'a', 0, size)
+    expect(b.plan.racks!.map((r) => [r.x, r.modules])).toEqual([[2000 + 2800, 4]])
+    expect(b.ids).toEqual(['a'])
+  })
+  it('con un solo módulo se va el rack', () => {
+    expect(removeRackModule(plan([{ ...base, modules: 1 }]), 'a', 0, size).plan.racks).toEqual([])
   })
 })

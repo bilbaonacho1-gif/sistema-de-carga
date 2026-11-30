@@ -20,7 +20,7 @@ import { PlanEditor, type PlanRackLayer } from './PlanEditor'
 import { PlanPanel } from './PlanPanel'
 import { usePlan } from './planStore'
 import { flyBridge, isFlying, type FlyKey } from './fly'
-import { RackParts } from './RackParts'
+import { RackParts, removePickedPiece } from './RackParts'
 import type { RackConfiguration } from '../../shared/rack/types'
 
 const Plan3D = lazy(() => import('./Plan3D').then((x) => ({ default: x.Plan3D })))
@@ -59,7 +59,7 @@ export function PlanStage({ rackLayer, racks, summary }: { rackLayer?: PlanRackL
   const isoOn = !!isolate?.length && !!racks?.some((r) => isolate.includes(r.placement.id))
   const showLoads = loads ?? (isoOn || (racks?.length ?? 0) > 30 || pallets <= MANY_PALLETS)
   const selIds = selectedRackIds(selection)
-  useKeys3d(view3d, rackLayer)
+  useKeys3d(view3d, rackLayer, racks)
   return (
     <section className="plan-stage" aria-label={view3d ? 'Depósito en 3D' : 'Plano del depósito'}>
       <div className="plan-stage__bar">
@@ -177,7 +177,7 @@ function removeSelection(p: Plan, sel: PlanSelection, layer?: PlanRackLayer): Pl
 }
 
 /** En 3D (el plano tiene los suyos): Supr borra, Ctrl+Z / Ctrl+Y deshacen y rehacen, Esc deselecciona. */
-function useKeys3d(active: boolean, layer?: PlanRackLayer) {
+function useKeys3d(active: boolean, layer?: PlanRackLayer, racks?: PlacedRack[]) {
   useEffect(() => {
     if (!active) return
     const onKey = (e: KeyboardEvent) => {
@@ -193,6 +193,12 @@ function useKeys3d(active: boolean, layer?: PlanRackLayer) {
       }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') { if (s.clipRacks?.length) { e.preventDefault(); s.setTool('rackpaste') } }
       else if (e.key === 'Escape') { if (s.tool === 'object') s.setPlaceObject(null); else if (s.tool !== 'select') s.setTool('select'); else if (!s.selection && s.isolate) s.setIsolate(null); else s.select(null) }
+      else if ((e.key === 'Delete' || e.key === 'Backspace') && s.piece && layer) {
+        // con una pieza elegida (viendo el rack solo): se saca sólo esa pieza, no el rack entero
+        e.preventDefault()
+        const pr = racks?.find((x) => x.placement.id === s.piece!.rack)
+        if (pr) removePickedPiece(s.piece, layer, pr.structure)
+      }
       else if ((e.key === 'Delete' || e.key === 'Backspace') && s.selection && s.selection.kind !== 'edge') {
         e.preventDefault()
         const sel = s.selection
@@ -202,7 +208,7 @@ function useKeys3d(active: boolean, layer?: PlanRackLayer) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [active, layer])
+  }, [active, layer, racks])
 }
 
 /**

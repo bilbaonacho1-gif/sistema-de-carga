@@ -9,16 +9,16 @@
 import { AlertTriangle, Focus, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { placementStructure } from '../../shared/plan/depot'
-import { freezeRacks, guarded, mapRacks } from '../../shared/plan/racks'
+import { freezeRacks, guarded, mapRacks, rackSelection, removeRackModule } from '../../shared/plan/racks'
 import type { ModulePieces, RackPlacement } from '../../shared/plan/types'
 import { isOwnProfile, profilesOf } from '../../shared/rack/profiles'
 import { DESIGN_RULES } from '../../shared/rack/technicalSpecs'
-import type { FrameParts, LevelLayout, RackConfiguration } from '../../shared/rack/types'
+import type { FrameParts, LevelLayout, RackConfiguration, RackStructure } from '../../shared/rack/types'
 import { metros } from '../../shared/units'
 import { NumberStepper, Switch } from '../components/fields'
 import { Field, Select } from '../components/ui'
 import type { PlanRackLayer } from './PlanEditor'
-import { usePlan } from './planStore'
+import { usePlan, type RackPiece } from './planStore'
 
 const L = DESIGN_RULES.limits
 const OWN: (keyof RackPlacement)[] = ['beamLength', 'frameDepth', 'beamElevations', 'uprightId', 'beamId', 'height', 'mods', 'frameHeights', 'frameParts']
@@ -47,6 +47,37 @@ function cleanMods(mods: Record<number, ModulePieces>): Record<number, ModulePie
 const freeHint = (lv: LevelLayout | undefined) => !lv || !Number.isFinite(lv.clearHeight) ? undefined
   : lv.loadHeight < DESIGN_RULES.minLoadHeight ? `⚠ Libre hasta la de arriba: ${metros(lv.clearHeight)}: no entra un pallet`
   : `Libre hasta la de arriba: ${metros(lv.clearHeight)}`
+
+/**
+ * Saca SÓLO la pieza elegida en el 3D (no el rack entero): una viga de un módulo, o el módulo entero
+ * (el rack se acorta, o queda partido en dos si era uno del medio). Un pórtico solo no se saca.
+ * Devuelve false si no había nada para sacar.
+ */
+export function removePickedPiece(piece: RackPiece, rackLayer: PlanRackLayer, s: RackStructure): boolean {
+  const st = usePlan.getState()
+  const r = rackLayer.racks.find((x) => x.id === piece.rack)
+  if (!r || piece.kind !== 'beam') return false
+  const base = freezeRacks(st.plan, rackLayer.racks)
+  if (piece.plane >= 0) {
+    const mod = s.rows[0]?.modules.find((x) => x.key === piece.module)
+    const elevs = mod?.levels.filter((l) => l.hasBeam).map((l) => l.elevation) ?? []
+    if (elevs.length <= 1) return false
+    const mods = cleanMods({ ...r.mods, [piece.module]: { ...r.mods?.[piece.module], beamElevations: elevs.filter((_, k) => k !== piece.plane) } })
+    st.commit(() => mapRacks(base, [r.id], (q) => ({ ...q, mods })))
+    st.setPiece({ ...piece, plane: -1 })
+    return true
+  }
+  const res = removeRackModule(base, r.id, piece.module, rackLayer.size)
+  st.commit(() => res.plan)
+  st.setPiece(null)
+  // se sigue viendo lo que quedó del rack
+  if (st.isolate?.includes(r.id)) {
+    const iso = [...st.isolate.filter((id) => id !== r.id), ...res.ids]
+    st.setIsolate(iso.length ? iso : null)
+  }
+  st.select(res.ids.length ? rackSelection([res.ids[0]]) : null)
+  return true
+}
 
 export function RackParts({ r, rackLayer, config }: { r: RackPlacement; rackLayer: PlanRackLayer; config: RackConfiguration }) {
   const { plan, commit, piece, setPiece, isolate, setIsolate, view3d, setView3d } = usePlan()
@@ -129,6 +160,10 @@ export function RackParts({ r, rackLayer, config }: { r: RackPlacement; rackLaye
             </Select>
           )}</Field>
           {o && <button type="button" className="link-btn" onClick={() => setMod(m, { width: undefined, beamId: undefined, beamElevations: undefined, noFloor: undefined })}>Dejar este módulo como el resto</button>}
+          {/* sacar sólo este módulo: el rack se acorta (o queda partido en dos si es uno del medio) */}
+          <button type="button" className="rack-part__del" onClick={() => removePickedPiece({ rack: r.id, kind: 'beam', module: m, plane: -1 }, rackLayer, s)}>
+            <Trash2 size={14} aria-hidden /> {r.modules <= 1 ? 'Sacar este módulo (es el único: se va el rack)' : m === 0 || m === r.modules - 1 ? 'Sacar sólo este módulo (el rack se acorta)' : 'Sacar sólo este módulo (el rack queda partido en dos)'}
+          </button>
         </section>
       )
     }
@@ -171,7 +206,7 @@ export function RackParts({ r, rackLayer, config }: { r: RackPlacement; rackLaye
     <div className="rack-parts">
       <h3 className="rack-list__t">Piezas de este rack</h3>
       {inIso
-        ? !pickedCard && <p className="muted small">Tocá una viga o un parante en el 3D: se marca en amarillo y acá cambiás sólo esa pieza.</p>
+        ? !pickedCard && <p className="muted small">Tocá una viga o un parante en el 3D: se marca en amarillo y acá cambiás sólo esa pieza. Con Suprimir se saca sólo lo elegido (la viga o el módulo), no el rack entero.</p>
         : <button type="button" className="vp-btn rack-parts__go" onClick={() => { setIsolate([r.id]); setView3d(true) }}>
             <Focus size={14} aria-hidden /> Verlo solo en 3D y tocar sus piezas
           </button>}

@@ -363,6 +363,24 @@ export function splitRack(plan: Plan, id: string, at: number, size: RackModuleSi
 }
 
 /**
+ * Saca un solo módulo del rack (el hueco entre dos pórticos), sin mover nada de lo demás: si es el de
+ * una punta, el rack se acorta; si es uno del medio, queda partido en dos racks (cada uno con sus
+ * pórticos de punta). Con un solo módulo, se va el rack. Devuelve los racks que quedan.
+ */
+export function removeRackModule(plan: Plan, id: string, m: number, size: RackModuleSize): { plan: Plan; ids: string[] } {
+  const r = plan.racks?.find((x) => x.id === id)
+  if (!r) return { plan, ids: [] }
+  if (r.modules <= 1) return { plan: { ...plan, racks: (plan.racks ?? []).filter((x) => x.id !== id) }, ids: [] }
+  const k = Math.max(0, Math.min(r.modules - 1, Math.round(m)))
+  const up = rackDims(r, size).upright
+  const starts = frameCenters(r, size).map((c) => c - up / 2)
+  const out: RackPlacement[] = []
+  if (k > 0) out.push(fitPlacement({ ...r, modules: k, ...partsOf(r, 0, k) }, size))
+  if (k < r.modules - 1) out.push(fitPlacement({ ...r, id: k > 0 ? newId('r') : r.id, ...along(r, starts[k + 1]), modules: r.modules - k - 1, ...partsOf(r, k + 1, r.modules) }, size))
+  return { plan: { ...plan, racks: (plan.racks ?? []).flatMap((x) => (x.id === id ? out : [x])) }, ids: out.map((x) => x.id) }
+}
+
+/**
  * Une racks que están en la misma fila, uno a continuación del otro (tocándose o casi), en uno solo.
  * Tienen que ser del mismo tipo (simple o doble) y de la misma altura, niveles, fondo y parante. Si
  * las vigas de alguno son distintas, cada módulo conserva las suyas. Devuelve null si no se pueden unir.
