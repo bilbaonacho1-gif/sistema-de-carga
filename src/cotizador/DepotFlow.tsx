@@ -568,6 +568,7 @@ function FrameDefaults({ s }: { s: RackStructure }) {
   return (
     <AccGroup title="Pórticos" summary={`2 columnas (${cols}) · ${bases === 1 ? '1 base' : `${bases} bases`} · ${f.diagonals + f.horizontals} riendas`} defaultOpen={!!d}>
       <p className="muted small">Cada pórtico son dos columnas, sus bases y sus riendas. Lo que elijas acá vale para todos; después, en el plano, podés cambiar un pórtico solo.</p>
+      <p className="muted small"><b>Arriostre sobre el pasillo:</b> une dos racks enfrentados, así que se pone en <b>Distribución</b>: tocá un rack, elegí un número de "Pórtico" y abajo de su tarjeta tocá "Poner arriostre".</p>
       <div className="own-fields">
         <NumberStepper label="Riendas diagonales" value={f.diagonals} min={0} max={60} step={1} onChange={(diagonals) => set({ diagonals })}
           hint={d?.diagonals === undefined ? 'Las de siempre' : 'Elegidas'} />
