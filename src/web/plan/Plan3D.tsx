@@ -21,7 +21,8 @@ import { fmt } from '../lib/format'
 import { RackModel, RackPickContext, type PickedPart } from '../three/RackModel'
 import { LightModel } from '../three/Animated'
 import { BakedRacks } from './BakedRacks'
-import { braceLines } from '../../shared/plan/braces'
+import { braceLines, loadTopOf } from '../../shared/plan/braces'
+import { braceClick } from './braceTool'
 import { RackInstances, type InstanceStats } from './RackInstances'
 import { EYE_HEIGHT, Forklift, Person } from './Figures'
 import { usePlan } from './planStore'
@@ -243,6 +244,9 @@ const placingNow = () => {
  */
 /** Los racks a la vista (para mover varias cosas juntas aunque los racks los haya puesto el llenado automático). */
 let sceneRacks: RackPlacement[] = []
+/** Para la herramienta Arriostre: medidas del módulo y hasta dónde llega la carga de cada rack. */
+let sceneSize: RackModuleSize | undefined
+let sceneTops: Record<string, number> = {}
 
 function useDrag() {
   const { camera, gl, controls } = useThree()
@@ -252,6 +256,11 @@ function useDrag() {
       const s = usePlan.getState()
       // caminando a pie, o mirando solamente (link del cliente), no se agarra ni se mueve nada
       if (s.walk || s.viewOnly) return
+      // herramienta Arriostre: tocar un rack pone (o saca) un arriostre hasta el de enfrente
+      if (s.tool === 'brace') {
+        if (select?.kind === 'rack' && sceneSize) { e.stopPropagation(); braceClick({ x: e.point.x * 1000, y: e.point.z * 1000 }, { racks: sceneRacks, size: sceneSize, tops: sceneTops }) }
+        return
+      }
       // poniendo algo con un clic (pegar, un objeto, una figura): el clic es para el piso, no para agarrar lo que hay
       if (placingNow()) return
       e.stopPropagation()
@@ -422,7 +431,10 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
     return new THREE.ShapeGeometry(shape)
   }, [poly])
   const placements: RackPlacement[] = useMemo(() => racks.map((r) => r.placement), [racks])
+  const tops = useMemo(() => Object.fromEntries(racks.map((r) => [r.placement.id, loadTopOf(r)])), [racks])
   sceneRacks = placements
+  sceneSize = size
+  sceneTops = tops
   // las columnas llegan hasta el techo; sin paredes, un poco más arriba que el rack más alto (o 6 m)
   const columnH = plan.wallHeight > 0 ? plan.wallHeight : Math.max(6000, ...racks.map((r) => r.structure.config.height + 1000))
   // "ver solo este": se dibujan sólo los racks aislados (los cambios se siguen haciendo sobre todos)
@@ -765,6 +777,7 @@ function PickableRack({ rack, showLoads }: { rack: PlacedRack; showLoads: boolea
     picked: piece ? (piece.kind === 'beam' ? { kind: 'beam' as const, module: piece.module, plane: piece.plane } : { kind: 'upright' as const, frame: piece.frame }) : null,
     onPick: (p: PickedPart) => {
       const s = usePlan.getState()
+      if (s.tool === 'brace') return
       s.select({ kind: 'rack', id })
       s.setPiece({ rack: id, ...p })
       useDock.getState().set('editar', { collapsed: false })

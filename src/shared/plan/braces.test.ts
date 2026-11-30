@@ -35,3 +35,23 @@ describe('arriostres sobre el pasillo', () => {
     expect(buildDepot({ ...plan, racks: [a] }, DEFAULT_CONFIGURATION, DEFAULT_LAYOUT).braces).toEqual([])
   })
 })
+
+describe('herramienta Arriostre (tocar un rack)', () => {
+  it('pone el arriostre del lado tocado, sube las columnas y, tocando de nuevo, lo saca', async () => {
+    const { toggleBraceAt } = await import('./braces')
+    const a = rack('a', 2000), b = rack('b', 2000 + 1100 + 3000)
+    const plan: Plan = { ...rectanglePlan(40_000, 20_000), racks: [a, b] }
+    // tocar el rack "a" del lado de "b" (borde de abajo en y), cerca del pórtico 2
+    const at = { x: 2000 + 2 * 2800 + 50, y: 2000 + 1000 }
+    const one = toggleBraceAt(plan, size, at, () => 7600, 'x')
+    expect(one.result).toBe('added')
+    expect(one.plan.braces).toEqual([{ id: 'x', a: { rack: 'a', frame: 2 }, b: { rack: 'b', frame: 2 } }])
+    expect(one.plan.racks!.find((r) => r.id === 'a')!.frameHeights).toEqual({ 2: 7900 })
+    expect(one.plan.racks!.find((r) => r.id === 'b')!.frameHeights).toEqual({ 2: 7900 })
+    expect(toggleBraceAt(one.plan, size, at, () => 7600, 'y').result).toBe('removed')
+    // tocando del otro lado (donde no hay nada) va igual al único rack de enfrente
+    expect(toggleBraceAt(plan, size, { x: at.x, y: 2000 + 50 }, () => 0, 'z').plan.braces?.[0].b.rack).toBe('b')
+    // fuera de un rack no hace nada
+    expect(toggleBraceAt(plan, size, { x: 30_000, y: 15_000 }, () => 0, 'w').result).toBe('none')
+  })
+})

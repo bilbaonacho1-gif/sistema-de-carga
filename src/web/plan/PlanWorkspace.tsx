@@ -3,7 +3,7 @@
  * se arrastra), con los racks ubicados si los hay. Lo seleccionado tiene su barra de acciones.
  */
 import { configFor, moduleList } from '../../shared/rack/modules'
-import { AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Box, Lock, LockOpen, ChevronDown, ChevronRight, Combine, Copy, Focus, Footprints, Forklift, PersonStanding, Scissors, Map as MapIcon, Maximize2, Package, RotateCw, Trash2 } from 'lucide-react'
+import { AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Box, Lock, LockOpen, ChevronDown, ChevronRight, Combine, Copy, Focus, Footprints, Forklift, Link2, PersonStanding, Scissors, Map as MapIcon, Maximize2, Package, RotateCw, Trash2 } from 'lucide-react'
 import { rackNames } from './PlanNotes'
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import type { PlacedRack } from '../../shared/plan/depot'
@@ -32,6 +32,9 @@ export function PlanStage({ rackLayer, racks, summary }: { rackLayer?: PlanRackL
   const { view3d: want3d, setView3d, plan, isolate, setIsolate, selection, walk, setWalk, walkBy, tool, setTool, symbolKind, setSymbolKind, lock3d, setLock3d } = usePlan()
   // figuras para ver la escala: se elige cuál y se toca el piso (en el plano o en el 3D) donde va
   const placing = tool === 'symbol' && (symbolKind === 'persona' || symbolKind === 'autoelevador') ? symbolKind : null
+  // herramienta Arriostre: se prende y se tocan racks (del lado del pasillo) para poner o sacar arriostres
+  const braceNote = usePlan((s) => s.braceNote)
+  const braceTool = () => { usePlan.getState().setBraceNote(null); setTool(tool === 'brace' ? 'select' : 'brace'); setWalk(null) }
   const place = (kind: 'persona' | 'autoelevador') => { if (placing === kind) setTool('select'); else { setSymbolKind(kind); setTool('symbol'); setWalk(null) } }
   // vista a pie: arranca en un lugar libre (un pasillo) cerca del centro, mirando a lo largo
   const startWalk = () => {
@@ -70,6 +73,12 @@ export function PlanStage({ rackLayer, racks, summary }: { rackLayer?: PlanRackL
           <button type="button" className={`vp-btn${walk && view3d ? ' is-active' : ''}`} aria-pressed={!!walk && view3d} onClick={startWalk} title="Recorrer el depósito a la altura de los ojos de una persona"><Footprints size={14} aria-hidden /> A&nbsp;pie</button>
           {!viewOnly && <>
           <button type="button" className={`vp-btn vp-btn--icon${placing === 'persona' ? ' is-active' : ''}`} aria-pressed={placing === 'persona'} onClick={() => place('persona')} title="Poner una persona para ver la escala" aria-label="Poner una persona para ver la escala"><PersonStanding size={16} aria-hidden /></button>
+          {rackLayer && !!rackLayer.racks.length && (
+            <button type="button" className={`vp-btn${tool === 'brace' ? ' is-active' : ''}`} aria-pressed={tool === 'brace'} onClick={braceTool}
+              title="Arriostre sobre el pasillo: tocá un rack del lado del pasillo y se pone hasta el rack de enfrente">
+              <Link2 size={14} aria-hidden /> Arriostre
+            </button>
+          )}
           <button type="button" className={`vp-btn vp-btn--icon${placing === 'autoelevador' ? ' is-active' : ''}`} aria-pressed={placing === 'autoelevador'} onClick={() => place('autoelevador')} title="Poner un autoelevador para ver la escala" aria-label="Poner un autoelevador para ver la escala"><Forklift size={16} aria-hidden /></button>
           </>}
         </>}
@@ -122,9 +131,10 @@ export function PlanStage({ rackLayer, racks, summary }: { rackLayer?: PlanRackL
           </div>
         </>}
         {placing && <p className="plan-stage__hint plan-stage__hint--place">Tocá el piso donde va {placing === 'persona' ? 'la persona' : 'el autoelevador'}{view3d ? '' : ' (después miralo en 3D)'} · Esc termina</p>}
+        {tool === 'brace' && <p className="plan-stage__hint plan-stage__hint--place">{braceNote ?? 'Tocá un rack del lado del pasillo, donde va el arriostre: se pone hasta el rack de enfrente. Tocá de nuevo ahí para sacarlo'} · Esc termina</p>}
         {tool === 'rackpaste' && view3d && <p className="plan-stage__hint plan-stage__hint--place">Tocá el piso donde va la copia · Esc termina</p>}
         {tool === 'object' && view3d && <p className="plan-stage__hint plan-stage__hint--place">Tocá el piso donde va el objeto (podés poner varios) · Esc termina</p>}
-        {view3d && !isoOn && !walk && !placing && tool !== 'rackpaste' && tool !== 'object' && (
+        {view3d && !isoOn && !walk && !placing && tool !== 'rackpaste' && tool !== 'object' && tool !== 'brace' && (
           <p className="plan-stage__hint">{viewOnly || lock3d
             ? 'Arrastrá para apuntar (también para arriba) · Adelante (o W) va hacia la cruz · la rueda avanza hacia el mouse · doble clic en un rack para ir hasta él'
             : 'Tocá algo para elegirlo y arrastralo para moverlo · con el rack elegido, otro toque elige una viga o un parante (Supr la saca) · arrastrá el fondo para apuntar · Adelante (o W) va hacia la cruz'}</p>

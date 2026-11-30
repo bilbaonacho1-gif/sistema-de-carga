@@ -28,7 +28,7 @@ const safeStorage = {
 /** Las solapas del sistema: el depósito, las piezas propias, los proyectos guardados y la administración de usuarios. */
 export type Section = 'deposito' | 'piezas' | 'proyectos' | 'admin'
 
-export type PlanTool = 'select' | 'outline' | 'column' | 'wall' | 'door' | 'zone' | 'area' | 'aisle' | 'measure' | 'dim' | 'text' | 'symbol' | 'calibrate' | 'rackdraw' | 'rackpaste' | 'object'
+export type PlanTool = 'select' | 'outline' | 'column' | 'wall' | 'door' | 'zone' | 'area' | 'aisle' | 'measure' | 'dim' | 'text' | 'symbol' | 'calibrate' | 'rackdraw' | 'rackpaste' | 'object' | 'brace'
 
 /** Capas del plano que se pueden apagar (como en AutoCAD). */
 export type PlanLayer = 'grilla' | 'calco' | 'paredes' | 'zonas' | 'areas' | 'pasillos' | 'racks' | 'numeros' | 'columnas' | 'tabiques' | 'portones' | 'textos' | 'simbolos' | 'cotasPropias'
@@ -67,6 +67,9 @@ interface PlanState {
   past: Plan[]
   future: Plan[]
   tool: PlanTool
+  /** Lo que pasó con el último toque de la herramienta Arriostre (se muestra arriba del plano). */
+  braceNote: string | null
+  setBraceNote(n: string | null): void
   selection: PlanSelection
   /** Puntos del contorno o de la pared que se está dibujando. */
   draft: PlanPoint[]
@@ -167,6 +170,8 @@ export const usePlan = create<PlanState>()(
       plan: DEFAULT_PLAN,
       past: [],
       future: [],
+      braceNote: null,
+      setBraceNote: (braceNote) => set({ braceNote }),
       tool: 'select',
       selection: null,
       draft: [],

@@ -9,7 +9,7 @@
 import { AlertTriangle, Focus, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { placementStructure } from '../../shared/plan/depot'
-import { braceTargets } from '../../shared/plan/braces'
+import { addBrace, braceHeightFor, braceTargets } from '../../shared/plan/braces'
 import { newId } from '../../shared/plan/edit'
 import { freezeRacks, guarded, mapRacks, rackSelection, removeRackModule } from '../../shared/plan/racks'
 import type { ModulePieces, RackPlacement } from '../../shared/plan/types'
@@ -93,24 +93,10 @@ function BraceControls({ r, frame, top, loadTop, rackLayer }: { r: RackPlacement
   const other = (b: (typeof mine)[number]) => (b.a.rack === r.id && b.a.frame === frame ? b.b : b.a)
   const targets = braceTargets(rackLayer.racks, r.id, frame, rackLayer.size)
     .filter((t) => !mine.some((b) => other(b).rack === t.rack && other(b).frame === t.frame))
-  // la altura que necesita: por encima de la carga de arriba (con 30 cm de aire), redondeada a 10 cm
-  const need = Math.ceil((loadTop + 300) / 100) * 100
-  /** Las dos columnas de ese pórtico a `h` (si eran más bajas). */
-  const raise = (q: RackPlacement, f: number, h: number): RackPlacement => {
-    const now = q.frameHeights?.[f] ?? q.height ?? 0
-    const parts = { ...q.frameParts?.[f] }
-    if (now >= h && (parts.frontHeight ?? h) >= h && (parts.backHeight ?? h) >= h) return q
-    delete parts.frontHeight; delete parts.backHeight
-    const fp = { ...q.frameParts }
-    if (Object.keys(parts).length) fp[f] = parts; else delete fp[f]
-    return { ...q, frameHeights: { ...q.frameHeights, [f]: Math.max(h, q.frameHeights?.[f] ?? 0) }, frameParts: Object.keys(fp).length ? fp : undefined }
-  }
+  const need = braceHeightFor(loadTop)
   /** Pone el arriostre y sube las columnas de los dos pórticos para que pase por encima de la carga. */
-  const add = (t: (typeof targets)[number]) => commit((p) => {
-    const base = freezeRacks(p, rackLayer.racks)
-    const racks = (base.racks ?? []).map((q) => (q.id === r.id ? raise(q, frame, need) : q.id === t.rack ? raise(q, t.frame, need) : q))
-    return { ...base, racks, braces: [...(base.braces ?? []), { id: newId('ar'), a: { rack: r.id, frame }, b: { rack: t.rack, frame: t.frame } }] }
-  })
+  const add = (t: (typeof targets)[number]) => commit((p) => addBrace(freezeRacks(p, rackLayer.racks), { rack: r.id, frame }, { rack: t.rack, frame: t.frame },
+    (id) => rackLayer.tops?.[id] ?? loadTop, newId('ar')))
   const names = rackNames(rackLayer.racks)
   const remove = (id: string) => commit((p) => { const braces = (p.braces ?? []).filter((b) => b.id !== id); return { ...p, braces: braces.length ? braces : undefined } })
   return (

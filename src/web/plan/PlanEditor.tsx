@@ -12,6 +12,7 @@
  * Rueda o pellizco: zoom. Arrastrar el fondo: mover. Ctrl+Z / Ctrl+Y: deshacer / rehacer.
  */
 import { braceEnds } from '../../shared/plan/braces'
+import { braceClick } from './braceTool'
 import { moduleColor } from '../../shared/rack/modules'
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { StartProjectContext } from './startContext'
@@ -95,7 +96,7 @@ function fitView(plan: Plan, aspect: number): VB {
 }
 
 /** Racks a dibujar sobre el plano (de la distribución automática o ubicados a mano). */
-export interface PlanRackLayer { racks: RackPlacement[]; size: RackModuleSize; issues?: Record<string, string> }
+export interface PlanRackLayer { racks: RackPlacement[]; size: RackModuleSize; issues?: Record<string, string>; /** Hasta dónde llega la carga de cada rack (mm), para los arriostres. */ tops?: Record<string, number> }
 
 export function PlanEditor({ fitRequest, rackLayer }: { fitRequest: number; rackLayer?: PlanRackLayer }) {
   const { plan, tool, selection, draft, snap, snapStep, showCotas, commit, begin, live, select, setDraft, setTool } = usePlan()
@@ -299,7 +300,7 @@ export function PlanEditor({ fitRequest, rackLayer }: { fitRequest: number; rack
       if (drawing && e.key === 'Enter' && typedRef.current) { e.preventDefault(); placeTyped(); return }
       if (e.key === 'Escape') {
         setTyped(''); setMeasure(null); setTwoPoint(null); setCalib(null)
-        if (s.draft.length) s.setDraft([]); else if (s.tool === 'calibrate' || s.tool === 'measure' || s.tool === 'dim' || s.tool === 'rackdraw' || s.tool === 'rackpaste') s.setTool('select'); else if (s.tool === 'object') s.setPlaceObject(null); else if (!s.selection && s.isolate) s.setIsolate(null); else s.select(null)
+        if (s.draft.length) s.setDraft([]); else if (s.tool === 'calibrate' || s.tool === 'measure' || s.tool === 'dim' || s.tool === 'rackdraw' || s.tool === 'rackpaste' || s.tool === 'brace') s.setTool('select'); else if (s.tool === 'object') s.setPlaceObject(null); else if (!s.selection && s.isolate) s.setIsolate(null); else s.select(null)
         return
       }
       // copiar, pegar, duplicar
@@ -863,7 +864,7 @@ export function PlanEditor({ fitRequest, rackLayer }: { fitRequest: number; rack
               select({ kind: 'rack', id: r.id })
               startDrag(e, { type: 'rack', id: r.id, dx: p.x - r.x, dy: p.y - r.y, started: false })
             })
-          } : undefined} />}
+          } : tool === 'brace' ? (e) => { e.stopPropagation(); braceClick(toPlan(e.clientX, e.clientY), rackLayer) } : undefined} />}
         {rackLayer && selection?.kind === 'racks' && focusRack && selection.ids.includes(focusRack) && (() => {
           const r = rackLayer.racks.find((x) => x.id === focusRack)
           if (!r) return null

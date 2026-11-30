@@ -5,6 +5,7 @@
  * cuántos racks entran en ESE depósito (filas, pasillos, columnas y zonas) y todo lo demás
  * (materiales, presupuesto) sale del depósito completo.
  */
+import { loadTopOf } from '../shared/plan/braces'
 import { AlertTriangle, BookmarkPlus, Eye, Printer, Save, ChevronLeft, ClipboardPaste, ChevronRight, Download, Lightbulb, Mail, Phone, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { buildDepot, moduleSize, type Depot } from '../shared/plan/depot'
@@ -82,7 +83,8 @@ export function DepotFlow() {
   // los racks se ven en el plano desde el primer paso (mientras se dibuja el depósito ya se ve cuántos entran)
   const showRacks = flowStep !== 'rack'
   const rackView = flowStep === 'rack'
-  const rackLayer = showRacks ? { racks: depot.layout.placements, size, issues: depot.issues } : undefined
+  const tops = useMemo(() => Object.fromEntries(depot.racks.map((r) => [r.placement.id, loadTopOf(r)])), [depot.racks])
+  const rackLayer = showRacks ? { racks: depot.layout.placements, size, issues: depot.issues, tops } : undefined
   // lo que se está editando en el plano va arriba de todo en el panel (en lugar de la ayuda del paso)
   const selection = usePlan((s) => s.selection)
   const editing = !rackView && !!selection && ((selection.kind !== 'rack' && selection.kind !== 'racks') || !!rackLayer)
