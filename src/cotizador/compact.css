@@ -153,3 +153,64 @@ html .dock .plan-xy { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px
   html .cz-top__actions { margin-left: auto; gap: 2px; }
   html .cz-top .btn { padding: 0 8px; }
 }
+
+/* =============================================================================
+   MÁS DIFERENCIA ENTRE LO ACTIVO Y LO QUE NO
+   Lo abierto o elegido: blanco, con barra negra (o roja) y sombra.
+   Lo cerrado o no elegido: gris sombreado, apagado.
+   ============================================================================= */
+:root { --bg: #d3d6da; --off: #c3c7cc; --off-2: #d9dce0; --off-ink: #5d636b; }
+
+/* paneles: el cerrado es una barra gris sombreada; el abierto se levanta */
+html .dock { border-color: #b9bec4; }
+html .dock:not(.is-collapsed) { box-shadow: 0 2px 4px rgba(20, 22, 26, .14), 0 10px 24px -10px rgba(20, 22, 26, .38); }
+html .dock.is-collapsed { border-color: #b3b8be; background: var(--off); }
+html .dock.is-collapsed .dock__bar { background: linear-gradient(#cdd1d5, #bcc1c6); }
+html .dock.is-collapsed .dock__bar:hover { background: linear-gradient(#d8dbdf, #c8ccd1); }
+html .dock.is-collapsed .dock__toggle { color: var(--off-ink); }
+html .dock.is-collapsed .dock__toggle:hover { color: var(--ink); }
+
+/* grupos de adentro: cerrado gris, abierto con barra oscura y cuerpo blanco */
+html details.plan-more { border-color: #bfc4c9; background: var(--off-2); }
+html details.plan-more > summary { background: linear-gradient(#dfe2e5, #d0d4d8); color: var(--off-ink); }
+html details.plan-more > summary:hover { background: linear-gradient(#e7e9ec, #d9dce0); color: var(--ink); }
+html details.plan-more[open] { border-color: #6b7078; background: #fff; box-shadow: 0 1px 3px rgba(20, 22, 26, .16); }
+html details.plan-more[open] > summary { background: #474b52; color: #fff; border-bottom: 0; box-shadow: inset 3px 0 0 var(--red); }
+html details.plan-more[open] > summary:hover { background: #52565d; color: #fff; }
+html details.plan-more[open] > summary::before { border-left-color: #fff; }
+html details.plan-more > summary::before { border-left-color: #8a9098; }
+html details.plan-more[open] > summary small { color: #c9cdd2; }
+
+/* selectores de opciones: la pista más gris, lo no elegido apagado */
+html .segmented { background: #c9cdd2; box-shadow: inset 0 1px 2px rgba(20, 22, 26, .12); }
+html .segmented__item { color: var(--off-ink); }
+html .segmented__item:hover:not(.is-active) { background: rgba(255, 255, 255, .45); color: var(--ink); }
+html .cz-top .segmented, html .cz-tabs { box-shadow: none; }
+
+/* pasos: los que no son el actual, grises */
+html .cot-steps--bar { border-color: #b3b8be; background: #c9cdd2; }
+html .cot-steps--bar li + li { border-left-color: #b3b8be; }
+html .cot-steps--bar .cot-step { color: var(--off-ink); }
+html .cot-steps--bar .cot-step:hover { background: #d8dbdf; }
+html .cot-steps--bar .cot-step__n { border-color: #9aa0a7; background: #e4e6e9; color: var(--off-ink); }
+html .cot-steps--bar .cot-step.is-done { color: var(--ink); }
+html .cot-steps--bar .cot-step.is-done .cot-step__n { border-color: var(--ink); background: var(--ink); color: #fff; }
+html .cot-steps--bar .cot-step.is-current { background: var(--red); color: #fff; box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .18); }
+
+/* herramientas y botones de la barra del plano: lo no elegido gris, lo elegido lleno */
+html .plan-tool { border-color: #c3c7cc; background: #e6e8eb; color: var(--off-ink); }
+html .plan-tool:hover { background: #fff; }
+html .plan-stage__bar { background: #d9dce0; border-bottom-color: #b9bec4; }
+html .vp-toolbar__group { background: rgba(217, 220, 224, .96); border-color: #b9bec4; }
+html .vp-btn { color: var(--off-ink); }
+html .vp-btn:hover:not(.is-active):not(:disabled) { background: rgba(255, 255, 255, .6); }
+html .mod-chip:not(.is-on) { background: #e6e8eb; color: var(--off-ink); }
+html .mods__tab:not(.is-on) { background: #e6e8eb; }
+
+/* campos: sobre blanco, con borde un poco más marcado */
+html .input, html .select select, html .num-field { border-color: #b9bec4; }
+html .num-field button { background: #e1e4e7; }
+html .switch__track { background: #c3c7cc; border-color: #aeb3b9; }
+
+/* "Editando" suelto: que se despegue bien del plano */
+html .dock--float { box-shadow: 0 0 0 1px rgba(20, 22, 26, .25), 0 18px 46px -8px rgba(20, 22, 26, .5); }

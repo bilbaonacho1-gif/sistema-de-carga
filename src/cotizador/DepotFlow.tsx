@@ -186,14 +186,18 @@ export function DepotFlow() {
     </> })),
   ]
   // como en Adobe: cada módulo va en la columna de la izquierda, en la de la derecha o suelto
-  const place = useDockLayout(defs.map((d) => d.id))
+  // "Editando" (lo que se tocó en el plano) arranca suelto a la derecha, arriba del plano: no empuja los paneles ni achica el plano
+  const initial = { editar: { place: 'float' as const, w: 320, x: Math.max(380, (typeof window === 'undefined' ? 1366 : window.innerWidth) - 344), y: 108 } }
+  const place = useDockLayout(defs.map((d) => d.id), initial)
+  // mientras "Editando" va suelto a la derecha, el plano se encuadra dejándole ese lugar libre
+  const editFloat = useDock((st) => (st.panels.editar?.place ?? 'float') === 'float')
   const cols = useDock((st) => st.cols)
   const byId = new Map(defs.map((d) => [d.id, d]))
   // cuántas cosas hay para revisar (se ve aunque el panel esté cerrado)
   const toCheck = checks.filter((c) => c.level !== 'consejo').length
   const panel = (id: string) => {
     const d = byId.get(id)!
-    return <DockPanel key={id} id={id} title={d.title} defaultCollapsed={d.collapsed} solo={id !== 'pasos'} badge={id === 'revision' && toCheck > 0 ? toCheck : undefined}>{d.body}</DockPanel>
+    return <DockPanel key={id} id={id} title={d.title} defaultCollapsed={d.collapsed} solo={id !== 'pasos'} badge={id === 'revision' && toCheck > 0 ? toCheck : undefined} initial={initial[id as 'editar']}>{d.body}</DockPanel>
   }
   const hasL = place.left.length > 0, hasR = place.right.length > 0
 
@@ -207,7 +211,7 @@ export function DepotFlow() {
       {rackView
         ? <Viewport s={preview} />
         : <StartProjectContext.Provider value={startProject}>
-            <PlanStage rackLayer={rackLayer} racks={showRacks ? depot.racks : undefined}
+            <PlanStage rackLayer={rackLayer} racks={showRacks ? depot.racks : undefined} reserveRight={editFloat ? 336 : 0}
               summary={area > 0 && <DepotStrip depot={depot} area={area} />} />
           </StartProjectContext.Provider>}
       {hasR && <aside className="dock-col dock-col--right" data-dock-col="right" aria-label="Paneles de la derecha">

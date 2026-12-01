@@ -56,7 +56,7 @@ const Step = ({ label, value, onMinus, onPlus, minusOff, plusOff }: { label: str
   </span>
 )
 
-export function ObjectBar({ vb, size, layer, onFit }: Props) {
+export function ObjectBar({ vb, size, layer, onFit, reserveRight = 0 }: Props & { reserveRight?: number }) {
   const { plan, selection, commit, select, layout, isolate, setIsolate, setClipRacks, setTool } = usePlan()
   /** Copiar: lo elegido queda pegado al mouse y se pega con un clic donde se quiera (como Ctrl+C y Ctrl+V). */
   const copyBtn = (rs: RackPlacement[]) => <button type="button" className="obar__t" title="Copiar y pegar donde toques (Ctrl+C, Ctrl+V)" onClick={() => { setClipRacks(rs); setTool('rackpaste') }}><ClipboardCopy size={14} aria-hidden /> Copiar</button>
@@ -269,10 +269,12 @@ export function ObjectBar({ vb, size, layer, onFit }: Props) {
   const top = ((box.y - vb.y) / vb.h) * size.h, bottom = ((box.y + box.h - vb.y) / vb.h) * size.h
   const y = top > 70 ? top - 14 : Math.min(size.h - 60, bottom + 14)
   // media barra (las de racks son más largas), para que no se salga por los costados
-  const half = Math.min(size.w / 2, selection.kind === 'rack' || selection.kind === 'racks' ? 380 : selection.kind === 'many' ? 260 : 170)
+  // (sin meterse abajo de un panel suelto a la derecha)
+  const free = size.w >= 820 ? Math.max(size.w / 2, size.w - reserveRight) : size.w
+  const half = Math.min(free / 2, selection.kind === 'rack' || selection.kind === 'racks' ? 380 : selection.kind === 'many' ? 260 : 170)
   return (
     <div className={`obar${top > 70 ? '' : ' obar--below'}`} role="toolbar" aria-label="Acciones sobre lo elegido"
-      style={{ left: Math.max(half, Math.min(size.w - half, sx)), top: Math.max(8, y) }}
+      style={{ left: Math.max(half, Math.min(free - half, sx)), top: Math.max(8, y) }}
       onPointerDown={(e) => e.stopPropagation()}>
       {body}
     </div>

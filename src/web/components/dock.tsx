@@ -108,16 +108,18 @@ function magnet(id: string, x: number, y: number, w: number, h: number): { x: nu
 }
 
 /** Un módulo: barra con su nombre (tocar: achicar / abrir; arrastrar: mover) y el contenido. */
-export function DockPanel({ id, title, children, icon, defaultCollapsed = false, solo = true, badge }: {
+export function DockPanel({ id, title, children, icon, defaultCollapsed = false, solo = true, badge, initial }: {
   id: string; title: string; children: ReactNode; icon?: ReactNode; defaultCollapsed?: boolean
   /** Como un acordeón: al abrirlo se cierran los demás de su columna (así el panel no se hace eterno). false = no cierra a nadie ni lo cierran. */
   solo?: boolean
   /** Un aviso corto al lado del nombre (por ejemplo, cuántas cosas hay para revisar). */
   badge?: ReactNode
+  /** Dónde arranca mientras el usuario no lo mueva (por ejemplo, suelto a la derecha). */
+  initial?: Partial<DockState>
 }) {
   // se lee el dato guardado tal cual (referencia estable) y se completa afuera del selector
   const raw = useDock((s) => s.panels[id])
-  const saved: DockState = { ...DEFAULT, collapsed: defaultCollapsed, ...raw }
+  const saved: DockState = { ...DEFAULT, collapsed: defaultCollapsed, ...initial, ...raw }
   // en pantallas angostas (celular) los módulos van siempre en columna
   const st = narrowScreen() ? { ...saved, place: 'left' as const } : saved
   const ref = useRef<HTMLElement>(null)
@@ -210,10 +212,10 @@ export function DockPanel({ id, title, children, icon, defaultCollapsed = false,
 }
 
 /** En qué columna (o suelto) va cada módulo, en orden. `defaults`: dónde arranca cada uno. */
-export function useDockLayout(ids: string[]): { left: string[]; right: string[]; float: string[] } {
+export function useDockLayout(ids: string[], initial?: Record<string, Partial<DockState>>): { left: string[]; right: string[]; float: string[] } {
   const panels = useDock((s) => s.panels)
   const narrow = narrowScreen()
-  const all = ids.map((id, i) => ({ id, i, st: dockState(id, panels, { order: i }) }))
+  const all = ids.map((id, i) => ({ id, i, st: dockState(id, panels, { order: i, ...initial?.[id] }) }))
   const col = (side: DockPlace) => all.filter((a) => (narrow ? side === 'left' : a.st.place === side))
     .sort((a, b) => a.st.order - b.st.order || a.i - b.i).map((a) => a.id)
   return { left: col('left'), right: col('right'), float: narrow ? [] : col('float') }

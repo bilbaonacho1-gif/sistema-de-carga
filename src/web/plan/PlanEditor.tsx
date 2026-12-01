@@ -83,7 +83,13 @@ export function outlineD(plan: Plan): string {
   return `M ${es[0].a.x} ${es[0].a.y} ${es.map((e) => edgeD(e, false)).join(' ')} Z`
 }
 
-function fitView(plan: Plan, aspect: number): VB {
+/** `reserve`: parte del ancho (0 a 0,5), a la derecha, que se deja libre para un panel suelto (así no tapa el depósito). */
+function fitView(plan: Plan, aspect: number, reserve = 0): VB {
+  if (reserve > 0) {
+    const r = Math.min(0.5, reserve)
+    const v = fitView(plan, aspect * (1 - r))
+    return { x: v.x, y: v.y, w: v.w / (1 - r), h: v.h }
+  }
   // plano vacío: una vista de unos 50 × 30 m para empezar a dibujar
   const b = plan.outline.points.length < 3 ? { minX: 0, minY: 0, maxX: 50_000, maxY: 30_000 } : planBounds(plan)
   // margen para las cotas, que van por afuera del depósito
@@ -98,7 +104,11 @@ function fitView(plan: Plan, aspect: number): VB {
 /** Racks a dibujar sobre el plano (de la distribución automática o ubicados a mano). */
 export interface PlanRackLayer { racks: RackPlacement[]; size: RackModuleSize; issues?: Record<string, string>; /** Hasta dónde llega la carga de cada rack (mm), para los arriostres. */ tops?: Record<string, number> }
 
-export function PlanEditor({ fitRequest, rackLayer }: { fitRequest: number; rackLayer?: PlanRackLayer }) {
+export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitRequest: number; rackLayer?: PlanRackLayer; /** Píxeles a la derecha que tapa un panel suelto: al encuadrar se dejan libres. */ reserveRight?: number }) {
+  const reserveRef = useRef(reserveRight)
+  reserveRef.current = reserveRight
+  /** Parte del ancho que se deja libre a la derecha al encuadrar (sólo si el plano es bien ancho). */
+  const reserveOf = (width: number) => (width >= 820 && reserveRef.current > 0 ? reserveRef.current / width : 0)
   const { plan, tool, selection, draft, snap, snapStep, showCotas, commit, begin, live, select, setDraft, setTool } = usePlan()
   const svgRef = useRef<SVGSVGElement>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
@@ -157,7 +167,7 @@ export function PlanEditor({ fitRequest, rackLayer }: { fitRequest: number; rack
       if (width < 10 || height < 10) return
       setSize({ w: width, h: height })
       // la primera vez se encuadra el plano completo con la forma real del área
-      if (first) { first = false; setVb(fitView(usePlan.getState().plan, width / height)) }
+      if (first) { first = false; setVb(fitView(usePlan.getState().plan, width / height, reserveOf(width))) }
       else setVb((v) => ({ ...v, h: v.w * (height / width) }))
     })
     ro.observe(el)
@@ -170,7 +180,7 @@ export function PlanEditor({ fitRequest, rackLayer }: { fitRequest: number; rack
     const cx = v.x + v.w / 2, cy = v.y + v.h / 2
     return { x: cx - (v.w * f) / 2, y: cy - (v.h * f) / 2, w, h: v.h * f }
   })
-  const fit = useCallback(() => setVb(fitView(usePlan.getState().plan, size.w / size.h)), [size.w, size.h])
+  const fit = useCallback(() => setVb(fitView(usePlan.getState().plan, size.w / size.h, reserveOf(size.w))), [size.w, size.h]) // eslint-disable-line react-hooks/exhaustive-deps -- reserveOf lee una ref
   // "ver solo este": separa los racks aislados del resto y acerca el plano a ellos
   const iso = useMemo(() => {
     if (!isolate || !rackLayer) return null
@@ -386,7 +396,7 @@ export function PlanEditor({ fitRequest, rackLayer }: { fitRequest: number; rack
   const createRect = (L: number, W: number) => {
     commit((p) => rectanglePlan(L, W, p))
     select(null)
-    setVb(fitView(usePlan.getState().plan, size.w / size.h))
+    setVb(fitView(usePlan.getState().plan, size.w / size.h, reserveOf(size.w)))
   }
 
   const closeOutline = (pts: PlanPoint[]) => {
@@ -1168,7 +1178,7 @@ export function PlanEditor({ fitRequest, rackLayer }: { fitRequest: number; rack
           <small>m · Enter</small>
         </div>
       )}
-      {tool === 'select' && <ObjectBar vb={vb} size={size} layer={rackLayer} onFit={fit} />}
+      {tool === 'select' && <ObjectBar vb={vb} size={size} layer={rackLayer} onFit={fit} reserveRight={reserveRight} />}
       {iso && (
         <div className="iso-pill" role="status">
           <span>Viendo solo {iso.only.length === 1 ? 'este rack' : `estos ${iso.only.length} racks`}</span>

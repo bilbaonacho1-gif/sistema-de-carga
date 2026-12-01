@@ -28,7 +28,7 @@ const Plan3D = lazy(() => import('./Plan3D').then((x) => ({ default: x.Plan3D })
 /** Con muchos pallets el 3D se pone pesado: arriba de este número arrancan ocultos. */
 const MANY_PALLETS = 1500
 
-export function PlanStage({ rackLayer, racks, summary }: { rackLayer?: PlanRackLayer; racks?: PlacedRack[]; summary?: ReactNode }) {
+export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLayer?: PlanRackLayer; racks?: PlacedRack[]; summary?: ReactNode; /** Píxeles a la derecha que tapa un panel suelto (el plano se encuadra dejándolos libres). */ reserveRight?: number }) {
   const { view3d: want3d, setView3d, plan, isolate, setIsolate, selection, walk, setWalk, walkBy, tool, setTool, symbolKind, setSymbolKind, lock3d, setLock3d } = usePlan()
   // figuras para ver la escala: se elige cuál y se toca el piso (en el plano o en el 3D) donde va
   const placing = tool === 'symbol' && (symbolKind === 'persona' || symbolKind === 'autoelevador') ? symbolKind : null
@@ -99,7 +99,7 @@ export function PlanStage({ rackLayer, racks, summary }: { rackLayer?: PlanRackL
       <div className="plan-stage__body">
         {view3d
           ? <Suspense fallback={<Spinner />}><Plan3D key={fitTick} cameraStamp={fitTick} plan={plan} racks={racks} showLoads={showLoads} issues={rackLayer?.issues} size={rackLayer?.size} /></Suspense>
-          : <PlanEditor fitRequest={fit + fitTick} rackLayer={rackLayer} />}
+          : <PlanEditor fitRequest={fit + fitTick} rackLayer={rackLayer} reserveRight={reserveRight} />}
         {view3d && isoOn && (
           <div className="iso-pill" role="status">
             <span>Viendo solo {isolate!.length === 1 ? 'este rack' : `estos ${isolate!.length} racks`}</span>
