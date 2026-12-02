@@ -181,3 +181,12 @@ export const MODULE_COLORS: { fill: string; stroke: string }[] = [
   { fill: '#fbd5dc', stroke: '#c2415b' }, { fill: '#fff0b8', stroke: '#b98a00' }, { fill: '#cdeeee', stroke: '#1c8a8a' }, { fill: '#e4e4e4', stroke: '#666c73' },
 ]
 export const moduleColor = (index: number) => MODULE_COLORS[Math.max(0, index) % MODULE_COLORS.length]
+
+/**
+ * Cambia los accesorios de UN módulo del proyecto (el que se está editando o cualquier otro): por
+ * ejemplo, al ubicar sus travesaños desde un rack del depósito.
+ */
+export function patchModuleAccessories(c: RackConfiguration, id: string | undefined, fn: (a: NonNullable<RackConfiguration['accessories']>) => NonNullable<RackConfiguration['accessories']>): RackConfiguration {
+  if (!id || id === activeModuleId(c) || !c.moduleTypes?.some((m) => m.id === id)) return { ...c, accessories: fn(c.accessories ?? {}) }
+  return { ...c, moduleTypes: c.moduleTypes.map((m) => (m.id === id ? { ...m, spec: { ...m.spec, accessories: fn(m.spec.accessories ?? c.accessories ?? {}) } } : m)) }
+}

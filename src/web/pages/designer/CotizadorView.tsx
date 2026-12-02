@@ -2,6 +2,7 @@
  * Piezas del cotizador que no dependen de la app de gestión: visor 3D con sus cotas,
  * placa "Tu configuración" y advertencias. Las usan la página de la app y el cotizador suelto.
  */
+import { withSupportPositions } from '../../../shared/rack/levelAccessories'
 import { useDock } from '../../components/dock'
 import { removePickedBox } from './boxEdit'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -73,10 +74,7 @@ export function Viewport({ s }: { s: RackStructure }) {
   const supportDrag = useMemo(() => ({
     onMove(plane: number, positions: number[]) {
       const st = useDesigner.getState()
-      const cur = st.config.accessories?.levels ?? []
-      const levels = Array.from({ length: Math.max(cur.length, plane + 1) }, (_, i) => ({ ...cur[i] }))
-      levels[plane] = { ...levels[plane], supports: positions.length, supportPos: positions }
-      st.updateAccessories({ levels })
+      st.updateAccessories(withSupportPositions(st.config.accessories ?? {}, plane, positions))
     },
   }), [])
   return (

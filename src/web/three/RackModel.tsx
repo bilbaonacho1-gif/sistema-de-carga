@@ -18,7 +18,7 @@ import {
 } from './geometry/parts'
 import { lightUprightGeometry, slotTexture, uprightGeometry } from './geometry/upright'
 import { boxMaterial, braceMaterial, MATERIALS, m, paintHex, paintMaterial, perforatedMaterial, PICK_BLUE, STEEL_DECK, wireMeshMaterial } from './materials'
-import type { ThreeEvent } from '@react-three/fiber'
+import { useThree, type ThreeEvent } from '@react-three/fiber'
 import { useDesigner } from '../pages/designer/designerStore'
 import { loadAt, stackBoxes } from '../../shared/rack/load'
 
@@ -285,7 +285,7 @@ function Module({ mod, structure: whole, pallets, slots, isNew, delay, prevLevel
               const n = levelSupportCount(acc, plane)
               const xs = n > 0 ? supportPositions(acc, plane, n).map((f) => f * W)
                 : slots.filter((p) => p.level === lv.index).flatMap((p) => [-1, 1].map((k) => m(p.x - mod.xStart) + k * m(pallet.front) / 3))
-              return <Supports xs={xs} W={W} D={D} plane={plane} movable={!mod.own} />
+              return <Supports xs={xs} W={W} D={D} plane={plane} kind={mod.own?.kind} />
             })()}
           </Animated>
         ))}
@@ -343,37 +343,50 @@ function Module({ mod, structure: whole, pallets, slots, isNew, delay, prevLevel
 }
 
 /**
- * Para ubicar los travesaños con el mouse en el 3D del módulo: recibe, para un nivel, dónde quedó cada
- * uno a lo largo de la viga (0 a 1). Sin esto (el depósito), no se arrastran.
+ * Para ubicar los travesaños con el mouse en el 3D (el del módulo, o un rack del depósito visto solo):
+ * recibe, para un nivel, dónde quedó cada uno a lo largo de la viga (0 a 1) y de qué módulo del
+ * proyecto es (si el módulo está armado con otro que el de la fila). Sin esto, no se arrastran.
  */
-export const SupportDragContext = createContext<{ onMove(plane: number, positions: number[]): void } | null>(null)
+export const SupportDragContext = createContext<{ onMove(plane: number, positions: number[], kind?: string): void } | null>(null)
 const SUPPORT_PICK = new THREE.MeshStandardMaterial({ color: '#f2c200', metalness: 0.2, roughness: 0.5 })
 
-/** Los travesaños de apoyo de un nivel (de viga a viga). En el módulo se arrastran a lo largo de la viga. */
-function Supports({ xs, W, D, plane, movable }: { xs: number[]; W: number; D: number; plane: number; movable: boolean }) {
+/** Los travesaños de apoyo de un nivel (de viga a viga). Se arrastran a lo largo de la viga para ubicarlos. */
+function Supports({ xs, W, D, plane, kind }: { xs: number[]; W: number; D: number; plane: number; kind?: string }) {
   const ctx = useContext(SupportDragContext)
-  const drag = useRef<number | null>(null)
+  const controls = useThree((s) => s.controls) as unknown as { enabled: boolean } | null
+  const drag = useRef<{ i: number; orbit: boolean } | null>(null)
   const [hot, setHot] = useState<number | null>(null)
-  const can = !!ctx && movable
+  // mientras se arrastra, se mueve sólo acá (liviano); al soltar se guarda
+  const [live, setLive] = useState<number[] | null>(null)
+  const liveRef = useRef<number[] | null>(null)
+  const shown = live ?? xs
   const stop = (e: ThreeEvent<PointerEvent>) => {
-    if (drag.current === null) return
+    const d = drag.current
+    if (!d) return
     drag.current = null; pieceDrag.active = false; setHot(null); document.body.style.cursor = ''
+    if (controls && d.orbit) controls.enabled = true
     ;(e.target as Element | null)?.releasePointerCapture?.(e.pointerId)
+    const moved = liveRef.current
+    liveRef.current = null; setLive(null)
+    if (moved) ctx!.onMove(plane, moved.map((v) => Math.round((v / W) * 1000) / 1000), kind)
   }
   return (
     <>
-      {xs.map((x, i) => (
+      {shown.map((x, i) => (
         <mesh key={i} material={hot === i ? SUPPORT_PICK : MATERIALS.galvanized} position={[x, 0.015, -D / 2]}
-          {...(can ? {
-            onPointerOver: (e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); if (drag.current === null) { setHot(i); document.body.style.cursor = 'ew-resize' } },
-            onPointerOut: () => { if (drag.current === null) { setHot(null); document.body.style.cursor = '' } },
+          {...(ctx ? {
+            onPointerOver: (e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); if (!drag.current) { setHot(i); document.body.style.cursor = 'ew-resize' } },
+            onPointerOut: () => { if (!drag.current) { setHot(null); document.body.style.cursor = '' } },
             onPointerDown: (e: ThreeEvent<PointerEvent>) => {
               e.stopPropagation()
-              drag.current = i; pieceDrag.active = true; setHot(i)
+              // la cámara no gira con este arrastre
+              const orbit = !!controls?.enabled
+              if (controls && orbit) controls.enabled = false
+              drag.current = { i, orbit }; pieceDrag.active = true; setHot(i)
               ;(e.target as Element | null)?.setPointerCapture?.(e.pointerId)
             },
             onPointerMove: (e: ThreeEvent<PointerEvent>) => {
-              if (drag.current !== i) return
+              if (drag.current?.i !== i) return
               e.stopPropagation()
               // dónde apunta el mouse sobre el plano del nivel (o, mirando de frente, sobre la cara del rack)
               const parent = e.eventObject.parent!
@@ -382,8 +395,9 @@ function Supports({ xs, W, D, plane, movable }: { xs: number[]; W: number; D: nu
               const pl = new THREE.Plane().setFromNormalAndCoplanarPoint(flat ? new THREE.Vector3(0, 1, 0) : parent.getWorldDirection(new THREE.Vector3()), at)
               const hit = e.ray.intersectPlane(pl, new THREE.Vector3())
               if (!hit) return
-              const f = Math.max(0.02, Math.min(0.98, parent.worldToLocal(hit).x / W))
-              ctx!.onMove(plane, xs.map((v, k) => (k === i ? Math.round(f * 1000) / 1000 : Math.round((v / W) * 1000) / 1000)))
+              const nx = Math.max(0.02, Math.min(0.98, parent.worldToLocal(hit).x / W)) * W
+              const next = (liveRef.current ?? xs).map((v, k) => (k === i ? nx : v))
+              liveRef.current = next; setLive(next)
             },
             onPointerUp: stop, onPointerCancel: stop,
             // (que el clic con el que termina no elija la viga de atrás)

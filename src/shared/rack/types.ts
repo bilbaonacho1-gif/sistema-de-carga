@@ -118,6 +118,8 @@ export interface RackSection {
    * porque comparten los pórticos.
    */
   spec?: Partial<RackConfiguration>
+  /** El id de ese módulo del proyecto (B, C…). */
+  kind?: string
 }
 
 export interface AccessoryConfig {
@@ -286,7 +288,7 @@ export interface ModuleLayout {
   levels: LevelLayout[]
   beam: BeamProfile
   /** Si el módulo está armado con otro módulo del proyecto: su configuración, su pallet y sus accesorios. */
-  own?: { config: RackConfiguration; pallet: PalletType; accessories: AccessoryConfig }
+  own?: { config: RackConfiguration; pallet: PalletType; accessories: AccessoryConfig; kind?: string }
 }
 
 export interface LevelLayout {

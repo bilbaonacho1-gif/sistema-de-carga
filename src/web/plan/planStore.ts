@@ -81,6 +81,9 @@ interface PlanState {
   snapStep: number
   /** Cotas del plano (como en AutoCAD) a la vista. */
   showCotas: boolean
+  /** Tamaño de las cotas y los números de fila en el 3D (1 = el de siempre). */
+  dimScale: number
+  setDimScale(v: number): void
   view3d: boolean
   /** Qué se está editando en el cotizador: el rack o el plano del depósito. */
   workspace: 'rack' | 'deposito'
@@ -185,6 +188,8 @@ export const usePlan = create<PlanState>()(
       snap: true,
       snapStep: 1000,
       showCotas: true,
+      dimScale: 1,
+      setDimScale: (dimScale) => set({ dimScale }),
       view3d: false,
       workspace: 'rack',
       flowStep: 'deposito',
@@ -253,7 +258,7 @@ export const usePlan = create<PlanState>()(
       requestFit: () => set((s) => ({ fitTick: s.fitTick + 1 })),
       resetAll: () => set({ plan: DEFAULT_PLAN, past: [], future: [], selection: null, draft: [], tool: 'select', flowStep: 'deposito', layout: DEFAULT_LAYOUT, view3d: false }),
       resetView: () => set((s) => ({
-        hidden: {}, showCotas: true, snap: true, snapStep: 1000, osnap: true, lock3d: true, view3d: false,
+        hidden: {}, showCotas: true, dimScale: 1, snap: true, snapStep: 1000, osnap: true, lock3d: true, view3d: false,
         tool: 'select', selection: null, draft: [], isolate: null, walk: null, piece: null, focusRack: null, multi: false,
         rackType: null, areaType: null, rackDrawPair: true, placeObject: null, clipRacks: null, braceNote: null, notice: null,
         fitTick: s.fitTick + 1,
@@ -271,7 +276,7 @@ export const usePlan = create<PlanState>()(
         return out as PlanState
       },
       storage: createJSONStorage(() => safeStorage),
-      partialize: (s) => ({ plan: s.plan, lock3d: s.lock3d, snap: s.snap, snapStep: s.snapStep, osnap: s.osnap, hidden: s.hidden, showCotas: s.showCotas, workspace: s.workspace, view3d: s.view3d, flowStep: s.flowStep, layout: s.layout }),
+      partialize: (s) => ({ plan: s.plan, lock3d: s.lock3d, snap: s.snap, snapStep: s.snapStep, osnap: s.osnap, hidden: s.hidden, showCotas: s.showCotas, dimScale: s.dimScale, workspace: s.workspace, view3d: s.view3d, flowStep: s.flowStep, layout: s.layout }),
       // estados guardados antes de la distribución no tienen estas opciones
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<PlanState>

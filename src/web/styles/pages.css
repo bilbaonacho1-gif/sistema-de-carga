@@ -824,3 +824,9 @@
 /* arriostre: el alto de cada columna por separado */
 .brace-editor__frame { display: grid; gap: 4px; margin-top: 8px; }
 .brace-editor__frame strong { font-size: 12.5px; color: var(--ink); }
+/* tamaño de las cotas en el 3D (en Capas) */
+.layers__size { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
+.layers__size-b { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.layers__size-b button { padding: 5px 9px; border: 0; background: #fff; font: 600 12px var(--f-body); color: var(--ink-2); cursor: pointer; }
+.layers__size-b button + button { border-left: 1px solid var(--line); }
+.layers__size-b button.is-on { background: var(--ink); color: #fff; }

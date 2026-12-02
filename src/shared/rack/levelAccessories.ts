@@ -42,3 +42,17 @@ export function sanitizeLevels(v: unknown): LevelAccessories[] | undefined {
   })
   return out.some((l) => Object.keys(l).length) ? out : undefined
 }
+
+/** Los accesorios con los travesaños de un nivel en esas posiciones (ese nivel queda con esa cantidad). */
+export function withSupportPositions<A extends { levels?: LevelAccessories[] }>(acc: A, plane: number, positions: number[]): A {
+  const cur = acc.levels ?? []
+  const levels = Array.from({ length: Math.max(cur.length, plane + 1) }, (_, i) => ({ ...cur[i] }))
+  levels[plane] = { ...levels[plane], supports: positions.length, supportPos: positions }
+  return { ...acc, levels }
+}
+
+/** En el plano, visto de arriba: en cuántas tablillas va el piso del nivel más alto que lleva piso (0 = entero o sin piso). */
+export function topSlats(acc: AccessoryConfig, planes: number): number {
+  for (let k = planes - 1; k >= 0; k--) if (levelDecking(acc, k) !== 'none') return levelSlats(acc, k)
+  return 0
+}

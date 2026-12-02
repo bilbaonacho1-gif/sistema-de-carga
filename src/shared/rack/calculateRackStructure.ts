@@ -90,7 +90,7 @@ export function sanitizeConfiguration(c: RackConfiguration): RackConfiguration {
     ...(typeof s?.floorStorage === 'boolean' ? { floorStorage: s.floorStorage } : {}),
     ...(Array.isArray(s?.beamElevations) ? { beamElevations: s.beamElevations } : {}),
     ...(s?.beamId && all.beams.some((b) => b.id === s.beamId) ? { beamId: s.beamId } : {}),
-    ...(s?.spec && typeof s.spec === 'object' ? { spec: s.spec } : {}),
+    ...(s?.spec && typeof s.spec === 'object' ? { spec: s.spec, ...(typeof s.kind === 'string' ? { kind: s.kind } : {}) } : {}),
   }))
   const cp = c.customPallet
   // perfil de cada plano de vigas: sólo perfiles que existen (el resto, como el módulo)
@@ -461,7 +461,7 @@ export function calculateRackStructure(
       return {
         id: `r${r}-m${m}`, row: r, index: m, key: rev ? totalModules - 1 - m : m, xStart, xEnd: xStart + c.sec.width, leftFrame: m, rightFrame: m + 1,
         section: c.index, width: c.sec.width, height: c.sec.height, palletsPerModule: c.ppm, levels: c.levels, beam: c.beam,
-        ...(c.own ? { own: { config: c.cfg, pallet: c.pallet, accessories: c.cfg.accessories as AccessoryConfig } } : {}),
+        ...(c.own ? { own: { config: c.cfg, pallet: c.pallet, accessories: c.cfg.accessories as AccessoryConfig, kind: c.sec.kind } } : {}),
       }
     })
     rows.push({ index: r, zFront, facing, frames, modules })

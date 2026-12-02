@@ -12,6 +12,7 @@ import { manualLayout, rackIssues } from './racks'
 import type { Plan, RackPlacement } from './types'
 import { metros } from '../units'
 import { profilesOf } from '../rack/profiles'
+import { topSlats } from '../rack/levelAccessories'
 import { braceLines } from './braces'
 
 export interface PlacedRack { placement: RackPlacement; structure: RackStructure }
@@ -57,7 +58,7 @@ export function moduleSize(config: RackConfiguration): { size: RackModuleSize; s
   const list = moduleList(config)
   const types = list.length > 1 || config.moduleTypes?.length ? Object.fromEntries(list.map((m) => {
     // cada módulo con su pallet: cuántos entran y de qué medida (para dibujarlos en el plano)
-    const of = (cc: RackConfiguration, s: RackStructure) => ({ width: cc.width, depth: cc.depth, upright: s.upright.faceWidth, name: m.name, pallets: cc.loadKind === 'manual' ? 0 : s.palletsPerModule, palletFront: s.pallet.front, palletDeep: s.pallet.deep })
+    const of = (cc: RackConfiguration, s: RackStructure) => ({ width: cc.width, depth: cc.depth, upright: s.upright.faceWidth, name: m.name, pallets: cc.loadKind === 'manual' ? 0 : s.palletsPerModule, palletFront: s.pallet.front, palletDeep: s.pallet.deep, slats: slatsOf(s) })
     if (m.id === activeModuleId(config)) return [m.id, of(c, sample)]
     const mc = sanitizeConfiguration({ ...configFor(config, m.id), sections: [], layout: c.layout })
     return [m.id, of(mc, calculateRackStructure({ ...mc, positions: 1 }))]
@@ -65,8 +66,11 @@ export function moduleSize(config: RackConfiguration): { size: RackModuleSize; s
   return { sample, size: { width: c.width, depth: c.depth, upright: sample.upright.faceWidth, backToBackGap: DESIGN_RULES.backToBackGap,
     uprightWidths: Object.fromEntries(profilesOf(c).uprights.map((u) => [u.id, u.faceWidth])),
     ...(types ? { types, defaultType: defaultModuleId(config) } : {}),
-    pallets: c.loadKind === 'manual' ? 0 : sample.palletsPerModule, palletFront: sample.pallet.front, palletDeep: sample.pallet.deep } }
+    pallets: c.loadKind === 'manual' ? 0 : sample.palletsPerModule, palletFront: sample.pallet.front, palletDeep: sample.pallet.deep, slats: slatsOf(sample) } }
 }
+
+/** Las tablillas del piso de arriba de un módulo (lo que se ve en el plano, mirando de arriba). */
+const slatsOf = (s: RackStructure) => topSlats(s.accessories, s.modules[0]?.levels.filter((l) => l.hasBeam).length ?? 0)
 
 /**
  * Los tramos del rack: uno solo si todos sus módulos son iguales; si algún módulo tiene sus propias
@@ -101,7 +105,7 @@ function rackSections(p: RackPlacement, c: RackConfiguration, all: RackConfigura
     }
     const key = JSON.stringify({ ...sec, modules: 0, t: t ? o!.type : '' })
     // (lo del módulo va aparte de la clave: es el mismo objeto para todos los de ese módulo)
-    if (t) sec.spec = t.spec
+    if (t) { sec.spec = t.spec; sec.kind = o!.type }
     if (key === lastKey) out[out.length - 1].modules++
     else { out.push(sec); lastKey = key }
   }

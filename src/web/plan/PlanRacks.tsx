@@ -54,6 +54,27 @@ function palletShapes(r: RackPlacement, size: RackModuleSize): string {
   return out
 }
 
+/** Las tablillas del piso de arriba de cada módulo, separadas una por una (como se ven mirando de arriba). */
+function slatShapes(r: RackPlacement, size: RackModuleSize): string {
+  const b = placementRect(r), horizontal = r.orientation === 'x'
+  const d = rackDims(r, size)
+  const offsets = r.pair ? [0, d.depth + size.backToBackGap] : [0]
+  const fc = frameCenters(r, size), ws = moduleWidths(r, size)
+  let out = ''
+  for (const off of offsets) for (let k = 0; k < r.modules; k++) {
+    const n = (size.types?.[moduleTypeAt(r, k, size) ?? ''] ?? size).slats ?? 0
+    if (n < 2) continue
+    const pitch = ws[k] / n, gap = Math.max(20, Math.min(60, pitch * 0.22))
+    for (let i = 0; i < n; i++) {
+      const along = fc[k] + d.upright / 2 + i * pitch + gap / 2, across = off + 30
+      const x = Math.round(horizontal ? b.x + along : b.x + across), y = Math.round(horizontal ? b.y + across : b.y + along)
+      const w = Math.round(horizontal ? pitch - gap : d.depth - 60), h = Math.round(horizontal ? d.depth - 60 : pitch - gap)
+      out += `M${x} ${y}h${w}v${h}h${-w}Z`
+    }
+  }
+  return out
+}
+
 /** En una fila que mezcla módulos del proyecto: el rectángulo de cada módulo que no es el de la fila, con su tipo. */
 function mixedShapes(r: RackPlacement, size: RackModuleSize): { type: string; d: string }[] {
   if (!r.mods || !Object.values(r.mods).some((o) => o.type)) return []
@@ -101,6 +122,18 @@ export const PlanRacks = memo(function PlanRacks({ racks, size, px, selected = N
   const detail = px(1) < 60
   // más cerca todavía, cada pallet en su lugar (sólo los racks a la vista)
   const showPallets = px(1) < 28
+  // las tablillas se ven un poco antes que los pallets (son el piso del módulo)
+  const showSlats = px(1) < 45
+  const slats = useMemo(() => {
+    if (!showSlats) return ''
+    let out = ''
+    for (const r of racks) {
+      const b = placementRect(r)
+      if (view && (b.x > view.x + view.w || b.x + b.w < view.x || b.y > view.y + view.h || b.y + b.h < view.y)) continue
+      out += slatShapes(r, size)
+    }
+    return out
+  }, [racks, size, showSlats, view])
   const pallets = useMemo(() => {
     if (!showPallets) return ''
     let out = ''
@@ -149,6 +182,7 @@ export const PlanRacks = memo(function PlanRacks({ racks, size, px, selected = N
           <path d={paths.selFrames} stroke={selBad ? '#a3192a' : '#c2651a'} strokeWidth={Math.max(1.4, size.upright / px(1))} vectorEffect="non-scaling-stroke" />
         </>}
         {paths.mixed.map((d, i) => d && <path key={`mx${i}`} d={d} fill={moduleColor(i).fill} stroke={moduleColor(i).stroke} strokeWidth={1.2} vectorEffect="non-scaling-stroke" />)}
+        {slats && <path d={slats} fill="#e9cf9f" stroke="#a9792f" strokeWidth={0.8} vectorEffect="non-scaling-stroke" />}
         {pallets && <path d={pallets} fill="#f3d9b5" fillOpacity={0.55} stroke="#b0702c" strokeWidth={0.8} strokeDasharray="3 2" vectorEffect="non-scaling-stroke" />}
         {paths.badFrames && <path d={paths.badFrames} stroke="#a3192a" strokeWidth={1.4} vectorEffect="non-scaling-stroke" />}
         {selBox && <>

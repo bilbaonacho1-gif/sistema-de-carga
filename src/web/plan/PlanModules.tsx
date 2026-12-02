@@ -35,7 +35,7 @@ const LAYERS: { id: PlanLayer | 'cotas'; label: string }[] = [
 
 /** Prender y apagar lo que se ve en el plano (como las capas de AutoCAD). No borra nada. */
 export function LayersPanel() {
-  const { hidden, toggleLayer, showCotas, setShowCotas, plan, commit } = usePlan()
+  const { hidden, toggleLayer, showCotas, setShowCotas, plan, commit, dimScale, setDimScale } = usePlan()
   const gone = plan.noDims?.length ?? 0
   return (
     <div className="layers">
@@ -49,6 +49,17 @@ export function LayersPanel() {
           </label>
         )
       })}
+      {/* qué tan grandes se ven las cotas y los números de fila en el 3D */}
+      {showCotas && (
+        <div className="layers__size" role="group" aria-label="Tamaño de las cotas en el 3D">
+          <span>Tamaño de las cotas en 3D</span>
+          <div className="layers__size-b">
+            {([[0.6, 'Chico'], [1, 'Medio'], [1.6, 'Grande']] as const).map(([v, label]) => (
+              <button key={v} type="button" className={(dimScale || 1) === v ? 'is-on' : ''} aria-pressed={(dimScale || 1) === v} onClick={() => setDimScale(v)}>{label}</button>
+            ))}
+          </div>
+        </div>
+      )}
       {/* las cotas que se eliminaron una por una */}
       {gone > 0 && <button type="button" className="link-btn" onClick={() => commit(showAllDims)}>Volver a mostrar las cotas eliminadas ({gone})</button>}
     </div>

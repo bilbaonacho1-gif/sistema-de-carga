@@ -19,7 +19,11 @@ import { snapRack } from '../../shared/plan/guides'
 import { isPicked, moveItems, toggleItem } from '../../shared/plan/selection'
 import type { Plan, PlanPoint, PlanSelection, RackPlacement } from '../../shared/plan/types'
 import { fmt } from '../lib/format'
-import { RackModel, RackPickContext, type PickedPart } from '../three/RackModel'
+import { RackModel, RackPickContext, SupportDragContext, type PickedPart } from '../three/RackModel'
+import { pieceDrag } from '../three/pieceDrag'
+import { useDesigner } from '../pages/designer/designerStore'
+import { withSupportPositions } from '../../shared/rack/levelAccessories'
+import { defaultModuleId, patchModuleAccessories } from '../../shared/rack/modules'
 import { LightModel } from '../three/Animated'
 import { BakedRacks } from './BakedRacks'
 import { aisleGaps, rackNames } from './PlanNotes'
@@ -200,6 +204,7 @@ function Dim3D({ a, b, text, size, up, selected, color = DIM_INK, handlers }: { 
  */
 function Dims3D({ plan, placements, span }: { plan: Plan; placements: RackPlacement[]; span: number }) {
   const showCotas = usePlan((s) => s.showCotas)
+  const dimScale = usePlan((s) => s.dimScale) || 1
   const hidden = usePlan((s) => s.hidden)
   const selection = usePlan((s) => s.selection)
   const drag = useDrag()
@@ -207,7 +212,8 @@ function Dims3D({ plan, placements, span }: { plan: Plan; placements: RackPlacem
   const gaps = useMemo(() => aisleGaps(placements), [placements])
   const names = useMemo(() => rackNames(placements), [placements])
   if (!showCotas || poly.length < 3) return null
-  const size = Math.min(1.6, Math.max(0.55, span * 0.028))
+  // más chicas que antes (de cerca tapaban todo) y con el tamaño que se elija en Capas
+  const size = Math.min(0.85, Math.max(0.42, span * 0.016)) * dimScale
   const es = edges(plan.outline)
   const gone = new Set(plan.noDims ?? [])
   const isSel = (key: string) => selection?.kind === 'cota' && selection.id === key
@@ -946,7 +952,14 @@ function PickableRack({ rack, showLoads }: { rack: PlacedRack; showLoads: boolea
     },
   }), [key, id]) // eslint-disable-line react-hooks/exhaustive-deps -- piece se compara por su clave
   // los parantes van livianos (los agujeros como imagen): se ven igual y un rack largo no traba
-  return <LightModel.Provider value><RackPickContext.Provider value={value}><PlacedRackModel rack={rack} showLoads={showLoads} /></RackPickContext.Provider></LightModel.Provider>
+  // sus travesaños se ubican arrastrándolos: quedan así en el módulo del proyecto con el que está armado (A, B, C…)
+  const type = rack.placement.type
+  const supports = useMemo(() => ({
+    onMove(plane: number, positions: number[], kind?: string) {
+      useDesigner.setState((st) => ({ config: patchModuleAccessories(st.config, kind ?? type ?? defaultModuleId(st.config), (a) => withSupportPositions(a, plane, positions)) }))
+    },
+  }), [type])
+  return <LightModel.Provider value><RackPickContext.Provider value={value}><SupportDragContext.Provider value={supports}><PlacedRackModel rack={rack} showLoads={showLoads} /></SupportDragContext.Provider></RackPickContext.Provider></LightModel.Provider>
 }
 
 /**
@@ -1120,6 +1133,8 @@ function FlyControls({ center, span, half }: { center: THREE.Vector3; span: numb
     let dragging: { x: number; y: number } | null = null
     const pdown = (e: PointerEvent) => { if (isFlying() && e.button === 0 && !flyBridge.moving) dragging = { x: e.clientX, y: e.clientY } }
     const pmove = (e: PointerEvent) => {
+      // arrastrando una pieza (un travesaño): ese movimiento no es para mirar
+      if (pieceDrag.active) { dragging = null; return }
       if (!dragging || !isFlying() || flyBridge.moving) return
       const dx = e.clientX - dragging.x, dy = e.clientY - dragging.y
       dragging = { x: e.clientX, y: e.clientY }
