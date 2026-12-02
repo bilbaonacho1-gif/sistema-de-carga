@@ -133,28 +133,49 @@ export function wireMeshMaterial(w: number, h: number): THREE.Material {
 /* ---------- Tarjeta de una carga: su peso y su comentario ---------- */
 
 const cardCache = new Map<string, { mat: THREE.Material; aspect: number }>()
-/** Una etiqueta blanca con el peso de la carga y, debajo, su comentario (si tiene). `aspect` = ancho / alto. */
+/**
+ * La etiqueta de una carga, como la de un bulto: una franja roja al costado, «PESO POR PALLET» y el
+ * peso bien grande; debajo, el comentario (si tiene). Sin peso (cajas), sólo el comentario.
+ * `aspect` = ancho / alto.
+ */
 export function loadCard(weight: string, note: string): { mat: THREE.Material; aspect: number } | null {
   const key = `${weight}|${note}`
   const made = cardCache.get(key)
   if (made) return made
   if (typeof document === 'undefined') return null
-  const lines = [weight, ...wrapText(note, 22).slice(0, 3)].filter(Boolean)
-  const W = 512, H = 70 + (lines.length - 1) * 54 + 40
+  const notes = wrapText(note, 19).slice(0, 3)
+  const W = 500, head = weight ? 200 : 0, body = notes.length ? 28 + notes.length * 56 + 18 : 0
+  const H = Math.max(120, head + body)
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H
   const g = cv.getContext('2d')
   if (!g) return null
-  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H)
-  g.strokeStyle = '#24272b'; g.lineWidth = 8; g.strokeRect(4, 4, W - 8, H - 8)
-  g.textAlign = 'center'; g.textBaseline = 'middle'
-  lines.forEach((t, i) => {
-    g.fillStyle = i === 0 && weight ? '#16181b' : '#3a3f45'
-    g.font = i === 0 && weight ? '800 58px Arial, sans-serif' : '600 40px Arial, sans-serif'
-    g.fillText(t, W / 2, i === 0 ? 58 : 58 + 62 + (i - 1) * 54 - (weight ? 0 : 10), W - 40)
-  })
+  const r = 26
+  // la etiqueta: blanca, de puntas redondeadas, con borde oscuro
+  g.beginPath(); g.moveTo(r, 0); g.arcTo(W, 0, W, H, r); g.arcTo(W, H, 0, H, r); g.arcTo(0, H, 0, 0, r); g.arcTo(0, 0, W, 0, r); g.closePath()
+  g.fillStyle = '#ffffff'; g.fill()
+  g.save(); g.clip()
+  // franja de color al costado
+  g.fillStyle = '#be1e30'; g.fillRect(0, 0, 34, H)
+  if (notes.length && weight) { g.fillStyle = '#f3f4f6'; g.fillRect(34, head, W - 34, H - head) }
+  g.restore()
+  g.lineWidth = 8; g.strokeStyle = '#1b1e22'; g.stroke()
+  g.textAlign = 'left'; g.textBaseline = 'alphabetic'
+  if (weight) {
+    g.fillStyle = '#4b5563'; g.font = '700 30px Arial, sans-serif'
+    g.fillText('PESO POR PALLET', 60, 54)
+    // el número grande y la unidad más chica al lado
+    const [num, unit = ''] = weight.split(' ')
+    g.fillStyle = '#0d0f11'; g.font = '900 124px Arial, sans-serif'
+    g.fillText(num, 56, 170, W - 160)
+    const nw = Math.min(g.measureText(num).width, W - 160)
+    g.fillStyle = '#be1e30'; g.font = '800 60px Arial, sans-serif'
+    g.fillText(unit, 56 + nw + 14, 170)
+  }
+  g.fillStyle = '#2b3036'; g.font = 'italic 600 44px Arial, sans-serif'
+  notes.forEach((t, i) => g.fillText(t, 60, head + 28 + 44 + i * 56, W - 84))
   const map = new THREE.CanvasTexture(cv)
-  map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4
-  const out = { mat: new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide }), aspect: W / H }
+  map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8
+  const out = { mat: new THREE.MeshBasicMaterial({ map, transparent: true, side: THREE.DoubleSide, toneMapped: false }), aspect: W / H }
   if (cardCache.size > 200) cardCache.clear()
   cardCache.set(key, out)
   return out

@@ -190,3 +190,13 @@ export function patchModuleAccessories(c: RackConfiguration, id: string | undefi
   if (!id || id === activeModuleId(c) || !c.moduleTypes?.some((m) => m.id === id)) return { ...c, accessories: fn(c.accessories ?? {}) }
   return { ...c, moduleTypes: c.moduleTypes.map((m) => (m.id === id ? { ...m, spec: { ...m.spec, accessories: fn(m.spec.accessories ?? c.accessories ?? {}) } } : m)) }
 }
+
+/* ------------------------------ Niveles: el piso no cuenta ------------------------------ */
+
+/** Los niveles de un módulo como se cuentan en el rubro: los planos de vigas (el piso no es un nivel). */
+export const beamLevelsOf = (levels: number, floor: boolean): number => Math.max(0, levels - (floor ? 1 : 0))
+/** "piso + 2 niveles" · "3 niveles" (sin pallets en el piso). */
+export function levelsLabel(levels: number, floor: boolean): string {
+  const n = beamLevelsOf(levels, floor)
+  return `${floor ? 'piso + ' : ''}${n} ${n === 1 ? 'nivel' : 'niveles'}`
+}

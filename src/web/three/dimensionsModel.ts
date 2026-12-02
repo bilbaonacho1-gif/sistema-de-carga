@@ -19,6 +19,8 @@ export interface DimSpec {
   caption: string
   arrow: number
   tone: 'main' | 'accent' | 'plain'
+  /** La medida ÚTIL de lo mismo (lo que queda libre para usar), para mostrarla junto a la entera. */
+  useful?: { caption: string; value: number }
 }
 
 export const DIM_COLORS = { main: '#1f2328', plain: '#1f2328', accent: '#b82134' } as const
@@ -73,11 +75,13 @@ function allDimensions(s: RackStructure, view: CameraView): DimSpec[] {
   const zMax = Math.max(...rows.map((r) => (r.facing === 1 ? r.zFront : r.zFront + config.depth)))
   const first = rows[0].modules[0]
   const supports = levels.map((l) => l.elevation)
+  const topSupport = supports[supports.length - 1] ?? 0
+  const levelName = (i: number) => (levels[i].hasBeam ? `NIVEL ${levels.slice(0, i + 1).filter((l) => l.hasBeam).length}` : 'PISO')
 
   const multiRow = rows.length > 1
   const dims: DimSpec[] = [
-    { id: 'width', a: [0, 0.002, 0], b: [L, 0.002, 0], offset: [0, 0, g], value: totalWidth, caption: 'ANCHO TOTAL', arrow, tone: 'main' },
-    { id: 'height', a: [0, 0, 0], b: [0, H, 0], offset: [-g, 0, 0], value: firstFrame.height, caption: 'ALTURA', arrow, tone: 'main' },
+    { id: 'width', a: [0, 0.002, 0], b: [L, 0.002, 0], offset: [0, 0, g], value: totalWidth, caption: 'ANCHO ENTERO', arrow, tone: 'main' },
+    { id: 'height', a: [0, 0, 0], b: [0, H, 0], offset: [-g, 0, 0], value: firstFrame.height, caption: 'ALTURA ENTERA', arrow, tone: 'main', ...(topSupport > 0 ? { useful: { caption: 'ÚLTIMO NIVEL', value: topSupport } } : {}) },
     // con varias filas, la profundidad del bastidor va arriba y la total queda en el piso
     // (vista superior: las dos quedan en el piso, una más afuera que la otra)
     multiRow && view === 'top'
@@ -85,7 +89,7 @@ function allDimensions(s: RackStructure, view: CameraView): DimSpec[] {
       : multiRow
       ? { id: 'depth', a: [L, H, m(zMax)], b: [L, H, m(zMax) - D], offset: [0, g * 0.55, 0], value: config.depth, caption: 'PROFUNDIDAD', arrow, tone: 'main' }
       : { id: 'depth', a: [L, 0.002, m(zMax)], b: [L, 0.002, m(zMax) - D], offset: [g, 0, 0], value: config.depth, caption: 'PROFUNDIDAD', arrow, tone: 'main' },
-    { id: 'module', a: [m(first.xStart), H, 0], b: [m(first.xEnd), H, 0], offset: [0, g * 0.55, 0], value: first.width, caption: 'ANCHO DE POSICIÓN', arrow, tone: 'accent' },
+    { id: 'module', a: [m(first.xStart), H, 0], b: [m(first.xEnd), H, 0], offset: [0, g * 0.55, 0], value: first.width, caption: 'ANCHO ÚTIL (VIGA)', arrow, tone: 'accent' },
   ]
 
   // con tramos de distinta altura, se acota también el bastidor más alto
@@ -110,9 +114,12 @@ function allDimensions(s: RackStructure, view: CameraView): DimSpec[] {
       b: [L, m(e), 0],
       offset: [g * 0.7, 0, 0],
       value: e - supports[i],
-      caption: `ENTRE NIVELES ${i + 1}–${i + 2}`,
+      // el piso no cuenta como nivel: «piso – nivel 1», «nivel 1 – nivel 2»…
+      caption: `${levelName(i)} – ${levelName(i + 1)}`,
       arrow: arrow * 0.8,
       tone: 'accent',
+      // lo útil: lo que queda libre hasta la viga de arriba (sin contar el alto de esa viga)
+      ...(Number.isFinite(levels[i].clearHeight) ? { useful: { caption: 'ÚTIL', value: Math.round(levels[i].clearHeight) } } : {}),
     })
   })
   return dims

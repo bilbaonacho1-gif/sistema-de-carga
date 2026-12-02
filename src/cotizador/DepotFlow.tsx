@@ -18,7 +18,7 @@ import { calculateRackStructure } from '../shared/rack/calculateRackStructure'
 import { beamCapacityForSpan } from '../shared/rack/rules'
 import { CONTACT, DESIGN_RULES, OFFICIAL_REFERENCE } from '../shared/rack/technicalSpecs'
 import { moduleKits } from '../shared/rack/kits'
-import { activeModuleId, addModule, addSavedModule, defaultModuleId, MAX_MODULES, moduleColor, moduleList, packModule, readSavedModule, removeModule, renameModule, selectModule } from '../shared/rack/modules'
+import { activeModuleId, addModule, addSavedModule, defaultModuleId, MAX_MODULES, moduleColor, moduleList, packModule, readSavedModule, removeModule, renameModule, selectModule, beamLevelsOf, levelsLabel } from '../shared/rack/modules'
 import { typeOf } from '../shared/plan/racks'
 import { beamName, isOwnProfile, PIECE_LIMITS as P, profilesOf, uprightName } from '../shared/rack/profiles'
 import type { BeamProfile, FrameParts, RackStructure, UprightProfile } from '../shared/rack/types'
@@ -347,16 +347,17 @@ function RackStep({ s }: { s: RackStructure }) {
       <NumberStepper label="Profundidad del pórtico" meters value={config.depth} min={L.depth.min} max={L.depth.max} step={50} typedStep={10} slider onChange={(depth) => update({ depth })} />
       <NumberStepper label="Altura" meters value={config.height} min={L.height.min} max={L.height.max} step={100} typedStep={10} slider onChange={(height) => update({ height })}
         hint={config.height > OFFICIAL_REFERENCE.maxHeight ? <span className="late">Supera los {mm(OFFICIAL_REFERENCE.maxHeight)} publicados.</span> : undefined} />
-      <Field label="Niveles de almacenamiento">{() => (
-        <Segmented label="Niveles" value={String(config.levels)} onChange={(v) => update({ levels: Number(v) })}
-          options={Array.from({ length: L.levels.max }, (_, i) => i + 1).filter((n) => n >= minLevels).map((n) => ({ value: String(n), label: String(n) }))} />
+      {/* los niveles son los planos de vigas: el piso no cuenta (se dice "piso + 2 niveles") */}
+      <Field label="Niveles (planos de vigas)" hint={config.loadKind === 'manual' ? undefined : <>Este módulo: <strong>{levelsLabel(config.levels, config.floorStorage)}</strong>. El piso no cuenta como nivel.</>}>{() => (
+        <Segmented label="Niveles" value={String(beamLevelsOf(config.levels, config.floorStorage))} onChange={(v) => update({ levels: Number(v) + (config.floorStorage ? 1 : 0) })}
+          options={Array.from({ length: L.levels.max }, (_, i) => i + 1).filter((n) => n >= minLevels).map((n) => beamLevelsOf(n, config.floorStorage)).filter((n) => n >= 1).map((n) => ({ value: String(n), label: String(n) }))} />
       )}</Field>
       {/* al sacar o poner el piso, las vigas quedan como están: sólo cambia si hay pallets abajo */}
       {config.loadKind === 'manual'
         ? <p className="muted small">Estantería de carga manual: {plural(s.beamLevels, 'estante', 'estantes')} por módulo, cada uno con su piso. Se elige en "Pallet y carga".</p>
         : <Switch label="Pallets en el piso" checked={config.floorStorage}
         onChange={(floorStorage) => update({ floorStorage, levels: floorStorage ? Math.min(L.levels.max, config.levels + 1) : Math.max(1, config.levels - 1) })}
-        hint={config.floorStorage ? `El piso es el primer nivel · ${plural(s.beamLevels, 'plano', 'planos')} de vigas arriba` : `Abajo queda libre · ${plural(s.beamLevels, 'plano', 'planos')} de vigas`} />}
+        hint={config.floorStorage ? `Piso + ${plural(s.beamLevels, 'nivel', 'niveles')}: abajo también van pallets` : `Abajo queda libre · ${plural(s.beamLevels, 'nivel', 'niveles')}`} />}
       <BeamHeights s={s} />
       <FrameDefaults s={s} />
       <Kits />
@@ -444,7 +445,7 @@ function ModuleTabs() {
       <div className="mods__row" role="tablist" aria-label="Módulos del proyecto">
         {list.map((m, i) => (
           <button key={m.id} type="button" role="tab" aria-selected={m.id === active} className={`mods__tab${m.id === active ? ' is-on' : ''}`} onClick={() => setConfig(selectModule(config, m.id))}
-            title={`Módulo ${m.name}: viga de ${mm(m.spec.width)}, ${mm(m.spec.depth)} de fondo, ${mm(m.spec.height)} de alto, ${m.spec.levels} niveles`}>
+            title={`Módulo ${m.name}: viga de ${mm(m.spec.width)}, ${mm(m.spec.depth)} de fondo, ${mm(m.spec.height)} de alto, ${levelsLabel(m.spec.levels, m.spec.floorStorage)}`}>
             <i style={{ background: moduleColor(i).fill, borderColor: moduleColor(i).stroke }} aria-hidden />
             <strong>{m.name}</strong>
             <span>{metrosNum(m.spec.width)} × {metrosNum(m.spec.depth)} × {mm(m.spec.height)}</span>
@@ -503,7 +504,7 @@ function SavedModules({ name, full }: { name: string; full: boolean }) {
     if (!window.confirm(`¿Borrar "${m.name}" de tus módulos guardados? Los proyectos que ya lo usan no cambian.`)) return
     try { await deleteModule(m.id); await load() } catch (e) { fail(e) }
   }
-  const sizeOf = (m: SavedModuleInfo) => { const s = readSavedModule(m.data)?.spec; return s ? `${metrosNum(s.width)} × ${metrosNum(s.depth)} × ${mm(s.height)} · ${s.levels} niveles` : '' }
+  const sizeOf = (m: SavedModuleInfo) => { const s = readSavedModule(m.data)?.spec; return s ? `${metrosNum(s.width)} × ${metrosNum(s.depth)} × ${mm(s.height)} · ${levelsLabel(s.levels, s.floorStorage)}` : '' }
   return (
     <div className="mods__saved">
       {canEdit(user) && <Button icon={BookmarkPlus} size="sm" onClick={save} disabled={busy} block>Guardar este módulo en mi cuenta</Button>}
@@ -961,7 +962,7 @@ export function DepotPlate({ depot, area, compact }: { depot: Depot; area: numbe
         <div className="plate__figure"><span className="plate__figure-value">{fmt(depot.positions)}</span><span className="plate__figure-label">Posiciones</span></div>
         <div className="plate__figure"><span className="plate__figure-value">{fmt(depot.layout.rows)}</span><span className="plate__figure-label">Filas de rack</span></div>
         <div className="plate__figure"><span className="plate__figure-value">{fmt(depot.layout.modules)}</span><span className="plate__figure-label">Módulos</span></div>
-        <div className="plate__figure"><span className="plate__figure-value">{fmt(s.storageLevels)}</span><span className="plate__figure-label">Niveles</span></div>
+        <div className="plate__figure"><span className="plate__figure-value">{fmt(s.beamLevels)}</span><span className="plate__figure-label">{s.config.floorStorage ? 'Niveles + piso' : 'Niveles'}</span></div>
       </div>
       <dl className="plate__rows">
         <div className="plate__row"><dt>Superficie</dt><dd>{fmt(Math.round(area))} m²</dd></div>

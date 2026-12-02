@@ -4,6 +4,7 @@
  *  - Ver todo: todas las opciones juntas, para quien ya sabe qué quiere.
  * Cada cambio rearma la estructura y el 3D al instante.
  */
+import { beamLevelsOf, levelsLabel } from '../../../shared/rack/modules'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Calculator, ChevronLeft, ChevronRight, Copy, Download, Lightbulb, Plus, Trash2, Warehouse } from 'lucide-react'
 import { PRODUCT_TYPES, type ProductGroup } from '../../../shared/catalog'
@@ -144,9 +145,9 @@ function DimensionsStep({ s }: { s: RackStructure }) {
           hint={config.height > OFFICIAL_REFERENCE.maxHeight ? <span className="late">Supera los {mm(OFFICIAL_REFERENCE.maxHeight)} publicados.</span> : undefined} />
         <NumberStepper label="Cantidad de posiciones" value={config.positions} min={L.positions.min} max={L.positions.max} step={1} slider onChange={(positions) => update({ positions })}
           hint={`${plural(s.palletsPerModule * s.storageLevels, 'posición', 'posiciones')} por módulo · crece hacia la derecha`} />
-        <Field label="Niveles de almacenamiento">{() => (
-          <Segmented label="Niveles" value={String(config.levels)} onChange={(v) => update({ levels: Number(v) })}
-            options={Array.from({ length: L.levels.max }, (_, i) => i + 1).filter((n) => n >= minLevels).map((n) => ({ value: String(n), label: String(n) }))} />
+        <Field label="Niveles (planos de vigas)" hint={<>Este módulo: <strong>{levelsLabel(config.levels, config.floorStorage)}</strong>. El piso no cuenta como nivel.</>}>{() => (
+          <Segmented label="Niveles" value={String(beamLevelsOf(config.levels, config.floorStorage))} onChange={(v) => update({ levels: Number(v) + (config.floorStorage ? 1 : 0) })}
+            options={Array.from({ length: L.levels.max }, (_, i) => i + 1).filter((n) => n >= minLevels).map((n) => beamLevelsOf(n, config.floorStorage)).filter((n) => n >= 1).map((n) => ({ value: String(n), label: String(n) }))} />
         )}</Field>
       </>}
       <Switch label="Usar el piso como primer nivel" checked={config.floorStorage}

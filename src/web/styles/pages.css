@@ -830,3 +830,7 @@
 .layers__size-b button { padding: 5px 9px; border: 0; background: #fff; font: 600 12px var(--f-body); color: var(--ink-2); cursor: pointer; }
 .layers__size-b button + button { border-left: 1px solid var(--line); }
 .layers__size-b button.is-on { background: var(--ink); color: #fff; }
+/* cota con las dos medidas: la útil y la entera */
+.dim-label__value em { font: 700 8.5px/1 var(--f-display); font-style: normal; letter-spacing: .1em; color: var(--ink-3); margin-right: 3px; }
+.dim-label__value--useful { color: var(--red); }
+.dim-label__value--useful em { color: var(--red); }

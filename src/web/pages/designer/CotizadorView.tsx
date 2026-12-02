@@ -92,7 +92,13 @@ export function Viewport({ s }: { s: RackStructure }) {
         {labels.map((l) => l.kind === 'dim' ? (
           <div key={l.id} ref={bindLabel(l.id)} className={`dim-label dim-label--${l.spec.tone}`}>
             <span className="dim-label__caption">{l.spec.caption}</span>
-            <span className="dim-label__value">{metros(l.spec.value)}</span>
+            {/* las dos medidas: la útil (lo que se puede usar) y la entera */}
+            {l.spec.useful
+              ? <>
+                <span className="dim-label__value dim-label__value--useful"><em>{l.spec.useful.caption}</em> {metros(l.spec.useful.value)}</span>
+                <span className="dim-label__value"><em>ENTERA</em> {metros(l.spec.value)}</span>
+              </>
+              : <span className="dim-label__value">{metros(l.spec.value)}</span>}
           </div>
         ) : <div key={l.id} ref={bindLabel(l.id)} className="warehouse-label">{l.text}</div>)}
       </div>
@@ -150,7 +156,7 @@ function useStructureDelta(s: RackStructure) {
     const diffs: [number, string, string][] = [
       [s.modules.length - p.modules.length, 'módulo', 'módulos'],
       [s.counts.frames - p.counts.frames, 'pórtico', 'pórticos'],
-      [s.storageLevels - p.storageLevels, 'nivel', 'niveles'],
+      [s.beamLevels - p.beamLevels, 'nivel', 'niveles'],
       [s.counts.beams - p.counts.beams, 'viga', 'vigas'],
       [s.positionsAvailable - p.positionsAvailable, 'posición', 'posiciones'],
     ]
@@ -173,7 +179,7 @@ export function LoadPlate({ s, compact }: { s: RackStructure; compact?: boolean 
       <div className="plate__band"><span>Tu configuración</span><span className="plate__band-sub">Rack selectivo</span></div>
       <div className="plate__grid">
         <div className="plate__figure"><span className="plate__figure-value">{fmt(s.positionsRequested)}</span><span className="plate__figure-label">Posiciones</span></div>
-        <div className="plate__figure"><span className="plate__figure-value">{fmt(s.storageLevels)}</span><span className="plate__figure-label">Niveles</span></div>
+        <div className="plate__figure"><span className="plate__figure-value">{fmt(s.beamLevels)}</span><span className="plate__figure-label">{s.config.floorStorage ? 'Niveles + piso' : 'Niveles'}</span></div>
         <div className="plate__figure"><span className="plate__figure-value">{fmt(s.palletsPerLevel)}</span><span className="plate__figure-label">Pallets por nivel</span></div>
         <div className="plate__figure"><span className="plate__figure-value">{fmt(s.config.palletWeight)}<small> kg</small></span><span className="plate__figure-label">Por pallet</span></div>
       </div>

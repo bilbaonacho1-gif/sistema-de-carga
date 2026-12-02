@@ -2,7 +2,7 @@
  * Visor del depósito: el plano (2D, editable) o el depósito en 3D (también editable: se toca y
  * se arrastra), con los racks ubicados si los hay. Lo seleccionado tiene su barra de acciones.
  */
-import { configFor, moduleList } from '../../shared/rack/modules'
+import { configFor, moduleList, beamLevelsOf, levelsLabel } from '../../shared/rack/modules'
 import { AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Box, Lock, LockOpen, ChevronDown, ChevronRight, Combine, Copy, Focus, Footprints, Forklift, Link2, MessageSquare, PersonStanding, Scissors, Map as MapIcon, Maximize2, Package, RotateCw, Trash2 } from 'lucide-react'
 import { rackNames } from './PlanNotes'
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
@@ -354,11 +354,13 @@ function RackOverrides({ racks, defaults, onChange, onlyLevels }: { racks: RackP
   const same = <K extends 'levels' | 'height'>(k: K) => (racks.every((r) => r[k] === racks[0][k]) ? racks[0][k] : undefined)
   const levels = same('levels'), height = same('height')
   const own = racks.some((r) => r.levels !== undefined || r.height !== undefined)
+  // los niveles son los planos de vigas: el piso no cuenta (se dice "piso + 2 niveles")
+  const floor = defaults.config?.floorStorage ?? false, f = floor ? 1 : 0
   return (
     <div className="rack-editor__fields">
-      <NumberStepper label={racks.length > 1 ? 'Niveles (todos los elegidos)' : 'Niveles de este rack'} value={levels ?? defaults.levels} min={1} max={10} step={1}
-        onChange={(v) => onChange({ levels: v === defaults.levels ? undefined : v })}
-        hint={levels === undefined ? `Como el resto (${defaults.levels})` : `Propio · el resto tiene ${defaults.levels}`} />
+      <NumberStepper label={racks.length > 1 ? 'Niveles (todos los elegidos)' : 'Niveles de este rack'} value={beamLevelsOf(levels ?? defaults.levels, floor)} min={1} max={10 - f} step={1}
+        onChange={(v) => onChange({ levels: v + f === defaults.levels ? undefined : v + f })}
+        hint={levels === undefined ? `Como el resto (${levelsLabel(defaults.levels, floor)})` : `Propio (${levelsLabel(levels, floor)}) · el resto tiene ${levelsLabel(defaults.levels, floor)}`} />
       {!onlyLevels && <NumberStepper label={racks.length > 1 ? 'Altura (todos los elegidos)' : 'Altura de este rack'} meters value={height ?? defaults.height} min={2000} max={16_000} step={500} typedStep={10}
         onChange={(v) => onChange({ height: v === defaults.height ? undefined : v })}
         hint={height === undefined ? `Como el resto (${metros(defaults.height)})` : `Propia · el resto tiene ${metros(defaults.height)}`} />}

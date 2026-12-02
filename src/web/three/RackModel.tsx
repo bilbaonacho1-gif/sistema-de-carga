@@ -471,7 +471,7 @@ function LoadCard({ weight, note, y, z, w, h }: { weight: string; note: string; 
   const card = loadCard(weight, note)
   if (!card) return null
   // que entre en la cara: hasta el 70 % del ancho y el 60 % del alto
-  const width = Math.min(m(w) * 0.85, m(h) * 0.7 * card.aspect, 1.1)
+  const width = Math.min(m(w) * 0.82, m(h) * 0.7 * card.aspect, 1.2)
   return (
     <mesh material={card.mat} position={[0, m(y), m(z) + 0.006]} raycast={() => null}>
       <planeGeometry args={[width, width / card.aspect]} />
