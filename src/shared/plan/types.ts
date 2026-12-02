@@ -191,6 +191,8 @@ export interface RackPlacement {
 
 /** Las vigas de un módulo (el hueco entre dos parantes) con medidas propias. */
 export interface ModulePieces {
+  /** Con qué módulo del proyecto (A, B, C…) está armado ESTE módulo, si no es el de la fila. Comparte los pórticos con sus vecinos. */
+  type?: string
   width?: number
   beamId?: string
   /** Altura de cada viga de este módulo (de abajo hacia arriba). Pueden ser menos que en el resto: las que se borraron. */

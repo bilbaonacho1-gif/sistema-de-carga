@@ -25,7 +25,23 @@ export const typeOf = (p: RackPlacement, size: RackModuleSize): string | undefin
 /** Largo de viga de cada módulo del rack (cada uno puede tener el suyo). */
 export function moduleWidths(p: RackPlacement, size: RackModuleSize): number[] {
   const w = rackDims(p, size).width
-  return Array.from({ length: Math.max(1, Math.round(p.modules)) }, (_, k) => p.mods?.[k]?.width ?? w)
+  // un módulo armado con otro módulo del proyecto (B, C…) lleva el largo de viga de ese
+  return Array.from({ length: Math.max(1, Math.round(p.modules)) }, (_, k) => p.mods?.[k]?.width ?? size.types?.[moduleTypeAt(p, k, size) ?? '']?.width ?? w)
+}
+
+/** Con qué módulo del proyecto está armado el módulo `k` de un rack: el suyo, o el de la fila. */
+export function moduleTypeAt(p: RackPlacement, k: number, size: RackModuleSize): string | undefined {
+  const own = p.mods?.[k]?.type
+  return own && size.types?.[own] ? own : typeOf(p, size)
+}
+
+/** Pone el módulo `k` de un rack con otro módulo del proyecto (o, con el de la fila, lo deja como el resto). */
+export function setModuleType(p: RackPlacement, k: number, type: string, size: RackModuleSize): RackPlacement {
+  const mods = { ...p.mods }
+  // al cambiar de módulo, las vigas propias que tenía (largo, perfil, alturas) ya no valen
+  const next: ModulePieces = type === typeOf(p, size) ? {} : { type }
+  if (Object.keys(next).length) mods[k] = next; else delete mods[k]
+  return fitPlacement({ ...p, mods: Object.keys(mods).length ? mods : undefined }, size)
 }
 
 /** Centro de cada parante a lo largo del rack (uno más que módulos). */
@@ -383,8 +399,9 @@ export function removeRackModule(plan: Plan, id: string, m: number, size: RackMo
 
 /**
  * Une racks que están en la misma fila, uno a continuación del otro (tocándose o casi), en uno solo.
- * Tienen que ser del mismo tipo (simple o doble) y de la misma altura, niveles, fondo y parante. Si
- * las vigas de alguno son distintas, cada módulo conserva las suyas. Devuelve null si no se pueden unir.
+ * Tienen que ser del mismo tipo (simple o doble) y del mismo fondo y parante. Si son de distinto módulo
+ * del proyecto (A, B, C…) o las vigas de alguno son distintas, cada módulo conserva lo suyo y comparten
+ * el pórtico de la unión. Devuelve null si no se pueden unir.
  */
 export function joinRacks(plan: Plan, ids: string[], size: RackModuleSize): { plan: Plan; id: string } | null {
   const set = new Set(ids)
@@ -394,8 +411,11 @@ export function joinRacks(plan: Plan, ids: string[], size: RackModuleSize): { pl
   const pos = (r: RackPlacement) => (o === 'x' ? r.x : r.y), across = (r: RackPlacement) => (o === 'x' ? r.y : r.x)
   rs.sort((a, b) => pos(a) - pos(b))
   const f = rs[0]
-  const same = (r: RackPlacement) => r.orientation === o && r.pair === f.pair && Math.abs(across(r) - across(f)) <= 50 && typeOf(r, size) === typeOf(f, size)
-    && r.height === f.height && r.levels === f.levels && r.frameDepth === f.frameDepth && (r.uprightId ?? 'auto') === (f.uprightId ?? 'auto')
+  // de distinto módulo del proyecto (A, B, C…) también se unen: cada módulo conserva el suyo y comparten el pórtico
+  const sameType = (r: RackPlacement) => typeOf(r, size) === typeOf(f, size)
+  const same = (r: RackPlacement) => r.orientation === o && r.pair === f.pair && Math.abs(across(r) - across(f)) <= 50
+    && (sameType(r) ? r.height === f.height && r.levels === f.levels && r.frameDepth === f.frameDepth : rackDims(r, size).depth === rackDims(f, size).depth && r.levels === undefined && f.levels === undefined && r.height === f.height)
+    && (r.uprightId ?? 'auto') === (f.uprightId ?? 'auto')
   if (!rs.every(same)) return null
   const up = rackDims(f, size).upright
   for (let i = 1; i < rs.length; i++) {
@@ -407,8 +427,11 @@ export function joinRacks(plan: Plan, ids: string[], size: RackModuleSize): { pl
   for (const r of rs) {
     for (let m = 0; m < r.modules; m++) {
       const e: ModulePieces = { ...r.mods?.[m] }
+      // los de otro módulo del proyecto lo conservan
+      if (!sameType(r) && !e.type) e.type = typeOf(r, size)
       // las vigas distintas a las del primero quedan como propias de cada módulo
-      if (r.beamLength !== f.beamLength && e.width === undefined) e.width = rackDims(r, size).width
+      if (sameType(r) && r.beamLength !== f.beamLength && e.width === undefined) e.width = rackDims(r, size).width
+      if (!sameType(r) && r.beamLength !== undefined && e.width === undefined) e.width = r.beamLength
       if (r.beamId !== f.beamId && e.beamId === undefined && r.beamId && r.beamId !== 'auto') e.beamId = r.beamId
       if (r.beamElevations && r.beamElevations.join() !== f.beamElevations?.join() && !e.beamElevations) e.beamElevations = r.beamElevations
       if (Object.keys(e).length) mods[off + m] = e
@@ -461,8 +484,8 @@ export function attachRack(plan: Plan, id: string, size: RackModuleSize, reach =
   const up = rackDims(me, size).upright
   let best: { other: RackPlacement; before: boolean; gap: number } | null = null
   for (const x of plan.racks ?? []) {
-    // sólo se unen racks del mismo módulo (dos módulos distintos pegados quedan como dos racks)
-    if (x.id === id || x.orientation !== o || x.pair !== me.pair || typeOf(x, size) !== typeOf(me, size)) continue
+    // también se unen los de distinto módulo del proyecto (A con B…): comparten el pórtico de la unión en vez de duplicarlo
+    if (x.id === id || x.orientation !== o || x.pair !== me.pair) continue
     const other = fitPlacement(x, size)
     if (Math.abs(across(other) - across(me)) > 400) continue
     // yo después del otro, o yo antes del otro (se permite que se pisen hasta medio módulo)

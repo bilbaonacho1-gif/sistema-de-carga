@@ -808,3 +808,12 @@
 .cota-x:hover { opacity: 1; }
 .cota-x:hover circle { fill: var(--red); stroke: var(--red); }
 .cota-x:hover path { stroke: #fff; }
+/* con qué módulo del proyecto (A, B, C…) está armado un módulo de la fila */
+.mod-kind { display: flex; flex-direction: column; gap: 5px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: #fafbfc; }
+.mod-kind > span { font-size: 12.5px; font-weight: 700; color: var(--ink-2); }
+.mod-kind__list { display: flex; flex-wrap: wrap; gap: 5px; }
+.mod-kind__b { min-width: 44px; height: 34px; padding: 0 12px; border: 2px solid var(--mk); border-radius: 8px; background: #fff; font: 700 13.5px var(--f-body); color: var(--ink); cursor: pointer; }
+.mod-kind__b:hover { background: var(--mkf); }
+.mod-kind__b.is-on { background: var(--mk); color: #fff; }
+.mod-chip--kind { height: 36px; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; border-bottom: 3px solid var(--mk); }
+.mod-chip--kind small { font: 700 9.5px var(--f-body); color: var(--mk); }

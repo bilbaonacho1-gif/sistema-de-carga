@@ -10,7 +10,7 @@ import { moduleColor } from '../../shared/rack/modules'
 import { typeOf } from '../../shared/plan/racks'
 import { memo, useMemo } from 'react'
 import { placementRect, type RackModuleSize, type RackPlacement } from '../../shared/plan/layout'
-import { frameCenters, moduleWidths, rackDims } from '../../shared/plan/racks'
+import { frameCenters, moduleTypeAt, moduleWidths, rackDims } from '../../shared/plan/racks'
 
 interface Props {
   racks: RackPlacement[]
@@ -31,23 +31,46 @@ const NONE = new Set<string>()
 
 /** Pallets de cada módulo (con su medida real, centrados en su lugar), como en un plano de racks. */
 function palletShapes(r: RackPlacement, size: RackModuleSize): string {
-  // el pallet del módulo con el que está armado el rack
-  const t = size.types?.[r.type ?? size.defaultType ?? ''] ?? size.types?.[size.defaultType ?? ''] ?? size
-  const n = t.pallets ?? 0, pf = t.palletFront ?? 0, pd = t.palletDeep ?? 0
-  if (!n || !pf || !pd) return ''
   const b = placementRect(r)
   const horizontal = r.orientation === 'x'
   const d = rackDims(r, size)
   const offsets = r.pair ? [0, d.depth + size.backToBackGap] : [0]
   const fc = frameCenters(r, size), ws = moduleWidths(r, size)
   let out = ''
-  for (const off of offsets) for (let k = 0; k < r.modules; k++) for (let i = 0; i < n; i++) {
+  for (const off of offsets) for (let k = 0; k < r.modules; k++) {
+    // el pallet del módulo del proyecto con el que está armado este módulo (el de la fila, o el suyo)
+    const t = size.types?.[moduleTypeAt(r, k, size) ?? ''] ?? size
+    const n = t.pallets ?? 0, pf = t.palletFront ?? 0, pd = t.palletDeep ?? 0
+    if (!n || !pf || !pd) continue
+    for (let i = 0; i < n; i++) {
     const slot = ws[k] / n
     const along = fc[k] + d.upright / 2 + i * slot + (slot - pf) / 2
     const across = off + (d.depth - pd) / 2
     const x = Math.round(horizontal ? b.x + along : b.x + across), y = Math.round(horizontal ? b.y + across : b.y + along)
     const w = Math.round(horizontal ? pf : pd), h = Math.round(horizontal ? pd : pf)
     out += `M${x} ${y}h${w}v${h}h${-w}Z`
+    }
+  }
+  return out
+}
+
+/** En una fila que mezcla módulos del proyecto: el rectángulo de cada módulo que no es el de la fila, con su tipo. */
+function mixedShapes(r: RackPlacement, size: RackModuleSize): { type: string; d: string }[] {
+  if (!r.mods || !Object.values(r.mods).some((o) => o.type)) return []
+  const b = placementRect(r), horizontal = r.orientation === 'x'
+  const d = rackDims(r, size), base = typeOf(r, size)
+  const offsets = r.pair ? [0, d.depth + size.backToBackGap] : [0]
+  const fc = frameCenters(r, size)
+  const out: { type: string; d: string }[] = []
+  for (let k = 0; k < r.modules; k++) {
+    const type = moduleTypeAt(r, k, size)
+    if (!type || type === base) continue
+    for (const off of offsets) {
+      const a0 = Math.round(fc[k]), a1 = Math.round(fc[k + 1])
+      const x = Math.round(horizontal ? b.x + a0 : b.x + off), y = Math.round(horizontal ? b.y + off : b.y + a0)
+      const w = Math.round(horizontal ? a1 - a0 : d.depth), h = Math.round(horizontal ? d.depth : a1 - a0)
+      out.push({ type, d: `M${x} ${y}h${w}v${h}h${-w}Z` })
+    }
   }
   return out
 }
@@ -93,13 +116,16 @@ export const PlanRacks = memo(function PlanRacks({ racks, size, px, selected = N
     // con varios módulos en el proyecto, los racks de cada uno van de un color
     const ids = Object.keys(size.types ?? {})
     const byType: { rows: string; frames: string }[] = ids.length > 1 ? ids.map(() => ({ rows: '', frames: '' })) : []
+    const mixed: string[] = ids.map(() => '')
     for (const r of racks) {
       const s = rackShapes(r, size, detail || selected.has(r.id))
       if (selected.has(r.id)) { selRows += s.rows; selFrames += s.frames } else if (issues[r.id]) { bad += s.rows; badFrames += s.frames }
       else if (byType.length) { const g = byType[Math.max(0, ids.indexOf(typeOf(r, size) ?? ''))]; g.rows += s.rows; g.frames += s.frames }
       else { ok += s.rows; okFrames += s.frames }
+      // los módulos de otro tipo dentro de la fila, con su color encima
+      if (byType.length) for (const x of mixedShapes(r, size)) { const i = ids.indexOf(x.type); if (i >= 0) mixed[i] += x.d }
     }
-    return { ok, bad, okFrames, badFrames, selRows, selFrames, byType }
+    return { ok, bad, okFrames, badFrames, selRows, selFrames, byType, mixed }
   }, [racks, size, detail, selected, issues])
   // un solo rack elegido: con su recuadro punteado
   const single = selected.size === 1 ? racks.find((r) => selected.has(r.id)) : undefined
@@ -118,12 +144,13 @@ export const PlanRacks = memo(function PlanRacks({ racks, size, px, selected = N
           </g>
         ))}
         {paths.bad && <path d={paths.bad} fill="#f8d4d8" stroke={RED} strokeWidth={1.4} vectorEffect="non-scaling-stroke" />}
-        {pallets && <path d={pallets} fill="#f3d9b5" fillOpacity={0.55} stroke="#b0702c" strokeWidth={0.8} strokeDasharray="3 2" vectorEffect="non-scaling-stroke" />}
-        {paths.badFrames && <path d={paths.badFrames} stroke="#a3192a" strokeWidth={1.4} vectorEffect="non-scaling-stroke" />}
         {paths.selRows && <>
           <path d={paths.selRows} fill={selBad ? '#f8d4d8' : '#ffe2c4'} stroke={RED} strokeWidth={2.5} vectorEffect="non-scaling-stroke" />
           <path d={paths.selFrames} stroke={selBad ? '#a3192a' : '#c2651a'} strokeWidth={Math.max(1.4, size.upright / px(1))} vectorEffect="non-scaling-stroke" />
         </>}
+        {paths.mixed.map((d, i) => d && <path key={`mx${i}`} d={d} fill={moduleColor(i).fill} stroke={moduleColor(i).stroke} strokeWidth={1.2} vectorEffect="non-scaling-stroke" />)}
+        {pallets && <path d={pallets} fill="#f3d9b5" fillOpacity={0.55} stroke="#b0702c" strokeWidth={0.8} strokeDasharray="3 2" vectorEffect="non-scaling-stroke" />}
+        {paths.badFrames && <path d={paths.badFrames} stroke="#a3192a" strokeWidth={1.4} vectorEffect="non-scaling-stroke" />}
         {selBox && <>
           <rect x={selBox!.x - px(4)} y={selBox!.y - px(4)} width={selBox!.w + px(8)} height={selBox!.h + px(8)} fill="none" stroke={RED} strokeWidth={px(1.5)} strokeDasharray={`${px(6)} ${px(4)}`} />
         </>}

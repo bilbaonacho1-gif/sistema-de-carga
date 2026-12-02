@@ -311,7 +311,7 @@ export function RackEditor({ rackLayer, defaults: all }: { rackLayer: PlanRackLa
         <button type="button" className="vp-btn" onClick={() => { commit((p) => removeSelection(p, selection, rackLayer)); select(null) }}><Trash2 size={14} aria-hidden /> Borrar</button>
       </div>
       <SplitRack key={`${r.id}-${r.modules}`} r={r} base={base} size={size} />
-      {defaults.config && <RackParts r={r} rackLayer={rackLayer} config={defaults.config} />}
+      {defaults.config && <RackParts r={r} rackLayer={rackLayer} config={defaults.config} project={all.config} />}
       <p className="muted small">Arrastralo en el plano o en el 3D para moverlo: no entra en zonas libres ni pasillos{plan.rackAreas?.length ? ' y no sale de la zona de racks' : ''}. Supr lo borra, Esc termina.</p>
     </div>
   )
@@ -446,7 +446,7 @@ function RackItem({ r, name, rackLayer, defaults, ids }: { r: RackPlacement; nam
             <button type="button" className="vp-btn" onClick={() => { const rest = ids.filter((x) => x !== r.id); commit(() => removeRacks(base, [r.id])); select(rest.length === 1 ? { kind: 'rack', id: rest[0] } : rest.length ? { kind: 'racks', ids: rest } : null); setFocusRack(null) }}><Trash2 size={14} aria-hidden /> Borrar este</button>
           </div>
           {/* las piezas de este rack (vigas y parantes), igual que con un rack solo */}
-          {defaults.config && <RackParts r={r} rackLayer={rackLayer} config={forModule(defaults, r.type).config!} />}
+          {defaults.config && <RackParts r={r} rackLayer={rackLayer} config={forModule(defaults, r.type).config!} project={defaults.config} />}
         </div>
       )}
     </li>

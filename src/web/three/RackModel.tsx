@@ -233,9 +233,11 @@ function ArchGuard({ x, depth, material }: { x: number; depth: number; material:
 
 /* ------------------------------ MÓDULO ------------------------------ */
 
-function Module({ mod, structure, pallets, slots, isNew, delay, prevLevels }: {
+function Module({ mod, structure: whole, pallets, slots, isNew, delay, prevLevels }: {
   mod: ModuleLayout; structure: RackStructure; pallets: PositionSlot[]; slots: PositionSlot[]; isNew: boolean; delay: number; prevLevels: number
 }) {
+  // un módulo armado con otro módulo del proyecto (B, C…) se dibuja con su pallet, su carga y sus accesorios
+  const structure = useMemo(() => (mod.own ? { ...whole, config: mod.own.config, accessories: mod.own.accessories, pallet: mod.own.pallet } : whole), [whole, mod.own])
   // ¿es el primer render del módulo? (sus niveles entran con él, no por separado)
   const firstRender = useRef(true)
   useEffect(() => { firstRender.current = false }, [])

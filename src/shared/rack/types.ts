@@ -112,6 +112,12 @@ export interface RackSection {
   beamId?: string
   /** Si este tramo usa el piso como primer nivel (si no está, como el rack). false = paso libre abajo. */
   floorStorage?: boolean
+  /**
+   * Lo propio de este tramo cuando está armado con OTRO módulo del proyecto (B, C…): su pallet, su
+   * carga, sus accesorios y sus vigas por nivel. El fondo y el parante son siempre los de la fila,
+   * porque comparten los pórticos.
+   */
+  spec?: Partial<RackConfiguration>
 }
 
 export interface AccessoryConfig {
@@ -272,6 +278,8 @@ export interface ModuleLayout {
   palletsPerModule: number
   levels: LevelLayout[]
   beam: BeamProfile
+  /** Si el módulo está armado con otro módulo del proyecto: su configuración, su pallet y sus accesorios. */
+  own?: { config: RackConfiguration; pallet: PalletType; accessories: AccessoryConfig }
 }
 
 export interface LevelLayout {

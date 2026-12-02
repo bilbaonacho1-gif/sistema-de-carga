@@ -88,6 +88,7 @@ export function sanitizeConfiguration(c: RackConfiguration): RackConfiguration {
     ...(typeof s?.floorStorage === 'boolean' ? { floorStorage: s.floorStorage } : {}),
     ...(Array.isArray(s?.beamElevations) ? { beamElevations: s.beamElevations } : {}),
     ...(s?.beamId && all.beams.some((b) => b.id === s.beamId) ? { beamId: s.beamId } : {}),
+    ...(s?.spec && typeof s.spec === 'object' ? { spec: s.spec } : {}),
   }))
   const cp = c.customPallet
   // perfil de cada plano de vigas: sólo perfiles que existen (el resto, como el módulo)
@@ -247,6 +248,10 @@ function computeLevels(
 interface SectionCalc {
   index: number
   sec: RackSection
+  /** La configuración y el pallet con los que se calcula el tramo (los de la fila, o los de su módulo). */
+  cfg: RackConfiguration
+  pallet: PalletType
+  own: boolean
   ppm: number
   levelLoad: number
   /** Lo que cargan todos los planos de vigas de un módulo juntos (cada uno con su peso). */
@@ -273,17 +278,30 @@ export function calculateRackStructure(
   const acc = config.accessories as AccessoryConfig
   const manual = config.loadKind === 'manual'
   // carga manual: no hay pallet; lo que se apoya en cada estante ocupa casi todo el estante
-  const pallet: PalletType = manual
-    ? { id: 'manual', name: 'Carga manual', front: Math.max(300, config.width - 150), deep: Math.max(300, config.depth - 60), height: 0 }
-    : resolvePallet(config, catalog)
+  const palletOf = (cfg: RackConfiguration): PalletType => (cfg.loadKind === 'manual'
+    ? { id: 'manual', name: 'Carga manual', front: Math.max(300, cfg.width - 150), deep: Math.max(300, cfg.depth - 60), height: 0 }
+    : resolvePallet(cfg, catalog))
+  const pallet: PalletType = palletOf(config)
+  // un tramo armado con otro módulo del proyecto: su configuración (con el fondo y el parante de la fila) y su pallet
+  const ownBySpec = new Map<object, { cfg: RackConfiguration; pallet: PalletType }>()
+  const ownOf = (sec: RackSection) => {
+    if (!sec.spec) return null
+    let o = ownBySpec.get(sec.spec)
+    if (!o) {
+      const cfg = sanitizeConfiguration({ ...config, ...sec.spec, depth: config.depth, uprightId: config.uprightId, sections: [] })
+      o = { cfg, pallet: palletOf(cfg) }
+      ownBySpec.set(sec.spec, o)
+    }
+    return o
+  }
   const multi = config.sections!.length > 0
   const label = (i: number) => (multi ? `Tramo ${i + 1}: ` : '')
 
   /* ---- 1. Pallets por módulo según el largo de viga ---- */
-  const ppmFor = (width: number, i: number) => {
-    if (manual) return 1
+  const ppmFor = (width: number, i: number, cfg: RackConfiguration = config, pallet: PalletType = palletOf(cfg)) => {
+    if (cfg.loadKind === 'manual') return 1
     const auto = rules.palletsPerModule(width, pallet)
-    let ppm = config.palletsPerModule === 'auto' ? auto : config.palletsPerModule
+    let ppm = cfg.palletsPerModule === 'auto' ? auto : cfg.palletsPerModule
     if (ppm < 1) {
       ppm = 1
       warn({ code: `width-${i}`, level: 'validation', message: `${label(i)}el largo de viga (${metros(width)}) no alcanza para un pallet ${pallet.name} con sus holguras.` })
@@ -303,19 +321,24 @@ export function calculateRackStructure(
     sections = [{ modules, width: config.width, height: config.height, levels: config.levels }]
   }
 
+  const rowConfig = config, rowPallet = pallet
   /** Altura de la mercadería elegida para los pallets de un plano (-1 = el piso): la del bloque, o la de las cajas apiladas. */
-  const wantedAt = (plane: number): number | undefined => {
-    if (manual || manualAt(config, plane)) return undefined
-    const load = loadAt(config, plane)
+  const wantedOf = (cfg: RackConfiguration, pallet: PalletType) => (plane: number): number | undefined => {
+    if (cfg.loadKind === 'manual' || manualAt(cfg, plane)) return undefined
+    const load = loadAt(cfg, plane)
     if (load.mode === 'boxes') { const h = stackBoxes(pallet, load).height; return h > 0 ? h : undefined }
     return load.height && load.height > 0 ? load.height : undefined
   }
   /** Carga por pallet del plano de vigas k (contando desde abajo). */
-  const weightAt = (k: number) => config.levelWeights?.[k] ?? config.palletWeight
+  const weightOf = (cfg: RackConfiguration) => (k: number) => cfg.levelWeights?.[k] ?? cfg.palletWeight
   const calcs: SectionCalc[] = sections.map((sec, index) => {
+    // el tramo se calcula con lo de la fila o, si está armado con otro módulo, con lo de ese módulo
+    const mine = ownOf(sec)
+    const config = mine?.cfg ?? rowConfig, pallet = mine?.pallet ?? rowPallet
+    const weightAt = weightOf(config), wantedAt = wantedOf(config, pallet)
     // cada tramo puede tener su propio perfil de viga y sus alturas de viga
     const forcedBeam = catalog.beams.find((b) => b.id === (sec.beamId ?? config.beamId))
-    const ppm = ppmFor(sec.width, index)
+    const ppm = ppmFor(sec.width, index, config, pallet)
     const floor = sec.floorStorage ?? config.floorStorage
     const nBeams = floor ? sec.levels - 1 : sec.levels
     // carga de cada plano de vigas (cada nivel puede llevar su peso); las vigas van con el más cargado
@@ -360,7 +383,7 @@ export function calculateRackStructure(
           : `${label(index)}ninguna viga del catálogo cubre ${fmt(levelLoad)} kg en una luz de ${metros(sec.width)}. La configuración ingresada requiere validación técnica.`,
       })
     }
-    return { index, sec, ppm, levelLoad, planesTotal, beam, beamCapacity, beamOk, levels, beamLevels: nBeams }
+    return { index, sec, cfg: config, pallet, own: !!mine, ppm, levelLoad, planesTotal, beam, beamCapacity, beamOk, levels, beamLevels: nBeams }
   })
 
   /* ---- 3. Parante: uno para todo el rack, según el pórtico más cargado ---- */
@@ -436,6 +459,7 @@ export function calculateRackStructure(
       return {
         id: `r${r}-m${m}`, row: r, index: m, key: rev ? totalModules - 1 - m : m, xStart, xEnd: xStart + c.sec.width, leftFrame: m, rightFrame: m + 1,
         section: c.index, width: c.sec.width, height: c.sec.height, palletsPerModule: c.ppm, levels: c.levels, beam: c.beam,
+        ...(c.own ? { own: { config: c.cfg, pallet: c.pallet, accessories: c.cfg.accessories as AccessoryConfig } } : {}),
       }
     })
     rows.push({ index: r, zFront, facing, frames, modules })
@@ -456,6 +480,7 @@ export function calculateRackStructure(
   for (let m = 0; m < totalModules; m++)
     for (const row of rows) {
       const mod = row.modules[m]
+      const pallet = mod.own?.pallet ?? rowPallet
       const gap = (mod.width - mod.palletsPerModule * pallet.front) / (mod.palletsPerModule + 1)
       for (const lv of mod.levels)
         // un estante de carga manual es un solo lugar, en el medio del módulo
@@ -478,7 +503,7 @@ export function calculateRackStructure(
   const totalDepth = zMax - zMin
   const totalHeight = Math.max(...calcs.map((c) => {
     const top = c.levels[c.levels.length - 1]
-    return Math.max(c.sec.height, top.elevation + pallet.height + top.loadHeight)
+    return Math.max(c.sec.height, top.elevation + c.pallet.height + top.loadHeight)
   }))
   const positionsAvailable = positions.length
   const allFrames = rows.flatMap((r) => r.frames)
@@ -489,8 +514,11 @@ export function calculateRackStructure(
   const beamCount = allModules.reduce((n, mod) => n + mod.levels.filter((l) => l.hasBeam).length * rules.beamsPerLevel(), 0)
   // lo de cada nivel de vigas: cuántas posiciones llevan cada piso y travesaños, y cuántas mallas de un nivel
   const byLevel = { wood: 0, mesh: 0, steel: 0, supports: 0, meshPanels: 0 }
+  const rowAcc = acc
   for (const mod of allModules)
     mod.levels.filter((l) => l.hasBeam).forEach((_, plane) => {
+      // cada módulo con sus accesorios (los de la fila, o los de su módulo del proyecto)
+      const acc = mod.own?.accessories ?? rowAcc
       const d = levelDecking(acc, plane)
       if (d !== 'none') byLevel[d] += mod.palletsPerModule
       if (levelSupports(acc, plane)) byLevel.supports += mod.palletsPerModule
@@ -578,9 +606,11 @@ export function calculateRackStructure(
     totalWidth: rowLength, totalDepth, totalHeight,
     // cada posición con el peso de su nivel (en el piso, el de siempre)
     totalCapacity: positions.reduce((n, p) => {
-      const lv = perModule[p.module]?.levels
-      if (!lv?.[p.level]?.hasBeam) return n + config.palletWeight
-      return n + weightAt(lv.slice(0, p.level).filter((l) => l.hasBeam).length)
+      // (en la fila de atrás de un par los módulos van al revés: se busca el de esa fila)
+      const mod = rows[p.row]?.modules[p.module]
+      const lv = mod?.levels, cfg = mod?.own?.config ?? config
+      if (!lv?.[p.level]?.hasBeam) return n + cfg.palletWeight
+      return n + weightOf(cfg)(lv.slice(0, p.level).filter((l) => l.hasBeam).length)
     }, 0),
     levelLoad, maxFrameLoad,
     beamCapacity: Math.min(...calcs.map((c) => c.beamCapacity)),

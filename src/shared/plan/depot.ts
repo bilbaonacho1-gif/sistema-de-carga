@@ -2,7 +2,7 @@
  * EL DEPÓSITO COMPLETO: cada rack ubicado se arma con el mismo motor del cotizador
  * (calculateRackStructure) y se suman posiciones, capacidad y la lista de materiales.
  */
-import { activeModuleId, configFor, defaultModuleId, moduleList } from '../rack/modules'
+import { activeModuleId, configFor, defaultModuleId, moduleList, specOf } from '../rack/modules'
 import { calculateRackStructure, sanitizeConfiguration } from '../rack/calculateRackStructure'
 import { DESIGN_RULES } from '../rack/technicalSpecs'
 import type { ComponentCounts, MaterialLine, RackConfiguration, RackSection, RackStructure } from '../rack/types'
@@ -72,24 +72,36 @@ export function moduleSize(config: RackConfiguration): { size: RackModuleSize; s
  * Los tramos del rack: uno solo si todos sus módulos son iguales; si algún módulo tiene sus propias
  * vigas (largo, perfil o alturas), un tramo por cada grupo de módulos seguidos iguales.
  */
-function rackSections(p: RackPlacement, c: RackConfiguration): RackSection[] {
+function rackSections(p: RackPlacement, c: RackConfiguration, all: RackConfiguration): RackSection[] {
   const base: RackSection = { modules: p.modules, width: c.width, height: c.height, levels: c.levels }
   const mods = p.mods ? Object.entries(p.mods).filter(([k]) => Number(k) < p.modules) : []
   if (!mods.length) return [base]
   const out: RackSection[] = []
   let lastKey = ''
+  // el módulo del proyecto de la fila, y los otros con los que están armados algunos de sus módulos
+  const rowType = p.type && all.moduleTypes?.some((t) => t.id === p.type) ? p.type : defaultModuleId(all)
+  const typed = new Map<string, { c: RackConfiguration; spec: RackSection['spec'] }>()
+  const typeOf = (id: string | undefined) => {
+    if (!id || id === rowType || !all.moduleTypes?.some((t) => t.id === id)) return null
+    let t = typed.get(id)
+    if (!t) { const tc = sanitizeConfiguration({ ...configFor(all, id), sections: [], layout: c.layout }); t = { c: tc, spec: specOf(tc) }; typed.set(id, t) }
+    return t
+  }
   for (let m = 0; m < p.modules; m++) {
     const o = p.mods?.[m]
+    const t = typeOf(o?.type), b = t?.c ?? c
     // este módulo puede tener menos vigas (las que se borraron) y el piso libre (un paso)
-    const floor = c.floorStorage && !o?.noFloor
-    const beams = o?.beamElevations?.length ?? (c.floorStorage ? c.levels - 1 : c.levels)
+    const floor = b.floorStorage && !o?.noFloor
+    const beams = o?.beamElevations?.length ?? (b.floorStorage ? b.levels - 1 : b.levels)
     const sec: RackSection = {
-      modules: 1, width: o?.width ?? c.width, height: c.height, levels: beams + (floor ? 1 : 0),
+      modules: 1, width: o?.width ?? b.width, height: t ? p.height ?? b.height : c.height, levels: beams + (floor ? 1 : 0),
       ...(o?.beamElevations ? { beamElevations: o.beamElevations } : {}),
       ...(o?.beamId ? { beamId: o.beamId } : {}),
-      ...(o?.noFloor ? { floorStorage: false } : {}),
+      ...(o?.noFloor ? { floorStorage: false } : t ? { floorStorage: b.floorStorage } : {}),
     }
-    const key = JSON.stringify({ ...sec, modules: 0 })
+    const key = JSON.stringify({ ...sec, modules: 0, t: t ? o!.type : '' })
+    // (lo del módulo va aparte de la clave: es el mismo objeto para todos los de ese módulo)
+    if (t) sec.spec = t.spec
     if (key === lastKey) out[out.length - 1].modules++
     else { out.push(sec); lastKey = key }
   }
@@ -112,7 +124,7 @@ export function placementStructure(all: RackConfiguration, p: RackPlacement): Ra
   })
   return calculateRackStructure({
     ...c,
-    sections: rackSections(p, c),
+    sections: rackSections(p, c, all),
     frameHeights: p.frameHeights,
     frameParts: p.frameParts,
     layout: { ...c.layout, rows: p.pair ? 2 : 1, backToBack: p.pair, warehouseLength: 0, warehouseWidth: 0 },

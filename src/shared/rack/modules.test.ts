@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { buildDepot, moduleSize, placementStructure } from '../plan/depot'
 import { rectanglePlan } from '../plan/geometry'
 import { DEFAULT_LAYOUT } from '../plan/layout'
-import { attachRack, fitPlacement, rackDims } from '../plan/racks'
+import { attachRack, fitPlacement, moduleTypeAt, rackDims, setModuleType } from '../plan/racks'
 import type { RackPlacement } from '../plan/types'
 import { activeModuleId, addModule, addSavedModule, configFor, moduleList, packModule, readSavedModule, removeModule, renameModule, selectModule, withOwnLoads } from './modules'
 import type { RackConfiguration } from './types'
@@ -93,14 +93,53 @@ describe('módulos del proyecto (A, B, C…)', () => {
     expect(new Set(zones.layout.placements.filter((p) => p.x > 20_000).map((p) => p.type))).toEqual(new Set(['B']))
   })
 
-  it('dos racks pegados sólo se unen si son del mismo módulo', () => {
-    const c = addModule(DEFAULT_CONFIGURATION)
+  it('dos racks pegados se unen aunque sean de distinto módulo: comparten el pórtico de la unión', () => {
+    let c = addModule(DEFAULT_CONFIGURATION)
+    c = { ...c, width: 1800 }                                 // B: viga más corta
     const size = moduleSize(c).size
     const first = fitPlacement(rack({ id: 'a', modules: 2 }), size)
     const next = (type?: string) => fitPlacement(rack({ id: 'b', modules: 2, x: first.x + first.length + 100, ...(type ? { type } : {}) }), size)
     expect(attachRack({ ...zoned(60_000, 20_000), racks: [first, next()] }, 'b', size)).not.toBeNull()
     expect(attachRack({ ...zoned(60_000, 20_000), racks: [first, next('A')] }, 'b', size)).not.toBeNull()
-    expect(attachRack({ ...zoned(60_000, 20_000), racks: [first, next('B')] }, 'b', size)).toBeNull()
+    const mixed = attachRack({ ...zoned(60_000, 20_000), racks: [first, next('B')] }, 'b', size)!
+    expect(mixed).not.toBeNull()
+    // queda UN rack de 4 módulos: los dos primeros A y los otros dos B
+    expect(mixed.plan.racks).toHaveLength(1)
+    const r = mixed.plan.racks![0]
+    expect(r.modules).toBe(4)
+    expect([0, 1, 2, 3].map((k) => moduleTypeAt(r, k, size))).toEqual(['A', 'A', 'B', 'B'])
+    // 5 pórticos (no 6): el de la unión es uno solo
+    const s = placementStructure(c, r)
+    expect(s.frames).toHaveLength(5)
+    expect(s.modules.map((m) => m.width)).toEqual([DEFAULT_CONFIGURATION.width, DEFAULT_CONFIGURATION.width, 1800, 1800])
+    expect(r.length).toBe(2 * DEFAULT_CONFIGURATION.width + 2 * 1800 + 5 * s.upright.faceWidth)
+  })
+
+  it('en una misma fila cada módulo puede ir con un módulo distinto del proyecto (A, B, C…)', () => {
+    let c = addModule(DEFAULT_CONFIGURATION)                  // B (se está editando)
+    c = { ...c, width: 1800, height: 8000, levels: 5, palletWeight: 500, accessories: { ...c.accessories, decking: 'wood' as const } }
+    c = selectModule(c, 'A')                                  // se vuelve a editar el A: el B queda guardado
+    const size = moduleSize(c).size
+    let r = fitPlacement(rack({ id: 'a', modules: 3 }), size)
+    r = setModuleType(r, 1, 'B', size)
+    expect(r.mods).toEqual({ 1: { type: 'B' } })
+    const s = placementStructure(c, r)
+    const A = DEFAULT_CONFIGURATION
+    // el del medio mide lo de B; los pórticos son 4 y los dos que lo sostienen suben a la altura de B
+    expect(s.modules.map((m) => m.width)).toEqual([A.width, 1800, A.width])
+    expect(s.frames.map((f) => f.height)).toEqual([A.height, 8000, 8000, A.height])
+    expect(s.modules[1].levels).toHaveLength(5)
+    expect(s.modules[0].levels).toHaveLength(A.levels)
+    // y lleva su carga y sus accesorios (no los de la fila)
+    expect(s.modules[1].own?.config.palletWeight).toBe(500)
+    expect(s.modules[0].own).toBeUndefined()
+    const beamsB = s.modules[1].levels.filter((l) => l.hasBeam).length
+    expect(s.counts.deckWood).toBe(beamsB * s.modules[1].palletsPerModule)
+    const only = (type: string) => placementStructure(c, fitPlacement(rack({ id: 'x', modules: 1, type }), size)).totalCapacity
+    expect(s.totalCapacity).toBe(2 * only('A') + only('B'))
+    // volver a ponerlo como la fila lo deja como el resto
+    expect(setModuleType(r, 1, 'A', size).mods).toBeUndefined()
+    expect(setModuleType(r, 1, 'A', size).length).toBe(fitPlacement(rack({ id: 'a', modules: 3 }), size).length)
   })
 
   it('renombrar y borrar: siempre queda uno, y los racks del borrado pasan al primero', () => {

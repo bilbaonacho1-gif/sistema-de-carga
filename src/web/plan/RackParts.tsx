@@ -7,11 +7,12 @@
  * Más abajo, plegado, lo que vale para todo el rack (largo, perfiles, alturas, alto y fondo).
  */
 import { AlertTriangle, Focus, Trash2 } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { placementStructure } from '../../shared/plan/depot'
 import { addBrace, braceHeightFor, braceTargets } from '../../shared/plan/braces'
 import { dropBraces, newId } from '../../shared/plan/edit'
-import { freezeRacks, guarded, mapRacks, rackSelection, removeRackModule } from '../../shared/plan/racks'
+import { freezeRacks, guarded, mapRacks, moduleTypeAt, rackSelection, removeRackModule, setModuleType } from '../../shared/plan/racks'
+import { moduleColor, moduleList } from '../../shared/rack/modules'
 import type { ModulePieces, RackPlacement } from '../../shared/plan/types'
 import { isOwnProfile, profilesOf } from '../../shared/rack/profiles'
 import { DESIGN_RULES } from '../../shared/rack/technicalSpecs'
@@ -122,10 +123,18 @@ function BraceControls({ r, frame, top, loadTop, rackLayer }: { r: RackPlacement
   )
 }
 
-export function RackParts({ r, rackLayer, config }: { r: RackPlacement; rackLayer: PlanRackLayer; config: RackConfiguration }) {
+/**
+ * `config`: la configuración con las medidas del módulo de la fila. `project`: la del proyecto entero
+ * (con todos sus módulos A, B, C…), para poder armar cada módulo de la fila con uno distinto.
+ */
+export function RackParts({ r, rackLayer, config, project = config }: { r: RackPlacement; rackLayer: PlanRackLayer; config: RackConfiguration; project?: RackConfiguration }) {
   const { plan, commit, piece, setPiece, isolate, setIsolate, view3d, setView3d } = usePlan()
   const [note, setNote] = useState<string | null>(null)
-  const s = useMemo(() => placementStructure(config, r), [config, r])
+  const s = useMemo(() => placementStructure(project, r), [project, r])
+  // los módulos del proyecto: con más de uno, cada módulo de la fila puede ir con uno distinto
+  const kinds = moduleList(project)
+  const size = rackLayer.size
+  const kindAt = (m: number) => moduleTypeAt(r, m, size) ?? kinds[0].id
   const mine = piece?.rack === r.id ? piece : null
   const all = profilesOf(config)
   const pickedKey = mine ? (mine.kind === 'beam' ? `b${mine.module}-${mine.plane}` : `u${mine.frame}`) : ''
@@ -174,9 +183,29 @@ export function RackParts({ r, rackLayer, config }: { r: RackPlacement; rackLaye
     if (mod) {
       const m = mine.module, o = r.mods?.[m]
       const elevs = mbeams.map((x) => x.elevation)
+      // lo "de siempre" de este módulo: lo de la fila o, si está armado con otro módulo del proyecto, lo de ese
+      const baseWidth = o?.type ? size.types?.[kindAt(m)]?.width ?? width : width
+      const ownPieces = !!o && (o.width !== undefined || o.beamId !== undefined || o.beamElevations !== undefined || o.noFloor !== undefined)
       pickedCard = (
         <section className="rack-part is-picked" aria-label="Módulo elegido">
           <h4>Módulo {m + 1} de {r.modules}</h4>
+          {/* con qué módulo del proyecto está armado ESTE módulo: se puede ir variando a lo largo de la fila */}
+          {kinds.length > 1 && (
+            <div className="mod-kind" role="group" aria-label="Con qué módulo del proyecto está armado este módulo">
+              <span>Armado con el módulo</span>
+              <div className="mod-kind__list">
+                {kinds.map((k, i) => {
+                  const on = kindAt(m) === k.id
+                  return (
+                    <button key={k.id} type="button" className={`mod-kind__b${on ? ' is-on' : ''}`} aria-pressed={on}
+                      style={{ '--mk': moduleColor(i).stroke, '--mkf': moduleColor(i).fill } as CSSProperties}
+                      onClick={() => { if (!on) set(setModuleType(r, m, k.id, size)) }}>{k.name}</button>
+                  )
+                })}
+              </div>
+              <p className="muted small">Comparte los pórticos con los módulos de al lado (no se duplican). El fondo y el parante son los de la fila.</p>
+            </div>
+          )}
           <p className="rack-part__sub">Sus vigas, de abajo hacia arriba</p>
           {mbeams.map((b, i) => (
             <div key={b.index} className={`rack-part__row rack-part__beam${mine.plane === i ? ' is-picked' : ''}`}
@@ -191,20 +220,20 @@ export function RackParts({ r, rackLayer, config }: { r: RackPlacement; rackLaye
               </button>
             </div>
           ))}
-          {config.floorStorage && (
+          {(mod.own?.config ?? config).floorStorage && (
             <Switch label="Paso libre abajo" checked={!!o?.noFloor} onChange={(v) => setMod(m, { noFloor: v || undefined })}
               hint="Sin pallets en el piso de este módulo, para que pase el autoelevador." />
           )}
           <NumberStepper label="Largo de las vigas de este módulo" meters value={mod.width} min={L.width.min} max={L.width.max} step={100} typedStep={10}
-            onChange={(v) => setMod(m, { width: v === width ? undefined : v })}
-            hint={o?.width ? 'Propio de este módulo' : `Como el resto (${metros(width)})`} />
+            onChange={(v) => setMod(m, { width: v === baseWidth ? undefined : v })}
+            hint={o?.width ? 'Propio de este módulo' : o?.type ? `El de su módulo (${metros(baseWidth)})` : `Como el resto (${metros(width)})`} />
           <Field label="Perfil de las vigas de este módulo" hint={o?.beamId ? 'Propio de este módulo' : `Como el resto · ahora ${mod.beam.name}`}>{(id) => (
             <Select id={id} value={o?.beamId ?? ''} onChange={(e) => setMod(m, { beamId: e.target.value || undefined })}>
               <option value="">Como el resto</option>
               {all.beams.map((p) => <option key={p.id} value={p.id}>{p.name}{isOwnProfile(config, p.id) ? ' (mía)' : ''}</option>)}
             </Select>
           )}</Field>
-          {o && <button type="button" className="link-btn" onClick={() => setMod(m, { width: undefined, beamId: undefined, beamElevations: undefined, noFloor: undefined })}>Dejar este módulo como el resto</button>}
+          {ownPieces && <button type="button" className="link-btn" onClick={() => setMod(m, { width: undefined, beamId: undefined, beamElevations: undefined, noFloor: undefined })}>Dejar este módulo como el resto</button>}
           {/* sacar sólo este módulo: el rack se acorta (o queda partido en dos si es uno del medio) */}
           <button type="button" className="rack-part__del" onClick={() => removePickedPiece({ rack: r.id, kind: 'beam', module: m, plane: -1 }, rackLayer, s)}>
             <Trash2 size={14} aria-hidden /> {r.modules <= 1 ? 'Sacar este módulo (es el único: se va el rack)' : m === 0 || m === r.modules - 1 ? 'Sacar sólo este módulo (el rack se acorta)' : 'Sacar sólo este módulo (el rack queda partido en dos)'}
@@ -263,9 +292,10 @@ export function RackParts({ r, rackLayer, config }: { r: RackPlacement; rackLaye
         {Array.from({ length: r.modules }, (_, m) => {
           const on = mine?.kind === 'beam' && mine.module === m
           return (
-            <button key={m} type="button" className={`mod-chip${on ? ' is-on' : ''}${r.mods?.[m] ? ' is-own' : ''}`} aria-pressed={on}
-              title={r.mods?.[m] ? `Módulo ${m + 1} (con cambios propios)` : `Módulo ${m + 1}`}
-              onClick={() => setPiece(on ? null : { rack: r.id, kind: 'beam', module: m, plane: -1 })}>{m + 1}</button>
+            <button key={m} type="button" className={`mod-chip${on ? ' is-on' : ''}${r.mods?.[m] ? ' is-own' : ''}${kinds.length > 1 ? ' mod-chip--kind' : ''}`} aria-pressed={on}
+              style={kinds.length > 1 ? { '--mk': moduleColor(Math.max(0, kinds.findIndex((k) => k.id === kindAt(m)))).stroke } as CSSProperties : undefined}
+              title={`Módulo ${m + 1}${kinds.length > 1 ? ` · armado con el módulo ${kinds.find((k) => k.id === kindAt(m))?.name ?? ''}` : ''}${r.mods?.[m] ? ' (con cambios propios)' : ''}`}
+              onClick={() => setPiece(on ? null : { rack: r.id, kind: 'beam', module: m, plane: -1 })}>{m + 1}{kinds.length > 1 && <small>{kinds.find((k) => k.id === kindAt(m))?.name.slice(0, 2)}</small>}</button>
           )
         })}
       </div>
@@ -282,7 +312,7 @@ export function RackParts({ r, rackLayer, config }: { r: RackPlacement; rackLaye
           )
         })}
       </div>
-      {!pickedCard && <p className="muted small">Elegí un módulo para cambiarle o sacarle vigas, o un pórtico para cambiarle las riendas o las bases.</p>}
+      {!pickedCard && <p className="muted small">Elegí un módulo para cambiarle o sacarle vigas{kinds.length > 1 ? ', o para armarlo con otro módulo del proyecto (A, B, C…)' : ''}, o un pórtico para cambiarle las riendas o las bases.</p>}
       {pickedCard}
       {note && <p className="rack-editor__issue"><AlertTriangle size={14} aria-hidden /> {note}</p>}
       {changed > 0 && <p className="muted small">{changed === 1 ? 'Una pieza tiene' : `${changed} piezas tienen`} medidas propias.</p>}
