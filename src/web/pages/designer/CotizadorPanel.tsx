@@ -20,8 +20,8 @@ import { fmt, plural } from '../../lib/format'
 import { STEPS, useDesigner, type StepId } from './designerStore'
 import { metros } from '../../../shared/units'
 import { PIECE_LIMITS, profilesOf, tableCapacity } from '../../../shared/rack/profiles'
-import { loadAt, loadOf, PALLET_TARE, stackBoxes, WHOLE_LOAD } from '../../../shared/rack/load'
-import { patchLoad, pickedScope, removePickedBox, setOwnLoad, setPickedBoxKg, patchWholeLoad, setLevelWeight } from './boxEdit'
+import { loadAt, loadOf, PALLET_TARE, stackBoxes, WHOLE_LOAD, palletKey } from '../../../shared/rack/load'
+import { patchLoad, pickedScope, removePickedBox, setOwnLoad, setPickedBoxKg, setPalletOwn } from './boxEdit'
 
 const L = DESIGN_RULES.limits
 const mm = metros
@@ -145,8 +145,8 @@ function DimensionsStep({ s }: { s: RackStructure }) {
           hint={config.height > OFFICIAL_REFERENCE.maxHeight ? <span className="late">Supera los {mm(OFFICIAL_REFERENCE.maxHeight)} publicados.</span> : undefined} />
         <NumberStepper label="Cantidad de posiciones" value={config.positions} min={L.positions.min} max={L.positions.max} step={1} slider onChange={(positions) => update({ positions })}
           hint={`${plural(s.palletsPerModule * s.storageLevels, 'posición', 'posiciones')} por módulo · crece hacia la derecha`} />
-        <Field label="Niveles (planos de vigas)" hint={<>Este módulo: <strong>{levelsLabel(config.levels, config.floorStorage)}</strong>. El piso no cuenta como nivel.</>}>{() => (
-          <Segmented label="Niveles" value={String(beamLevelsOf(config.levels, config.floorStorage))} onChange={(v) => update({ levels: Number(v) + (config.floorStorage ? 1 : 0) })}
+        <Field label="Vigas (por módulo)" hint={<>Este módulo: <strong>{levelsLabel(config.levels, config.floorStorage)}</strong>. El piso no cuenta.</>}>{() => (
+          <Segmented label="Vigas" value={String(beamLevelsOf(config.levels, config.floorStorage))} onChange={(v) => update({ levels: Number(v) + (config.floorStorage ? 1 : 0) })}
             options={Array.from({ length: L.levels.max }, (_, i) => i + 1).filter((n) => n >= minLevels).map((n) => beamLevelsOf(n, config.floorStorage)).filter((n) => n >= 1).map((n) => ({ value: String(n), label: String(n) }))} />
         )}</Field>
       </>}
@@ -360,59 +360,74 @@ export function BeamHeights({ s }: { s: RackStructure }) {
   return (
     <details className="plan-more beam-heights" open={pickedBeam !== null || custom}>
       <summary>Cada viga: altura, perfil y garra{custom ? ' (a mano)' : ''}</summary>
-      <p className="muted small">De abajo hacia arriba: a qué altura va cada viga (desde el piso), qué perfil lleva y con qué garra (normal o tope). También podés tocar una viga en el 3D.</p>
-      {/* el piso también es un nivel: se saca con su tacho y abajo queda libre (las vigas no se mueven) */}
-      {config.floorStorage ? (
-        <div className="beam-heights__row beam-heights__row--x beam-heights__floor">
-          <div><strong>Piso</strong><span>Pallets apoyados en el piso</span></div>
-          <button type="button" className="rack-part__x" aria-label="Sacar los pallets del piso" title="Sacar los pallets del piso: abajo queda libre"
-            onClick={() => update({ floorStorage: false, levels: Math.max(1, config.levels - 1) })}>
-            <Trash2 size={15} aria-hidden />
-          </button>
-        </div>
-      ) : (
-        <p className="beam-heights__nofloor">Abajo queda libre (sin pallets en el piso). <button type="button" className="link-btn" onClick={() => update({ floorStorage: true, levels: Math.min(L.levels.max, config.levels + 1) })}>Volver a ponerlos</button></p>
-      )}
-      {beams.map((b, i) => {
-        const lv = levels[b.index]
-        return (
-          <div key={b.index} className={`beam-heights__row beam-heights__row--x${pickedBeam === i ? ' is-picked' : ''}`} onFocusCapture={() => pickBeam(i)}>
-            <div className="beam-heights__fields">
-              <NumberStepper label={`Viga ${i + 1}${i === beams.length - 1 ? ' (la de arriba)' : ''}`} meters value={b.elevation} min={50} max={s.config.height} step={50} typedStep={50}
-                onChange={(v) => setAt(i, v)}
-                hint={Number.isFinite(lv.clearHeight) ? `Libre hasta la viga de arriba: ${metros(lv.clearHeight)}` : undefined} />
-              {/* cada nivel puede llevar otra viga (por ejemplo, más fuerte abajo y más liviana arriba) */}
-              <Field label="Perfil de esta viga" hint={(() => {
-                const cap = beamCapacityForSpan(lv.beam ?? s.beam, s.config.width)
-                return cap < s.levelLoad
-                  ? <span className="late">Aguanta {fmt(cap)} kg y el nivel lleva {fmt(s.levelLoad)} kg.</span>
-                  : `El nivel lleva ${fmt(s.levelLoad)} kg.`
-              })()}>{(id) => (
-                <Select id={id} value={ownIds[i] && catalog.some((x) => x.id === ownIds[i]) ? ownIds[i]! : ''} onChange={(e) => setBeamAt(i, e.target.value)}>
-                  <option value="">Como las demás ({s.beam.name})</option>
-                  {catalog.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-                </Select>
-              )}</Field>
-              <Field label="Garra" hint={claws[i] === 'tope' ? 'Tope: la garra sube desde la viga (la viga queda abajo de la garra).' : 'Normal: la garra baja desde la viga.'}>{() => (
-                <Segmented label={`Garra de la viga ${i + 1}`} value={claws[i] === 'tope' ? 'tope' : 'normal'} onChange={(v) => setClawAt(i, v === 'tope')}
-                  options={[{ value: 'normal', label: 'Normal' }, { value: 'tope', label: 'Tope' }]} />
-              )}</Field>
-              {/* el peso que aguanta la viga de este nivel (cada perfil con el suyo) */}
-              <BeamLoadField beamId={(lv.beam ?? s.beam).id} beamName={(lv.beam ?? s.beam).name} s={s} label={`Cuánto aguanta (${(lv.beam ?? s.beam).name})`} />
+      <p className="muted small beam-stack__intro">Como se ve el rack de frente: la viga de arriba primero y el piso abajo. También podés tocar una viga en el 3D.</p>
+      {/* el rack de frente: los dos parantes a los costados y, entre ellos, cada viga con lo suyo */}
+      <div className="beam-stack">
+        {[...beams].map((b, i) => ({ b, i })).reverse().map(({ b, i }) => {
+          const lv = levels[b.index]
+          const profile = lv.beam ?? s.beam
+          return (
+            <div key={b.index} className="beam-stack__item">
+              <div className={`beam-heights__row beam-card${pickedBeam === i ? ' is-picked' : ''}`} onFocusCapture={() => pickBeam(i)}>
+                {/* la viga: una barra con su nombre y su altura, y el tacho para sacarla */}
+                <div className="beam-card__bar">
+                  <span className="beam-card__n">{i + 1}</span>
+                  <strong>Viga {i + 1}{i === beams.length - 1 ? ' · la de arriba' : ''}<small>a {metros(b.elevation)} del piso</small></strong>
+                  {/* sacar esta viga: queda una menos (las demás no se mueven) */}
+                  <button type="button" className="beam-card__x" disabled={beams.length <= 1} aria-label={`Sacar la viga ${i + 1}`}
+                    title={beams.length <= 1 ? 'Es la última viga' : 'Sacar esta viga (queda una menos)'}
+                    onClick={() => {
+                      const ids = beams.map((_, k) => ownIds[k] ?? null).filter((_, k) => k !== i)
+                      const cl = beams.map((_, k) => (claws[k] === 'tope' ? 'tope' as const : null)).filter((_, k) => k !== i)
+                      update({ levels: config.levels - 1, beamElevations: beams.filter((_, k) => k !== i).map((x) => x.elevation), levelBeamIds: ids.some(Boolean) ? ids : undefined, levelClaws: cl.some(Boolean) ? cl : undefined }); pickBeam(null)
+                    }}>
+                    <Trash2 size={15} aria-hidden />
+                  </button>
+                </div>
+                <div className="beam-card__body">
+                  <NumberStepper label="Altura (desde el piso)" meters value={b.elevation} min={50} max={s.config.height} step={50} typedStep={50} onChange={(v) => setAt(i, v)} />
+                  {/* cada viga puede llevar otro perfil (por ejemplo, más fuerte abajo y más liviana arriba) */}
+                  <Field label="Perfil" hint={(() => {
+                    const cap = beamCapacityForSpan(profile, s.config.width)
+                    return cap < s.levelLoad
+                      ? <span className="late">Aguanta {fmt(cap)} kg y lleva {fmt(s.levelLoad)} kg.</span>
+                      : `Lleva ${fmt(s.levelLoad)} kg.`
+                  })()}>{(id) => (
+                    <Select id={id} value={ownIds[i] && catalog.some((x) => x.id === ownIds[i]) ? ownIds[i]! : ''} onChange={(e) => setBeamAt(i, e.target.value)}>
+                      <option value="">Como las demás ({s.beam.name})</option>
+                      {catalog.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                    </Select>
+                  )}</Field>
+                  <Field label="Garra" hint={claws[i] === 'tope' ? 'Tope: la garra sube desde la viga.' : 'Normal: la garra baja desde la viga.'}>{() => (
+                    <Segmented label={`Garra de la viga ${i + 1}`} value={claws[i] === 'tope' ? 'tope' : 'normal'} onChange={(v) => setClawAt(i, v === 'tope')}
+                      options={[{ value: 'normal', label: 'Normal' }, { value: 'tope', label: 'Tope' }]} />
+                  )}</Field>
+                  {/* el peso que aguanta esta viga (cada perfil con el suyo) */}
+                  <BeamLoadField beamId={profile.id} beamName={profile.name} s={s} label={`Cuánto aguanta (${profile.name})`} />
+                </div>
+              </div>
+              {/* lo que queda libre debajo de esta viga, hasta la de abajo o el piso */}
+              {(() => {
+                const below = i > 0 ? levels[beams[i - 1].index] : config.floorStorage ? levels[0] : null
+                const free = below && Number.isFinite(below.clearHeight) ? below.clearHeight : i === 0 && !config.floorStorage ? b.elevation - profile.height : null
+                return free !== null && free > 0 ? <div className="beam-stack__gap"><span>libre {metros(Math.round(free))}</span></div> : null
+              })()}
             </div>
-            {/* sacar esta viga: queda un nivel menos (las demás no se mueven) */}
-            <button type="button" className="rack-part__x" disabled={beams.length <= 1} aria-label={`Sacar la viga ${i + 1}`}
-              title={beams.length <= 1 ? 'Es la última viga' : 'Sacar esta viga (queda un nivel menos)'}
-              onClick={() => {
-                const ids = beams.map((_, k) => ownIds[k] ?? null).filter((_, k) => k !== i)
-                const cl = beams.map((_, k) => (claws[k] === 'tope' ? 'tope' as const : null)).filter((_, k) => k !== i)
-                update({ levels: config.levels - 1, beamElevations: beams.filter((_, k) => k !== i).map((x) => x.elevation), levelBeamIds: ids.some(Boolean) ? ids : undefined, levelClaws: cl.some(Boolean) ? cl : undefined }); pickBeam(null)
-              }}>
+          )
+        })}
+        {/* el piso: no es una viga; se saca con su tacho y abajo queda libre (las vigas no se mueven) */}
+        {config.floorStorage ? (
+          <div className="beam-stack__floor">
+            <strong>Piso<small>pallets apoyados en el piso</small></strong>
+            <button type="button" className="beam-card__x" aria-label="Sacar los pallets del piso" title="Sacar los pallets del piso: abajo queda libre"
+              onClick={() => update({ floorStorage: false, levels: Math.max(1, config.levels - 1) })}>
               <Trash2 size={15} aria-hidden />
             </button>
           </div>
-        )
-      })}
+        ) : (
+          <p className="beam-heights__nofloor">Abajo queda libre (sin pallets en el piso). <button type="button" className="link-btn" onClick={() => update({ floorStorage: true, levels: Math.min(L.levels.max, config.levels + 1) })}>Volver a ponerlos</button></p>
+        )}
+      </div>
       {custom && <Button size="sm" variant="ghost" onClick={() => { update({ beamElevations: undefined }); pickBeam(null) }}>Repartir parejas otra vez</Button>}
       {ownIds.some(Boolean) && <Button size="sm" variant="ghost" onClick={() => update({ levelBeamIds: undefined })}>Todas las vigas con el mismo perfil</Button>}
       <p className="muted small">Esto vale para todos los módulos. Para sacarle una viga a un módulo solo (por ejemplo, para que pase el autoelevador), andá a Distribución, tocá el rack y elegí el módulo.</p>
@@ -499,20 +514,24 @@ function PickedBox({ s }: { s: RackStructure }) {
   const load = scope === null ? loadOf(config) : loadAt(config, scope)
   // la carga entera (el bloque de un nivel, o lo que hay en un estante): su peso y su comentario
   if (pickedBox.n === WHOLE_LOAD) {
-    const p = pickedBox.plane
-    const w = p >= 0 ? config.levelWeights?.[p] ?? config.palletWeight : config.palletWeight
+    const p = pickedBox.plane, slot = pickedBox.slot ?? 0
+    const own = config.palletLoads?.[palletKey(p, slot)]
+    const base = p >= 0 ? config.levelWeights?.[p] ?? config.palletWeight : config.palletWeight
+    const where = p >= 0 ? `viga ${p + 1}` : 'piso'
     return (
       <div className="plan-sel picked-box">
-        <h2 className="section-label">Carga elegida · {p >= 0 ? `nivel ${p + 1}` : 'piso'}</h2>
-        <NumberStepper label={p >= 0 ? 'Peso por pallet de este nivel' : 'Peso por pallet'} unit="kg" value={w} min={L.palletWeight.min} max={L.palletWeight.max} step={50} typedStep={1}
-          onChange={(v) => setLevelWeight(p, v)} hint={p >= 0 ? 'Sólo este nivel. Se ve escrito en la carga.' : 'El del piso y el de los niveles que no tienen uno propio.'} />
-        <Field label="Comentario" hint={p >= 0 ? 'Qué es, de quién, cómo se manipula… Se ve en la carga de este nivel.' : 'Se ve en la carga del piso y en la de los niveles que no tienen carga propia.'}>{(id) => (
-          <input id={id} className="input" key={`${p}-${load.note ?? ''}`} defaultValue={load.note ?? ''} maxLength={80} placeholder="Por ejemplo: frágil, cliente X"
-            onBlur={(e) => { const v = e.target.value.trim(); if (v !== (load.note ?? '')) patchWholeLoad(p, { note: v || undefined }) }}
+        <h2 className="section-label">Pallet elegido · {where} · lugar {slot + 1}</h2>
+        <p className="muted small">Lo que cambies acá es sólo de este pallet; los demás quedan como están.</p>
+        <NumberStepper label="Peso de este pallet" unit="kg" value={own?.kg ?? base} min={L.palletWeight.min} max={L.palletWeight.max} step={50} typedStep={1}
+          onChange={(v) => setPalletOwn(p, slot, { kg: v === base ? undefined : v })}
+          hint={own?.kg !== undefined ? <>Propio de este pallet. <button type="button" className="link-btn" onClick={() => setPalletOwn(p, slot, { kg: undefined })}>Como los demás ({kg(base)})</button></> : `Como los demás de ${p >= 0 ? 'su nivel' : 'el piso'} (${kg(base)}).`} />
+        <Field label="Comentario de este pallet" hint="Qué es, de quién, cómo se manipula… Se ve escrito en su carga.">{(id) => (
+          <input id={id} className="input" key={`${p}-${slot}-${own?.note ?? ''}`} defaultValue={own?.note ?? ''} maxLength={80} placeholder="Por ejemplo: frágil, cliente X"
+            onBlur={(e) => { const v = e.target.value.trim(); if (v !== (own?.note ?? '')) setPalletOwn(p, slot, { note: v || undefined }) }}
             onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
         )}</Field>
-        <p className="muted small">La altura de la mercadería y el tipo de carga (bloque, cajas o manual) están acá abajo.</p>
-        <button type="button" className="link-btn" onClick={() => pickBox(null)}>Listo (soltar la carga)</button>
+        <p className="muted small">La altura de la mercadería y el tipo de carga (bloque, cajas o manual) son de todo el nivel: están acá abajo.</p>
+        <button type="button" className="link-btn" onClick={() => pickBox(null)}>Listo (soltar el pallet)</button>
       </div>
     )
   }

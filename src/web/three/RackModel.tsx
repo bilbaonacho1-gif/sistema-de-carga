@@ -20,7 +20,7 @@ import { lightUprightGeometry, slotTexture, uprightGeometry } from './geometry/u
 import { boxMaterial, braceMaterial, loadCard, MATERIALS, m, paintHex, paintMaterial, perforatedMaterial, PICK_BLUE, STEEL_DECK, wireMeshMaterial } from './materials'
 import { useThree, type ThreeEvent } from '@react-three/fiber'
 import { useDesigner } from '../pages/designer/designerStore'
-import { loadAt, stackBoxes, WHOLE_LOAD } from '../../shared/rack/load'
+import { loadAt, palletKey, palletKg, stackBoxes, WHOLE_LOAD } from '../../shared/rack/load'
 
 interface PrevCounts { rows: number; modules: number; levels: number }
 
@@ -333,7 +333,7 @@ function Module({ mod, structure: whole, pallets, slots, isNew, delay, prevLevel
         const deckLift = lv.hasBeam && levelDecking(acc, plane) !== 'none' ? m(VISUAL.deck.thickness) : 0
         return (
           <Animated key={p.id} position={[m(p.x - mod.xStart), m(p.elevation) + deckLift, -D / 2]} appear="drop" delay={d} duration={0.45}>
-            <PalletLoad structure={structure} loadHeight={lv.loadHeight} plane={lv.hasBeam ? plane : -1} shelf={lv.manual ? { width: mod.width } : undefined}
+            <PalletLoad structure={structure} loadHeight={lv.loadHeight} plane={lv.hasBeam ? plane : -1} slot={p.slot} shelf={lv.manual ? { width: mod.width } : undefined}
               free={lv.clearHeight - pallet.height - DESIGN_RULES.minTopClearance} />
           </Animated>
         )
@@ -410,14 +410,73 @@ function Supports({ xs, W, D, plane, kind }: { xs: number[]; W: number; D: numbe
   )
 }
 
+/**
+ * Para subir o bajar una viga arrastrándola con el mouse (el 3D del módulo, o un rack del depósito
+ * visto solo): recibe el plano de vigas, la altura nueva (mm, desde el piso) y de qué módulo es.
+ */
+export const BeamDragContext = createContext<{ onMove(plane: number, elevation: number, module: number): void } | null>(null)
+
 /** Un plano de carga: viga frontal + viga trasera con sus 4 conectores. */
 function BeamLevel({ structure, mod, plane }: { structure: RackStructure; mod: ModuleLayout; plane: number }) {
+  // arrastrar la viga: sube o baja de a 5 cm; al soltar queda a esa altura
+  const dragCtx = useContext(BeamDragContext)
+  const controls = useThree((s) => s.controls) as unknown as { enabled: boolean } | null
+  const camera = useThree((s) => s.camera)
+  const elevation = mod.levels.filter((l) => l.hasBeam)[plane]?.elevation ?? 0
+  const drag = useRef<{ y0: number; orbit: boolean; moved: boolean } | null>(null)
+  const justDragged = useRef(false)
+  const [live, setLive] = useState<number | null>(null)
+  const liveRef = useRef<number | null>(null)
+  const pointerY = (e: ThreeEvent<PointerEvent>): number | null => {
+    // un plano vertical que pasa por la viga y mira a la cámara: ahí se lee cuánto subió o bajó el mouse
+    const at = e.eventObject.getWorldPosition(new THREE.Vector3())
+    const n = camera.getWorldDirection(new THREE.Vector3()); n.y = 0
+    if (n.lengthSq() < 1e-4) return null
+    const hit = e.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(n.normalize(), at), new THREE.Vector3())
+    return hit ? hit.y : null
+  }
+  const dragHandlers = dragCtx ? {
+    onPointerDown: (e: ThreeEvent<PointerEvent>) => {
+      if (e.button !== 0) return
+      const y = pointerY(e)
+      if (y === null) return
+      e.stopPropagation()
+      const orbit = !!controls?.enabled
+      if (controls && orbit) controls.enabled = false
+      drag.current = { y0: y, orbit, moved: false }; pieceDrag.active = true
+      ;(e.target as Element | null)?.setPointerCapture?.(e.pointerId)
+    },
+    onPointerMove: (e: ThreeEvent<PointerEvent>) => {
+      const d = drag.current
+      if (!d) return
+      e.stopPropagation()
+      const y = pointerY(e)
+      if (y === null) return
+      const dy = (y - d.y0) * 1000
+      if (!d.moved && Math.abs(dy) < 25) return
+      d.moved = true
+      const next = Math.max(100, Math.min(mod.height - DESIGN_RULES.topMargin, Math.round((elevation + dy) / 50) * 50))
+      liveRef.current = next; setLive(next); document.body.style.cursor = 'ns-resize'
+    },
+    onPointerUp: (e: ThreeEvent<PointerEvent>) => {
+      const d = drag.current
+      if (!d) return
+      drag.current = null; pieceDrag.active = false; document.body.style.cursor = ''
+      if (controls && d.orbit) controls.enabled = true
+      ;(e.target as Element | null)?.releasePointerCapture?.(e.pointerId)
+      const to = liveRef.current
+      liveRef.current = null; setLive(null)
+      if (d.moved && to !== null && to !== elevation) { justDragged.current = true; window.setTimeout(() => { justDragged.current = false }, 60); dragCtx.onMove(plane, to, mod.key) }
+    },
+  } : {}
   // tocar una viga la elige para editar su altura (se marca en amarillo)
   const pc = useContext(RackPickContext)
   const designerPicked = useDesigner((s) => s.pickedBeam === plane)
   const picked = pc ? pc.picked?.kind === 'beam' && pc.picked.plane === plane && pc.picked.module === mod.key : designerPicked
   const pick = (e: { stopPropagation(): void }) => {
     e.stopPropagation()
+    // (el clic con el que termina un arrastre no es para elegirla)
+    if (justDragged.current) return
     if (pc) { pc.onPick({ kind: 'beam', module: mod.key, plane }); return }
     const st = useDesigner.getState(); st.pickBeam(st.pickedBeam === plane ? null : plane)
   }
@@ -439,10 +498,10 @@ function BeamLevel({ structure, mod, plane }: { structure: RackStructure; mod: M
   const zBack = -D + (bd / 2 - 0.005)
 
   return (
-    <group>
-      <mesh geometry={geo} material={beamMat} position={[W / 2, -bh / 2, zFront]} scale={[W - 0.01, 1, 1]} castShadow onClick={pick}
-        onPointerOver={(e) => { e.stopPropagation(); document.body.style.cursor = 'pointer' }} onPointerOut={() => { document.body.style.cursor = '' }} />
-      <mesh geometry={geo} material={beamMat} position={[W / 2, -bh / 2, zBack]} scale={[W - 0.01, 1, 1]} castShadow onClick={pick} />
+    <group position-y={live !== null ? m(live - elevation) : 0}>
+      <mesh geometry={geo} material={beamMat} position={[W / 2, -bh / 2, zFront]} scale={[W - 0.01, 1, 1]} castShadow onClick={pick} {...dragHandlers}
+        onPointerOver={(e) => { e.stopPropagation(); if (!drag.current) document.body.style.cursor = dragCtx ? 'ns-resize' : 'pointer' }} onPointerOut={() => { if (!drag.current) document.body.style.cursor = '' }} />
+      <mesh geometry={geo} material={beamMat} position={[W / 2, -bh / 2, zBack]} scale={[W - 0.01, 1, 1]} castShadow onClick={pick} {...dragHandlers} />
       <mesh geometry={left} material={MATERIALS.painted} />
       <mesh geometry={right} material={MATERIALS.painted} position={[W, 0, 0]} />
       {/* atrás: la pieza del lado opuesto girada 180° */}
@@ -456,7 +515,7 @@ function BeamLevel({ structure, mod, plane }: { structure: RackStructure; mod: M
 export const ShowLoadContext = createContext(true)
 
 /** Para tocar las cajas en el 3D del módulo: cuál está elegida y qué hacer al tocar una. Sin esto (el depósito), no se tocan. */
-export const BoxPickContext = createContext<{ picked: { plane: number; n: number } | null; onPick(b: { plane: number; n: number }): void } | null>(null)
+export const BoxPickContext = createContext<{ picked: { plane: number; n: number; slot?: number } | null; onPick(b: { plane: number; n: number; slot?: number }): void } | null>(null)
 /** La mercadería que no entra en su nivel (choca con la viga de arriba): roja. */
 const LOAD_OVER = new THREE.MeshStandardMaterial({ color: '#d7263d', roughness: 0.8, emissive: '#7a0d1a', emissiveIntensity: 0.35 })
 const BOX_PICK = new THREE.MeshBasicMaterial({ color: '#f2c200', transparent: true, opacity: 0.45, depthTest: false })
@@ -464,7 +523,6 @@ const BOX_PICK = new THREE.MeshBasicMaterial({ color: '#f2c200', transparent: tr
 const fmtKg = (kg: number) => Math.round(kg).toLocaleString('es-AR')
 /** Lo que pesa cada pallet de un plano de vigas (-1 = el piso). */
 const weightOf = (c: RackStructure['config'], plane: number) => (plane >= 0 ? c.levelWeights?.[plane] ?? c.palletWeight : c.palletWeight)
-const sameWeight = (c: RackStructure['config'], a: number, b: number) => weightOf(c, a) === weightOf(c, b)
 
 /** La tarjeta de una carga, pegada en su cara del frente: el peso y, si tiene, el comentario. Medidas en mm. */
 function LoadCard({ weight, note, y, z, w, h }: { weight: string; note: string; y: number; z: number; w: number; h: number }) {
@@ -484,8 +542,10 @@ function LoadCard({ weight, note, y, z, w, h }: { weight: string; note: string; 
  * su peso escrito), o los bultos de un estante de carga manual (sin tarima). `plane`: en qué plano de
  * vigas está (-1 = en el piso), porque cada nivel puede llevar su propia carga.
  */
-function PalletLoad({ structure, loadHeight: fullHeight, plane, shelf, free = Infinity }: {
+function PalletLoad({ structure, loadHeight: fullHeight, plane, slot = 0, shelf, free = Infinity }: {
   structure: RackStructure; loadHeight: number; plane: number; shelf?: { width: number }
+  /** Qué lugar ocupa en su nivel (0 = el primero): cada pallet puede tener su peso y su comentario. */
+  slot?: number
   /** Cuánto hay libre arriba de la tarima hasta la viga de arriba: lo que pasa de ahí no entra y va en rojo. */
   free?: number
 }) {
@@ -498,21 +558,21 @@ function PalletLoad({ structure, loadHeight: fullHeight, plane, shelf, free = In
     const front = shelf ? Math.max(300, shelf.width - 150) : structure.pallet.front
     const deep = Math.max(300, c.depth - 60)
     const bulk = { id: `manual-${front}-${deep}`, name: 'Carga manual', front, deep, height: 0 }
-    const wholePicked = !!pick?.picked && pick.picked.n === WHOLE_LOAD && pick.picked.plane === plane
+    const wholePicked = !!pick?.picked && pick.picked.n === WHOLE_LOAD && pick.picked.plane === plane && (pick.picked.slot ?? 0) === slot
     return loadHeight > 0 ? (
       <group>
         <mesh geometry={loadGeometry(bulk, loadHeight)} material={MATERIALS.cardboard} castShadow
-          onClick={pick ? (e) => { if (e.delta > 5) return; e.stopPropagation(); pick.onPick({ plane, n: WHOLE_LOAD }) } : undefined} />
-        {pick && <LoadCard weight={`${fmtKg(weightOf(c, plane))} kg`} note={plane >= 0 ? c.levelLoads?.[plane]?.note ?? '' : ''} y={loadHeight / 2} z={deep / 2} w={front} h={loadHeight} />}
+          onClick={pick ? (e) => { if (e.delta > 5) return; e.stopPropagation(); pick.onPick({ plane, n: WHOLE_LOAD, slot }) } : undefined} />
+        {pick && <LoadCard weight={`${fmtKg(weightOf(c, plane))} kg`} note={c.palletLoads?.[palletKey(plane, slot)]?.note ?? (plane >= 0 ? c.levelLoads?.[plane]?.note ?? '' : '')} y={loadHeight / 2} z={deep / 2} w={front} h={loadHeight} />}
         {wholePicked && <mesh material={BOX_PICK} renderOrder={5} position={[0, m(loadHeight) / 2, 0]} raycast={() => null}><boxGeometry args={[m(front) + 0.02, m(loadHeight) + 0.02, m(deep) + 0.02]} /></mesh>}
       </group>
     ) : null
   }
   const { pallet } = structure
   const load = loadAt(c, plane)
-  // la carga entera elegida (el bloque): se marca en todos los pallets que llevan esa misma carga
-  const scopeOf = (pl: number) => (pl >= 0 && c.levelLoads?.[pl] ? pl : -9)
-  const wholePicked = !!pick?.picked && pick.picked.n === WHOLE_LOAD && (pick.picked.plane === plane || (scopeOf(pick.picked.plane) === -9 && scopeOf(plane) === -9 && sameWeight(c, pick.picked.plane, plane)))
+  // el pallet elegido: sólo ese (cada uno tiene su peso y su comentario)
+  const wholePicked = !!pick?.picked && pick.picked.n === WHOLE_LOAD && pick.picked.plane === plane && (pick.picked.slot ?? 0) === slot
+  const mine = c.palletLoads?.[palletKey(plane, slot)]
   // con cajas: las que entran en el nivel (sin pasarse del alto libre), agrupadas por peso (cada peso, su etiqueta)
   const stack = load.mode === 'boxes' ? stackBoxes(pallet, load) : null
   // (las que no entran no se sacan: van en rojo, atravesando la viga de arriba)
@@ -545,10 +605,10 @@ function PalletLoad({ structure, loadHeight: fullHeight, plane, shelf, free = In
       )}
       {!stack && loadHeight > 0 && (
         <mesh geometry={loadGeometry(pallet, loadHeight)} material={loadHeight > free ? LOAD_OVER : MATERIALS.cardboard} position={[0, m(pallet.height), 0]} castShadow
-          onClick={pick ? (e) => { if (e.delta > 5) return; e.stopPropagation(); pick.onPick({ plane, n: WHOLE_LOAD }) } : undefined} />
+          onClick={pick ? (e) => { if (e.delta > 5) return; e.stopPropagation(); pick.onPick({ plane, n: WHOLE_LOAD, slot }) } : undefined} />
       )}
       {/* el bloque dice cuánto pesa y lleva su comentario; con cajas, sólo el comentario (cada caja ya dice su peso) */}
-      {pick && show && !stack && loadHeight > 0 && <LoadCard weight={`${fmtKg(weightOf(c, plane))} kg`} note={load.note ?? ''} y={pallet.height + loadHeight / 2} z={pallet.deep / 2} w={pallet.front} h={loadHeight} />}
+      {pick && show && !stack && loadHeight > 0 && <LoadCard weight={`${fmtKg(palletKg(c, plane, slot))} kg`} note={mine?.note ?? load.note ?? ''} y={pallet.height + loadHeight / 2} z={pallet.deep / 2} w={pallet.front} h={loadHeight} />}
       {pick && show && stack && load.note && <LoadCard weight="" note={load.note} y={pallet.height + stack.height + 140} z={pallet.deep / 2} w={pallet.front} h={400} />}
       {!stack && wholePicked && loadHeight > 0 && (
         <mesh material={BOX_PICK} renderOrder={5} position={[0, m(pallet.height) + m(loadHeight) / 2, 0]} raycast={() => null}>

@@ -14,12 +14,12 @@ import { metros } from '../../shared/units'
 import type { PlacedRack } from '../../shared/plan/depot'
 import { addObject, gapKey, moveVertex, updateRect, newId } from '../../shared/plan/edit'
 import { placementRect, type RackModuleSize } from '../../shared/plan/layout'
-import { blockedReason, fitPlacement, freezeRacks, isZoneReason, moveRack, moveRackWithin, NO_ZONE, rackSelection, selectedRackIds, pasteRacks } from '../../shared/plan/racks'
+import { blockedReason, fitPlacement, freezeRacks, isZoneReason, mapRacks, moveRack, moveRackWithin, NO_ZONE, rackSelection, selectedRackIds, pasteRacks } from '../../shared/plan/racks'
 import { snapRack } from '../../shared/plan/guides'
 import { isPicked, moveItems, toggleItem } from '../../shared/plan/selection'
 import type { Plan, PlanPoint, PlanSelection, RackPlacement } from '../../shared/plan/types'
 import { fmt } from '../lib/format'
-import { RackModel, RackPickContext, SupportDragContext, type PickedPart } from '../three/RackModel'
+import { BeamDragContext, RackModel, RackPickContext, SupportDragContext, type PickedPart } from '../three/RackModel'
 import { pieceDrag } from '../three/pieceDrag'
 import { useDesigner } from '../pages/designer/designerStore'
 import { withSupportPositions } from '../../shared/rack/levelAccessories'
@@ -803,11 +803,11 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
       {/* pocos racks: el modelo con todo el detalle y, encima, una caja invisible para tocarlo y arrastrarlo */}
       {/* todos juntos: horneados (se ven igual, en pocas pasadas); uno visto solo: vivo, para tocar sus piezas */}
       {!simple && !hidden.racks && (shown !== racks
-        ? shown.map((r) => <PickableRack key={r.placement.id} rack={r} showLoads={showLoads} />)
+        ? shown.map((r) => <PickableRack key={r.placement.id} rack={r} showLoads={showLoads} all={racks} isolated />)
         : <>
           <BakedRacks racks={bakedRacks} showLoads={showLoads} />
           {/* el rack elegido va "vivo": con otro toque se elige una viga o un parante suyo (y Supr saca sólo esa pieza) */}
-          {pickRack && <PickableRack key={pickRack.placement.id} rack={pickRack} showLoads={showLoads} />}
+          {pickRack && <PickableRack key={pickRack.placement.id} rack={pickRack} showLoads={showLoads} all={racks} />}
         </>)}
       {!hidden.racks && shown === racks && size && <Braces plan={plan} racks={racks} size={size} />}
       {/* viendo un rack solo no hay caja para agarrarlo: se tocan sus piezas (vigas y parantes) */}
@@ -937,7 +937,7 @@ function IsolateCamera({ racks = [], center, span }: { racks?: PlacedRack[]; cen
 }
 
 /** Rack visto solo: sus vigas y parantes se tocan para editarlos (se marcan en amarillo). */
-function PickableRack({ rack, showLoads }: { rack: PlacedRack; showLoads: boolean }) {
+function PickableRack({ rack, showLoads, all, isolated = false }: { rack: PlacedRack; showLoads: boolean; /** Todos los racks (para fijarlos al cambiar una pieza). */ all: PlacedRack[]; /** Visto solo: sus vigas y travesaños se arrastran. */ isolated?: boolean }) {
   const id = rack.placement.id
   const piece = usePlan((s) => (s.piece?.rack === id ? s.piece : null))
   const key = piece ? (piece.kind === 'beam' ? `b${piece.module}-${piece.plane}` : `u${piece.frame}`) : ''
@@ -959,7 +959,30 @@ function PickableRack({ rack, showLoads }: { rack: PlacedRack; showLoads: boolea
       useDesigner.setState((st) => ({ config: patchModuleAccessories(st.config, kind ?? type ?? defaultModuleId(st.config), (a) => withSupportPositions(a, plane, positions)) }))
     },
   }), [type])
-  return <LightModel.Provider value><RackPickContext.Provider value={value}><SupportDragContext.Provider value={supports}><PlacedRackModel rack={rack} showLoads={showLoads} /></SupportDragContext.Provider></RackPickContext.Provider></LightModel.Provider>
+  // sus vigas se suben o se bajan arrastrándolas: queda como la altura propia de las vigas de ese módulo
+  const beams = useMemo(() => ({
+    onMove(plane: number, elevation: number, module: number) {
+      const mod = rack.structure.rows[0]?.modules.find((x) => x.key === module)
+      if (!mod) return
+      const arr = mod.levels.filter((l) => l.hasBeam).map((l) => l.elevation)
+      if (plane < 0 || plane >= arr.length) return
+      arr[plane] = elevation
+      for (let k = plane + 1; k < arr.length; k++) arr[k] = Math.max(arr[k], arr[k - 1] + 200)
+      for (let k = plane - 1; k >= 0; k--) arr[k] = Math.min(arr[k], arr[k + 1] - 200)
+      if (arr[0] < 100) return
+      const st = usePlan.getState()
+      const base = freezeRacks(st.plan, all.map((r) => r.placement))
+      st.commit(() => mapRacks(base, [id], (q) => ({ ...q, mods: { ...q.mods, [module]: { ...q.mods?.[module], beamElevations: arr } } })))
+      st.setPiece({ rack: id, kind: 'beam', module, plane })
+    },
+  }), [rack.structure, all, id])
+  return (
+    <LightModel.Provider value><RackPickContext.Provider value={value}>
+      <SupportDragContext.Provider value={isolated ? supports : null}><BeamDragContext.Provider value={isolated ? beams : null}>
+        <PlacedRackModel rack={rack} showLoads={showLoads} />
+      </BeamDragContext.Provider></SupportDragContext.Provider>
+    </RackPickContext.Provider></LightModel.Provider>
+  )
 }
 
 /**

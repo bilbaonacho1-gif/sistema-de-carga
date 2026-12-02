@@ -834,3 +834,29 @@
 .dim-label__value em { font: 700 8.5px/1 var(--f-display); font-style: normal; letter-spacing: .1em; color: var(--ink-3); margin-right: 3px; }
 .dim-label__value--useful { color: var(--red); }
 .dim-label__value--useful em { color: var(--red); }
+/* ---- Cada viga: el rack visto de frente (los parantes a los costados, las vigas entre ellos) ---- */
+.beam-stack__intro { text-align: center; }
+.beam-stack { position: relative; display: flex; flex-direction: column; align-items: stretch; margin: 4px 0 8px; padding: 10px 14px 0; border-left: 7px solid #8d949b; border-right: 7px solid #8d949b; background: linear-gradient(#f7f8f9, #eef0f2); border-radius: 3px 3px 0 0; }
+.beam-stack__item { display: flex; flex-direction: column; }
+.beam-card { padding: 0 !important; border: 1px solid var(--line) !important; border-radius: 10px !important; background: #fff; overflow: hidden; box-shadow: 0 2px 6px rgba(20, 24, 30, .07); }
+.beam-card.is-picked { border-color: #e0a100 !important; box-shadow: 0 0 0 3px #ffe58a; }
+.beam-card__bar { display: grid; grid-template-columns: 30px 1fr 30px; align-items: center; gap: 6px; margin: 0 -14px; padding: 7px 22px; background: linear-gradient(#cf2338, #b01a2c); color: #fff; }
+.beam-card__bar strong { display: flex; flex-direction: column; align-items: center; gap: 2px; font: 700 13.5px/1.1 var(--f-body); text-align: center; letter-spacing: .01em; }
+.beam-card__bar small { font: 600 11.5px/1 var(--f-mono); opacity: .9; }
+.beam-card__n { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: #fff; color: #b01a2c; font: 800 13px var(--f-mono); }
+.beam-card__x { width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 8px; background: rgba(255, 255, 255, .16); color: inherit; cursor: pointer; }
+.beam-card__x:hover:not(:disabled) { background: rgba(255, 255, 255, .32); }
+.beam-card__x:disabled { opacity: .35; cursor: not-allowed; }
+.beam-card { overflow: visible; }
+.beam-card__bar { border-radius: 6px; box-shadow: 0 2px 0 rgba(0, 0, 0, .18); }
+.beam-card__body { display: grid; gap: 10px; padding: 12px 12px 12px; text-align: center; }
+.beam-card__body .field { align-items: center; }
+.beam-card__body .field > label, .beam-card__body .field__label, .beam-card__body .field__hint, .beam-card__body .field small { text-align: center; }
+.beam-card__body .num-field, .beam-card__body .segmented, .beam-card__body select { margin-left: auto; margin-right: auto; }
+.beam-stack__gap { display: flex; justify-content: center; padding: 6px 0; }
+.beam-stack__gap span { position: relative; padding: 2px 9px; border-radius: 999px; background: #fff; border: 1px dashed #b6bcc3; font: 600 11.5px var(--f-mono); color: var(--ink-2); }
+.beam-stack__floor { display: grid; grid-template-columns: 30px 1fr 30px; align-items: center; gap: 6px; margin: 0 -14px; padding: 8px 22px; background: repeating-linear-gradient(135deg, #d9dce0 0 8px, #cfd3d8 8px 16px); color: var(--ink); border-top: 3px solid #6f767e; }
+.beam-stack__floor strong { grid-column: 2; display: flex; flex-direction: column; align-items: center; gap: 2px; font: 700 13.5px/1.1 var(--f-body); }
+.beam-stack__floor small { font: 500 11.5px var(--f-body); color: var(--ink-2); }
+.beam-stack__floor .beam-card__x { background: rgba(255, 255, 255, .6); color: var(--ink); }
+.beam-stack .beam-heights__nofloor { margin: 0 -14px; border-radius: 0; text-align: center; }

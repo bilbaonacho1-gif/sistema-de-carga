@@ -76,12 +76,12 @@ function allDimensions(s: RackStructure, view: CameraView): DimSpec[] {
   const first = rows[0].modules[0]
   const supports = levels.map((l) => l.elevation)
   const topSupport = supports[supports.length - 1] ?? 0
-  const levelName = (i: number) => (levels[i].hasBeam ? `NIVEL ${levels.slice(0, i + 1).filter((l) => l.hasBeam).length}` : 'PISO')
+  const levelName = (i: number) => (levels[i].hasBeam ? `VIGA ${levels.slice(0, i + 1).filter((l) => l.hasBeam).length}` : 'PISO')
 
   const multiRow = rows.length > 1
   const dims: DimSpec[] = [
     { id: 'width', a: [0, 0.002, 0], b: [L, 0.002, 0], offset: [0, 0, g], value: totalWidth, caption: 'ANCHO ENTERO', arrow, tone: 'main' },
-    { id: 'height', a: [0, 0, 0], b: [0, H, 0], offset: [-g, 0, 0], value: firstFrame.height, caption: 'ALTURA ENTERA', arrow, tone: 'main', ...(topSupport > 0 ? { useful: { caption: 'ÚLTIMO NIVEL', value: topSupport } } : {}) },
+    { id: 'height', a: [0, 0, 0], b: [0, H, 0], offset: [-g, 0, 0], value: firstFrame.height, caption: 'ALTURA ENTERA', arrow, tone: 'main', ...(topSupport > 0 ? { useful: { caption: 'ÚLTIMA VIGA', value: topSupport } } : {}) },
     // con varias filas, la profundidad del bastidor va arriba y la total queda en el piso
     // (vista superior: las dos quedan en el piso, una más afuera que la otra)
     multiRow && view === 'top'
@@ -114,7 +114,7 @@ function allDimensions(s: RackStructure, view: CameraView): DimSpec[] {
       b: [L, m(e), 0],
       offset: [g * 0.7, 0, 0],
       value: e - supports[i],
-      // el piso no cuenta como nivel: «piso – nivel 1», «nivel 1 – nivel 2»…
+      // se cuentan las vigas (el piso no): «piso – viga 1», «viga 1 – viga 2»…
       caption: `${levelName(i)} – ${levelName(i + 1)}`,
       arrow: arrow * 0.8,
       tone: 'accent',

@@ -33,9 +33,9 @@ export function Viewport({ s }: { s: RackStructure }) {
   const pickedBox = useDesigner((st) => st.pickedBox)
   const boxPick = useMemo(() => ({
     picked: pickedBox,
-    onPick: (b: { plane: number; n: number }) => {
+    onPick: (b: { plane: number; n: number; slot?: number }) => {
       const st = useDesigner.getState()
-      const same = st.pickedBox?.plane === b.plane && st.pickedBox.n === b.n
+      const same = st.pickedBox?.plane === b.plane && st.pickedBox.n === b.n && (st.pickedBox.slot ?? 0) === (b.slot ?? 0)
       st.pickBox(same ? null : b)
       // el panel de la carga se abre, en el nivel de esa caja si ese nivel tiene carga propia
       // (la carga entera de un nivel abre ese nivel, tenga o no carga propia)
@@ -79,9 +79,22 @@ export function Viewport({ s }: { s: RackStructure }) {
       st.updateAccessories(withSupportPositions(st.config.accessories ?? {}, plane, positions))
     },
   }), [])
+  // arrastrar una viga en el 3D: queda a esa altura (las vecinas se corren lo justo para no pisarse)
+  const beamDrag = useMemo(() => ({
+    onMove(plane: number, elevation: number) {
+      const arr = (s.rows[0]?.modules[0]?.levels ?? []).filter((l) => l.hasBeam).map((l) => l.elevation)
+      if (plane < 0 || plane >= arr.length) return
+      arr[plane] = elevation
+      for (let k = plane + 1; k < arr.length; k++) arr[k] = Math.max(arr[k], arr[k - 1] + 200)
+      for (let k = plane - 1; k >= 0; k--) arr[k] = Math.min(arr[k], arr[k + 1] - 200)
+      if (arr[0] < 100) return
+      const st = useDesigner.getState()
+      st.update({ beamElevations: arr }); st.pickBeam(plane)
+    },
+  }), [s])
   return (
     <section className="designer__view" aria-label="Vista 3D del rack">
-      <RackScene structure={shown} showDimensions={showDimensions} view={view} viewRequest={viewRequest} onUserControl={releaseView} drone={drone} showLoad={boxes} memoryKey="modulo" onPointerMissed={() => { unpick(); unpickBox() }} boxPick={boxPick} supportDrag={supportDrag} />
+      <RackScene structure={shown} showDimensions={showDimensions} view={view} viewRequest={viewRequest} onUserControl={releaseView} drone={drone} showLoad={boxes} memoryKey="modulo" onPointerMissed={() => { unpick(); unpickBox() }} boxPick={boxPick} supportDrag={supportDrag} beamDrag={beamDrag} />
       <span className="fly__aim" aria-hidden />
       <div className="fly" role="group" aria-label="Moverse por la vista">
         <DroneBtn bridge={drone} k="forward" label="Adelante: hacia donde estás mirando"><ArrowUp size={18} aria-hidden /> Adelante</DroneBtn>
@@ -126,7 +139,7 @@ export function Viewport({ s }: { s: RackStructure }) {
           {delta.items.map((d) => <span key={d.text} className={`delta__item${d.sign < 0 ? ' delta__item--minus' : ''}`}>{d.text}</span>)}
         </div>
       )}
-      {!isMobile && <p className="vp-hint">Arrastrá para apuntar (también para arriba) · Adelante (o W) va hacia la cruz · la rueda avanza hacia el mouse · doble clic en una pieza para ir hasta ella</p>}
+      {!isMobile && <p className="vp-hint">Arrastrá una viga para subirla o bajarla · arrastrá el fondo para apuntar · Adelante (o W) va hacia la cruz · la rueda avanza hacia el mouse · doble clic en una pieza para ir hasta ella</p>}
     </section>
   )
 }
@@ -156,7 +169,7 @@ function useStructureDelta(s: RackStructure) {
     const diffs: [number, string, string][] = [
       [s.modules.length - p.modules.length, 'módulo', 'módulos'],
       [s.counts.frames - p.counts.frames, 'pórtico', 'pórticos'],
-      [s.beamLevels - p.beamLevels, 'nivel', 'niveles'],
+      [s.beamLevels - p.beamLevels, 'viga', 'vigas'],
       [s.counts.beams - p.counts.beams, 'viga', 'vigas'],
       [s.positionsAvailable - p.positionsAvailable, 'posición', 'posiciones'],
     ]
@@ -179,7 +192,7 @@ export function LoadPlate({ s, compact }: { s: RackStructure; compact?: boolean 
       <div className="plate__band"><span>Tu configuración</span><span className="plate__band-sub">Rack selectivo</span></div>
       <div className="plate__grid">
         <div className="plate__figure"><span className="plate__figure-value">{fmt(s.positionsRequested)}</span><span className="plate__figure-label">Posiciones</span></div>
-        <div className="plate__figure"><span className="plate__figure-value">{fmt(s.beamLevels)}</span><span className="plate__figure-label">{s.config.floorStorage ? 'Niveles + piso' : 'Niveles'}</span></div>
+        <div className="plate__figure"><span className="plate__figure-value">{fmt(s.beamLevels)}</span><span className="plate__figure-label">{s.config.floorStorage ? 'Vigas + piso' : 'Vigas'}</span></div>
         <div className="plate__figure"><span className="plate__figure-value">{fmt(s.palletsPerLevel)}</span><span className="plate__figure-label">Pallets por nivel</span></div>
         <div className="plate__figure"><span className="plate__figure-value">{fmt(s.config.palletWeight)}<small> kg</small></span><span className="plate__figure-label">Por pallet</span></div>
       </div>

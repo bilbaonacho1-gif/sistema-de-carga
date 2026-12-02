@@ -348,8 +348,8 @@ function RackStep({ s }: { s: RackStructure }) {
       <NumberStepper label="Altura" meters value={config.height} min={L.height.min} max={L.height.max} step={100} typedStep={10} slider onChange={(height) => update({ height })}
         hint={config.height > OFFICIAL_REFERENCE.maxHeight ? <span className="late">Supera los {mm(OFFICIAL_REFERENCE.maxHeight)} publicados.</span> : undefined} />
       {/* los niveles son los planos de vigas: el piso no cuenta (se dice "piso + 2 niveles") */}
-      <Field label="Niveles (planos de vigas)" hint={config.loadKind === 'manual' ? undefined : <>Este módulo: <strong>{levelsLabel(config.levels, config.floorStorage)}</strong>. El piso no cuenta como nivel.</>}>{() => (
-        <Segmented label="Niveles" value={String(beamLevelsOf(config.levels, config.floorStorage))} onChange={(v) => update({ levels: Number(v) + (config.floorStorage ? 1 : 0) })}
+      <Field label="Vigas (por módulo)" hint={config.loadKind === 'manual' ? undefined : <>Este módulo: <strong>{levelsLabel(config.levels, config.floorStorage)}</strong>. El piso no cuenta.</>}>{() => (
+        <Segmented label="Vigas" value={String(beamLevelsOf(config.levels, config.floorStorage))} onChange={(v) => update({ levels: Number(v) + (config.floorStorage ? 1 : 0) })}
           options={Array.from({ length: L.levels.max }, (_, i) => i + 1).filter((n) => n >= minLevels).map((n) => beamLevelsOf(n, config.floorStorage)).filter((n) => n >= 1).map((n) => ({ value: String(n), label: String(n) }))} />
       )}</Field>
       {/* al sacar o poner el piso, las vigas quedan como están: sólo cambia si hay pallets abajo */}
@@ -357,7 +357,7 @@ function RackStep({ s }: { s: RackStructure }) {
         ? <p className="muted small">Estantería de carga manual: {plural(s.beamLevels, 'estante', 'estantes')} por módulo, cada uno con su piso. Se elige en "Pallet y carga".</p>
         : <Switch label="Pallets en el piso" checked={config.floorStorage}
         onChange={(floorStorage) => update({ floorStorage, levels: floorStorage ? Math.min(L.levels.max, config.levels + 1) : Math.max(1, config.levels - 1) })}
-        hint={config.floorStorage ? `Piso + ${plural(s.beamLevels, 'nivel', 'niveles')}: abajo también van pallets` : `Abajo queda libre · ${plural(s.beamLevels, 'nivel', 'niveles')}`} />}
+        hint={config.floorStorage ? `Piso + ${plural(s.beamLevels, 'viga', 'vigas')}: abajo también van pallets` : `Abajo queda libre · ${plural(s.beamLevels, 'viga', 'vigas')}`} />}
       <BeamHeights s={s} />
       <FrameDefaults s={s} />
       <Kits />
@@ -962,7 +962,7 @@ export function DepotPlate({ depot, area, compact }: { depot: Depot; area: numbe
         <div className="plate__figure"><span className="plate__figure-value">{fmt(depot.positions)}</span><span className="plate__figure-label">Posiciones</span></div>
         <div className="plate__figure"><span className="plate__figure-value">{fmt(depot.layout.rows)}</span><span className="plate__figure-label">Filas de rack</span></div>
         <div className="plate__figure"><span className="plate__figure-value">{fmt(depot.layout.modules)}</span><span className="plate__figure-label">Módulos</span></div>
-        <div className="plate__figure"><span className="plate__figure-value">{fmt(s.beamLevels)}</span><span className="plate__figure-label">{s.config.floorStorage ? 'Niveles + piso' : 'Niveles'}</span></div>
+        <div className="plate__figure"><span className="plate__figure-value">{fmt(s.beamLevels)}</span><span className="plate__figure-label">{s.config.floorStorage ? 'Vigas + piso' : 'Vigas'}</span></div>
       </div>
       <dl className="plate__rows">
         <div className="plate__row"><dt>Superficie</dt><dd>{fmt(Math.round(area))} m²</dd></div>

@@ -104,3 +104,12 @@ export type { PalletType }
 
 /** ¿Ese plano de vigas es un estante de carga manual (sin pallets)? Lo es todo el módulo, o sólo ese nivel. */
 export const manualAt = (c: RackConfiguration, plane: number): boolean => c.loadKind === 'manual' || (plane >= 0 && c.levelLoads?.[plane]?.mode === 'manual')
+
+/** La clave de un pallet en `palletLoads`: su plano de vigas (-1 = el piso) y su lugar en el nivel. */
+export const palletKey = (plane: number, slot: number) => `${plane}:${slot}`
+/** Lo que pesa UN pallet: lo propio de ese pallet, o lo de su nivel, o lo del módulo. */
+export function palletKg(c: Pick<RackConfiguration, 'palletLoads' | 'levelWeights' | 'palletWeight'>, plane: number, slot: number): number {
+  const own = c.palletLoads?.[palletKey(plane, slot)]?.kg
+  if (Number.isFinite(own) && (own as number) > 0) return own as number
+  return plane >= 0 ? c.levelWeights?.[plane] ?? c.palletWeight : c.palletWeight
+}

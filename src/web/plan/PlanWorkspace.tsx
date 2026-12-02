@@ -358,7 +358,7 @@ function RackOverrides({ racks, defaults, onChange, onlyLevels }: { racks: RackP
   const floor = defaults.config?.floorStorage ?? false, f = floor ? 1 : 0
   return (
     <div className="rack-editor__fields">
-      <NumberStepper label={racks.length > 1 ? 'Niveles (todos los elegidos)' : 'Niveles de este rack'} value={beamLevelsOf(levels ?? defaults.levels, floor)} min={1} max={10 - f} step={1}
+      <NumberStepper label={racks.length > 1 ? 'Vigas (todos los elegidos)' : 'Vigas de este rack'} value={beamLevelsOf(levels ?? defaults.levels, floor)} min={1} max={10 - f} step={1}
         onChange={(v) => onChange({ levels: v + f === defaults.levels ? undefined : v + f })}
         hint={levels === undefined ? `Como el resto (${levelsLabel(defaults.levels, floor)})` : `Propio (${levelsLabel(levels, floor)}) · el resto tiene ${levelsLabel(defaults.levels, floor)}`} />
       {!onlyLevels && <NumberStepper label={racks.length > 1 ? 'Altura (todos los elegidos)' : 'Altura de este rack'} meters value={height ?? defaults.height} min={2000} max={16_000} step={500} typedStep={10}

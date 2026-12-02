@@ -48,8 +48,9 @@ interface DesignerState {
   pickedBeam: number | null
   pickBeam(i: number | null): void
   /** La caja tocada en el 3D del módulo: en qué plano de vigas está su pallet (-1 = en el piso) y su número. */
-  pickedBox: { plane: number; n: number } | null
-  pickBox(b: { plane: number; n: number } | null): void
+  /** La caja elegida (n = su número) o, con n = -1, un pallet entero: el del `slot` de ese plano. */
+  pickedBox: { plane: number; n: number; slot?: number } | null
+  pickBox(b: { plane: number; n: number; slot?: number } | null): void
   /** De qué nivel se está editando la carga en el panel (null = la de todos). */
   loadLevel: number | null
   setLoadLevel(k: number | null): void

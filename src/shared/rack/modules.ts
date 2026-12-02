@@ -12,7 +12,7 @@ import { mergeProfiles } from './profiles'
 import type { BeamProfile, RackConfiguration, UprightProfile } from './types'
 
 /** Lo del pallet y la carga, que también es de cada módulo. */
-export const LOAD_KEYS = ['palletTypeId', 'customPallet', 'palletWeight', 'palletsPerModule', 'load', 'levelWeights', 'loadKind', 'levelLoads'] as const
+export const LOAD_KEYS = ['palletTypeId', 'customPallet', 'palletWeight', 'palletsPerModule', 'load', 'levelWeights', 'loadKind', 'levelLoads', 'palletLoads'] as const
 export const SPEC_KEYS = ['width', 'depth', 'height', 'levels', 'floorStorage', 'beamElevations', 'levelBeamIds', 'levelClaws', 'beamLoads', 'uprightId', 'beamId', 'frameDefault', 'accessories', ...LOAD_KEYS] as const
 export type ModuleSpec = NonNullable<RackConfiguration['moduleTypes']>[number]['spec']
 export interface ModuleType { id: string; name: string; spec: ModuleSpec }
@@ -29,7 +29,7 @@ export function specOf(c: RackConfiguration): ModuleSpec {
     // los accesorios y los colores también son de cada módulo
     accessories: c.accessories,
     // y también el pallet y la carga
-    palletTypeId: c.palletTypeId, customPallet: c.customPallet, palletWeight: c.palletWeight, palletsPerModule: c.palletsPerModule, load: c.load, levelWeights: c.levelWeights, loadKind: c.loadKind, levelLoads: c.levelLoads,
+    palletTypeId: c.palletTypeId, customPallet: c.customPallet, palletWeight: c.palletWeight, palletsPerModule: c.palletsPerModule, load: c.load, levelWeights: c.levelWeights, loadKind: c.loadKind, levelLoads: c.levelLoads, palletLoads: c.palletLoads,
   }
 }
 
@@ -39,7 +39,7 @@ export function specOf(c: RackConfiguration): ModuleSpec {
  */
 export function withOwnLoads(c: RackConfiguration): RackConfiguration {
   if (!c.moduleTypes?.some((m) => m.spec.palletWeight === undefined)) return c
-  const mine = { palletTypeId: c.palletTypeId, customPallet: c.customPallet, palletWeight: c.palletWeight, palletsPerModule: c.palletsPerModule, load: c.load, levelWeights: c.levelWeights, loadKind: c.loadKind, levelLoads: c.levelLoads }
+  const mine = { palletTypeId: c.palletTypeId, customPallet: c.customPallet, palletWeight: c.palletWeight, palletsPerModule: c.palletsPerModule, load: c.load, levelWeights: c.levelWeights, loadKind: c.loadKind, levelLoads: c.levelLoads, palletLoads: c.palletLoads }
   return { ...c, moduleTypes: c.moduleTypes.map((m) => (m.spec.palletWeight === undefined ? { ...m, spec: { ...mine, ...m.spec } } : m)) }
 }
 
@@ -65,7 +65,7 @@ function withSpec(c: RackConfiguration, spec: ModuleSpec): RackConfiguration {
   const own = spec.palletWeight !== undefined
   return {
     ...c, beamElevations: undefined, levelBeamIds: undefined, levelClaws: undefined, beamLoads: undefined, uprightId: undefined, beamId: undefined, frameDefault: undefined,
-    ...(own ? { customPallet: undefined, load: undefined, levelWeights: undefined, loadKind: undefined, levelLoads: undefined } : {}),
+    ...(own ? { customPallet: undefined, load: undefined, levelWeights: undefined, loadKind: undefined, levelLoads: undefined, palletLoads: undefined } : {}),
     ...spec, accessories: spec.accessories ?? c.accessories,
   }
 }
@@ -195,8 +195,8 @@ export function patchModuleAccessories(c: RackConfiguration, id: string | undefi
 
 /** Los niveles de un módulo como se cuentan en el rubro: los planos de vigas (el piso no es un nivel). */
 export const beamLevelsOf = (levels: number, floor: boolean): number => Math.max(0, levels - (floor ? 1 : 0))
-/** "piso + 2 niveles" · "3 niveles" (sin pallets en el piso). */
+/** "piso + 2 vigas" · "3 vigas" (sin pallets en el piso). En el rubro se cuentan las vigas, no los niveles. */
 export function levelsLabel(levels: number, floor: boolean): string {
   const n = beamLevelsOf(levels, floor)
-  return `${floor ? 'piso + ' : ''}${n} ${n === 1 ? 'nivel' : 'niveles'}`
+  return `${floor ? 'piso + ' : ''}${n} ${n === 1 ? 'viga' : 'vigas'}`
 }

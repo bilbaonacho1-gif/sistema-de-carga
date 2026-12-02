@@ -370,6 +370,25 @@ describe('carga distinta en cada nivel', () => {
   })
 })
 
+describe('cada pallet con lo suyo', () => {
+  it('un pallet puede tener su propio peso y comentario, sin cambiar a los demás', async () => {
+    const { calculateRackStructure } = await import('./calculateRackStructure')
+    const base: RackConfiguration = { ...DEFAULT_CONFIGURATION, levels: 3, floorStorage: true, positions: 1, palletWeight: 1000 }
+    const plain = calculateRackStructure(base)
+    expect(plain.palletsPerModule).toBe(2)
+    // 2 pallets × 3 niveles × 1000 kg
+    expect(plain.totalCapacity).toBe(6000)
+    // el segundo pallet de la viga de arriba pesa 400 kg y lleva un comentario; uno del piso, 1500
+    const s = calculateRackStructure({ ...base, palletLoads: { '1:1': { kg: 400, note: 'Frágil' }, '-1:0': { kg: 1500 }, 'x': { kg: 5 } as never } })
+    expect(s.config.palletLoads).toEqual({ '1:1': { kg: 400, note: 'Frágil' }, '-1:0': { kg: 1500 } })
+    expect(s.totalCapacity).toBe(6000 - 600 + 500)
+    // el plano más cargado sigue siendo el de 2 × 1000 (el de arriba lleva 1400)
+    expect(s.levelLoad).toBe(2000)
+    // y vuelve a ser como los demás al sacarle lo propio
+    expect(calculateRackStructure({ ...base, palletLoads: {} }).config.palletLoads).toBeUndefined()
+  })
+})
+
 describe('medidas estándar', () => {
   it('un proyecto nuevo arranca con pórticos de 1 m de profundidad y vigas de 2,30 m', async () => {
     expect(DEFAULT_CONFIGURATION.depth).toBe(1000)

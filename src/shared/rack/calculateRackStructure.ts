@@ -8,7 +8,7 @@
  * Una fila se arma tramo por tramo: cada tramo tiene su altura, largo de viga y niveles.
  * Los módulos vecinos comparten el pórtico del medio, que toma la altura mayor.
  */
-import { loadAt, manualAt, stackBoxes } from './load'
+import { loadAt, manualAt, palletKg, stackBoxes } from './load'
 import { levelBackMesh, levelDecking, levelSlats, levelSupportCount, levelSupports, MAX_SLATS, MAX_SUPPORTS, meshByLevel, sanitizeLevels } from './levelAccessories'
 import { buildMaterials } from './bom'
 import {
@@ -41,6 +41,19 @@ const num = (v: unknown) => (typeof v === 'number' ? v : Number(v))
 const range = (v: unknown, r: { min: number; max: number }, fallback = r.min) => clamp(Math.round(num(v)) || fallback, r.min, r.max)
 
 const paint = <T extends string>(v: unknown, fallback: T): PaintColor | T => (PAINT_COLORS.some((c) => c.id === v) ? (v as PaintColor) : fallback)
+
+/** Lo propio de cada pallet, revisado: sólo pesos válidos y comentarios cortos. */
+function sanitizePalletLoads(v: unknown): RackConfiguration['palletLoads'] {
+  if (!v || typeof v !== 'object') return undefined
+  const out: NonNullable<RackConfiguration['palletLoads']> = {}
+  for (const [k, raw] of Object.entries(v as Record<string, { kg?: unknown; note?: unknown }>).slice(0, 200)) {
+    if (!/^-?\d+:\d+$/.test(k) || !raw || typeof raw !== 'object') continue
+    const kg = Number.isFinite(raw.kg) && (raw.kg as number) > 0 ? Math.min(DESIGN_RULES.limits.palletWeight.max, Math.round(raw.kg as number)) : undefined
+    const note = typeof raw.note === 'string' && raw.note.trim() ? raw.note.trim().slice(0, 80) : undefined
+    if (kg !== undefined || note !== undefined) out[k] = { ...(kg !== undefined ? { kg } : {}), ...(note !== undefined ? { note } : {}) }
+  }
+  return Object.keys(out).length ? out : undefined
+}
 
 function sanitizeAccessories(a: Partial<AccessoryConfig> | undefined): AccessoryConfig {
   const x = { ...DEFAULT_ACCESSORIES, ...(a && typeof a === 'object' ? a : {}) }
@@ -138,6 +151,7 @@ export function sanitizeConfiguration(c: RackConfiguration): RackConfiguration {
     loadKind: manual ? 'manual' : undefined,
     // carga propia de algunos niveles: sólo las que traen algo
     levelLoads: !manual && Array.isArray(c.levelLoads) && c.levelLoads.some((l) => l && typeof l === 'object') ? c.levelLoads.slice(0, L.levels.max).map((l) => (l && typeof l === 'object' ? l : null)) : undefined,
+    palletLoads: sanitizePalletLoads(c.palletLoads),
   }
   // un nivel de carga manual siempre lleva piso: si no se le eligió ninguno, de chapa
   if (out.levelLoads?.some((l) => l?.mode === 'manual')) {
@@ -345,7 +359,8 @@ export function calculateRackStructure(
     const nBeams = floor ? sec.levels - 1 : sec.levels
     // carga de cada plano de vigas (cada nivel puede llevar su peso); las vigas van con el más cargado
     // (un estante de carga manual lleva su carga entera, no por pallet)
-    const planeLoads = Array.from({ length: Math.max(1, nBeams) }, (_, k) => (manualAt(config, k) ? 1 : ppm) * weightAt(k))
+    // (cada pallet puede tener su propio peso: el plano lleva la suma de los suyos)
+    const planeLoads = Array.from({ length: Math.max(1, nBeams) }, (_, k) => (manualAt(config, k) ? weightAt(k) : Array.from({ length: ppm }, (_, slot) => palletKg(config, k, slot)).reduce((a, b) => a + b, 0)))
     const levelLoad = Math.max(...planeLoads)
     const planesTotal = nBeams > 0 ? planeLoads.reduce((a, b) => a + b, 0) : 0
     let beam: BeamProfile, beamCapacity: number, beamOk: boolean
@@ -613,8 +628,9 @@ export function calculateRackStructure(
       // (en la fila de atrás de un par los módulos van al revés: se busca el de esa fila)
       const mod = rows[p.row]?.modules[p.module]
       const lv = mod?.levels, cfg = mod?.own?.config ?? config
-      if (!lv?.[p.level]?.hasBeam) return n + cfg.palletWeight
-      return n + weightOf(cfg)(lv.slice(0, p.level).filter((l) => l.hasBeam).length)
+      if (!lv?.[p.level]?.hasBeam) return n + palletKg(cfg, -1, p.slot)
+      const plane = lv.slice(0, p.level).filter((l) => l.hasBeam).length
+      return n + (lv[p.level].manual ? weightOf(cfg)(plane) : palletKg(cfg, plane, p.slot))
     }, 0),
     levelLoad, maxFrameLoad,
     beamCapacity: Math.min(...calcs.map((c) => c.beamCapacity)),
