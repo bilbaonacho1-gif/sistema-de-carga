@@ -19,7 +19,7 @@ import { snapRack } from '../../shared/plan/guides'
 import { isPicked, moveItems, toggleItem } from '../../shared/plan/selection'
 import type { Plan, PlanPoint, PlanSelection, RackPlacement } from '../../shared/plan/types'
 import { fmt } from '../lib/format'
-import { BeamDragContext, RackModel, RackPickContext, SupportDragContext, type PickedPart } from '../three/RackModel'
+import { BeamDragContext, LoadCardsContext, RackModel, RackPickContext, SupportDragContext, type PickedPart } from '../three/RackModel'
 import { pieceDrag } from '../three/pieceDrag'
 import { useDesigner } from '../pages/designer/designerStore'
 import { withSupportPositions } from '../../shared/rack/levelAccessories'
@@ -980,7 +980,7 @@ function PickableRack({ rack, showLoads, all, isolated = false }: { rack: Placed
   return (
     <LightModel.Provider value><RackPickContext.Provider value={value}>
       <SupportDragContext.Provider value={isolated ? supports : null}><BeamDragContext.Provider value={isolated ? beams : null}>
-        <PlacedRackModel rack={rack} showLoads={showLoads} />
+        <LoadCardsContext.Provider value><PlacedRackModel rack={rack} showLoads={showLoads} /></LoadCardsContext.Provider>
       </BeamDragContext.Provider></SupportDragContext.Provider>
     </RackPickContext.Provider></LightModel.Provider>
   )

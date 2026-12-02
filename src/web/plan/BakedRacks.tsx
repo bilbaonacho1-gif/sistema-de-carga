@@ -17,7 +17,7 @@ import type { PlacedRack } from '../../shared/plan/depot'
 import type { RackPlacement } from '../../shared/plan/types'
 import type { RackStructure } from '../../shared/rack/types'
 import { LightModel, StillModel } from '../three/Animated'
-import { RackModel, RackPickContext } from '../three/RackModel'
+import { LoadCardsContext, RackModel, RackPickContext } from '../three/RackModel'
 import { placementMatrix } from './RackInstances'
 
 interface Baked { geometry: THREE.BufferGeometry; material: THREE.Material; cast: boolean; receive: boolean }
@@ -72,7 +72,8 @@ function Oven({ structure, onDone }: { structure: RackStructure; onDone(parts: B
       <LightModel.Provider value>
         <StillModel.Provider value>
           <RackPickContext.Provider value={NO_PICK}>
-            <RackModel structure={structure} />
+            {/* cada carga con su cartel de peso, igual que en el módulo */}
+            <LoadCardsContext.Provider value><RackModel structure={structure} /></LoadCardsContext.Provider>
           </RackPickContext.Provider>
         </StillModel.Provider>
       </LightModel.Provider>

@@ -175,7 +175,7 @@ export function loadCard(weight: string, note: string): { mat: THREE.Material; a
   notes.forEach((t, i) => g.fillText(t, 60, head + 28 + 44 + i * 56, W - 84))
   const map = new THREE.CanvasTexture(cv)
   map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8
-  const out = { mat: new THREE.MeshBasicMaterial({ map, transparent: true, side: THREE.DoubleSide, toneMapped: false }), aspect: W / H }
+  const out = { mat: new THREE.MeshBasicMaterial({ map, alphaTest: 0.5, side: THREE.DoubleSide, toneMapped: false }), aspect: W / H }
   if (cardCache.size > 200) cardCache.clear()
   cardCache.set(key, out)
   return out
