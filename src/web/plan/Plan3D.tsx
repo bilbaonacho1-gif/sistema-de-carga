@@ -13,7 +13,7 @@ import { edges, nearestOnEdge, outlinePolygon, planBounds, pointOnEdge, tangentO
 import type { PlacedRack } from '../../shared/plan/depot'
 import { addObject, moveVertex, updateRect, newId } from '../../shared/plan/edit'
 import { placementRect, type RackModuleSize } from '../../shared/plan/layout'
-import { fitPlacement, freezeRacks, moveRack, moveRackWithin, rackSelection, selectedRackIds, pasteRacks } from '../../shared/plan/racks'
+import { blockedReason, fitPlacement, freezeRacks, isZoneReason, moveRack, moveRackWithin, NO_ZONE, rackSelection, selectedRackIds, pasteRacks } from '../../shared/plan/racks'
 import { snapRack } from '../../shared/plan/guides'
 import { isPicked, moveItems, toggleItem } from '../../shared/plan/selection'
 import type { Plan, PlanPoint, PlanSelection, RackPlacement } from '../../shared/plan/types'
@@ -474,7 +474,10 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
             e.stopPropagation()
             let ids: string[] = []
             const c = pasteCenter(s.clipRacks, at, size, placements)
-            s.commit((pl) => { const r = pasteRacks(freezeRacks(pl, placements), s.clipRacks!, c, size); ids = r.ids; return r.plan })
+            const pasted = pasteRacks(freezeRacks(s.plan, placements), s.clipRacks, c, size)
+            const why = pasted.ids.map((id) => pasted.plan.racks?.find((q) => q.id === id)).map((q) => (q ? blockedReason(pasted.plan, fitPlacement(q, size)) : null)).find(isZoneReason)
+            if (why) { s.setNotice(why === NO_ZONE ? 'Primero marcá una zona de racks: los racks sólo se ubican adentro de una.' : 'Ahí no hay zona de racks: la copia tiene que quedar adentro de una.'); return }
+            s.commit(() => pasted.plan); ids = pasted.ids
             s.select(rackSelection(ids))
           }
           else if (s.tool === 'object' && s.placeObject) {

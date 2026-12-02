@@ -5,12 +5,16 @@ import { DEFAULT_LAYOUT, autoLayout, placementRect, type RackModuleSize } from '
 import { addRack, attachRack, duplicateRack, extendRack, fitPlacement, freezeRacks, joinRacks, moveRack, rackIssues, rotateRack, setRackModules, splitRack, removeRackModule } from './racks'
 import { DEFAULT_CONFIGURATION } from '../rack/technicalSpecs'
 import type { Plan, RackPlacement } from './types'
+import { wholeDepotArea } from './edit'
+/** Depósito rectangular con todo marcado como zona de racks (sin zona no se ubica ningún rack). */
+const zoned = (l: number, w: number) => wholeDepotArea(rectanglePlan(l, w))
+
 
 const size: RackModuleSize = { width: 2700, depth: 1000, upright: 100, backToBackGap: 200 }
 const rack = (o: Partial<RackPlacement> = {}): RackPlacement => fitPlacement({ id: 'a', x: 2000, y: 2000, orientation: 'x', modules: 3, length: 0, depth: 0, pair: false, ...o }, size)
 
 describe('ubicación libre de racks', () => {
-  const plan = rectanglePlan(30_000, 20_000)
+  const plan = zoned(30_000, 20_000)
 
   it('ajusta largo y profundidad al módulo', () => {
     expect(rack().length).toBe(3 * 2700 + 4 * 100)
@@ -76,7 +80,7 @@ describe('ubicación libre de racks', () => {
 
 describe('depósitos grandes', () => {
   it('distribuye, arma y revisa un depósito de 300 × 300 m rápido', () => {
-    const big = rectanglePlan(300_000, 300_000)
+    const big = zoned(300_000, 300_000)
     const t0 = performance.now()
     const auto = autoLayout(big, size, DEFAULT_LAYOUT).placements
     const depot = buildDepot(big, DEFAULT_CONFIGURATION, DEFAULT_LAYOUT)
@@ -96,7 +100,7 @@ describe('depósitos grandes', () => {
 describe('zonas libres y zonas de racks mandan', () => {
   it('un rack no se deja arrastrar a una zona libre: se queda en el borde', async () => {
     const { moveRackWithin } = await import('./racks')
-    const plan = { ...rectanglePlan(40_000, 20_000), zones: [{ id: 'z', x: 20_000, y: 0, w: 10_000, d: 20_000, name: 'Oficinas' }], racks: [rack({ x: 2000, y: 5000 })] }
+    const plan = { ...zoned(40_000, 20_000), zones: [{ id: 'z', x: 20_000, y: 0, w: 10_000, d: 20_000, name: 'Oficinas' }], racks: [rack({ x: 2000, y: 5000 })] }
     // hacia la derecha, adentro de la zona libre: no se mueve
     const r1 = moveRackWithin(plan, 'a', 21_000, 5000, size).racks![0]
     expect(r1.x).toBe(2000)
@@ -127,7 +131,7 @@ describe('zonas libres y zonas de racks mandan', () => {
   it('marcar una zona libre no toca los racks armados a mano: el que queda abajo se avisa', async () => {
     const { usePlan } = await import('../../web/plan/planStore')
     const s = usePlan.getState()
-    s.commit(() => ({ ...rectanglePlan(40_000, 20_000), racks: [rack()] }))
+    s.commit(() => ({ ...zoned(40_000, 20_000), racks: [rack()] }))
     usePlan.getState().commit((p) => ({ ...p, zones: [...p.zones, { id: 'z', x: 0, y: 0, w: 15_000, d: 8000, name: 'Libre' }] }))
     const plan = usePlan.getState().plan
     expect(plan.racks).toHaveLength(1)
@@ -140,7 +144,7 @@ describe('zonas libres y zonas de racks mandan', () => {
 describe('varios racks y medidas propias', () => {
   it('elegir con un recuadro, mover juntos y frenar si uno no entra', async () => {
     const { racksInBox, moveRacksBy } = await import('./racks')
-    const plan = { ...rectanglePlan(40_000, 20_000), zones: [{ id: 'z', x: 0, y: 15_000, w: 40_000, d: 5000, name: 'Libre' }],
+    const plan = { ...zoned(40_000, 20_000), zones: [{ id: 'z', x: 0, y: 15_000, w: 40_000, d: 5000, name: 'Libre' }],
       racks: [rack({ id: 'a', x: 2000, y: 2000 }), rack({ id: 'b', x: 2000, y: 6000 }), rack({ id: 'c', x: 20_000, y: 2000 })] }
     expect(racksInBox(plan.racks, 0, 0, 12_000, 10_000).sort()).toEqual(['a', 'b'])
     const moved = moveRacksBy(plan, ['a', 'b'], 1000, 1000, size)
@@ -151,7 +155,7 @@ describe('varios racks y medidas propias', () => {
   })
 
   it('un rack con altura y niveles propios suma sus posiciones', () => {
-    const plan = { ...rectanglePlan(40_000, 20_000), racks: [rack({ id: 'a' }), rack({ id: 'b', y: 6000 })] }
+    const plan = { ...zoned(40_000, 20_000), racks: [rack({ id: 'a' }), rack({ id: 'b', y: 6000 })] }
     const config = { ...DEFAULT_CONFIGURATION, levels: 3 }
     const antes = buildDepot(plan, config, DEFAULT_LAYOUT).positions
     const alto = { ...plan, racks: [plan.racks[0], { ...plan.racks[1], levels: 5, height: 8000 }] }
@@ -163,7 +167,7 @@ describe('varios racks y medidas propias', () => {
 
 describe('partir y unir racks', () => {
   const size = { width: 2700, depth: 1100, upright: 100, backToBackGap: 200 }
-  const plan = (racks: RackPlacement[]): Plan => ({ ...rectanglePlan(60_000, 20_000), racks })
+  const plan = (racks: RackPlacement[]): Plan => ({ ...zoned(60_000, 20_000), racks })
   const base: RackPlacement = { id: 'a', x: 2000, y: 2000, orientation: 'x', modules: 10, length: 0, depth: 0, pair: true }
 
   it('partir deja dos racks seguidos con los módulos repartidos', () => {
@@ -204,7 +208,7 @@ describe('partir y unir racks', () => {
 
 describe('módulo inicial y módulos de continuación', () => {
   const size = { width: 2700, depth: 1100, upright: 100, backToBackGap: 200 }
-  const plan = (racks: RackPlacement[]): Plan => ({ ...rectanglePlan(60_000, 20_000), racks })
+  const plan = (racks: RackPlacement[]): Plan => ({ ...zoned(60_000, 20_000), racks })
   const one: RackPlacement = { id: 'a', x: 10_000, y: 5000, orientation: 'x', modules: 1, length: 0, depth: 0, pair: false }
 
   it('sumar un módulo al final alarga el rack sin moverlo', () => {
@@ -254,7 +258,7 @@ describe('módulo inicial y módulos de continuación', () => {
 
 describe('sacar un solo módulo de un rack', () => {
   const size = { width: 2700, depth: 1100, upright: 100, backToBackGap: 200 }
-  const plan = (racks: RackPlacement[]): Plan => ({ ...rectanglePlan(60_000, 20_000), racks: racks.map((r) => fitPlacement(r, size)) })
+  const plan = (racks: RackPlacement[]): Plan => ({ ...zoned(60_000, 20_000), racks: racks.map((r) => fitPlacement(r, size)) })
   const base: RackPlacement = { id: 'a', x: 2000, y: 2000, orientation: 'x', modules: 5, length: 0, depth: 0, pair: false }
   it('uno del medio: quedan dos racks, sin mover nada', () => {
     const out = removeRackModule(plan([{ ...base, mods: { 3: { beamId: 'V160' } }, frameHeights: { 4: 8000 } }]), 'a', 2, size)
@@ -276,5 +280,26 @@ describe('sacar un solo módulo de un rack', () => {
   })
   it('con un solo módulo se va el rack', () => {
     expect(removeRackModule(plan([{ ...base, modules: 1 }]), 'a', 0, size).plan.racks).toEqual([])
+  })
+})
+
+describe('los racks sólo se ubican en una zona de racks', () => {
+  const size = { width: 2700, depth: 1100, upright: 100, backToBackGap: 200 }
+  it('sin zona marcada no se ubica ninguno: ni solos ni a mano', async () => {
+    const { autoLayout, DEFAULT_LAYOUT } = await import('./layout')
+    const { addRack, blockedReason, fitPlacement, NO_ZONE, OUT_OF_ZONE } = await import('./racks')
+    const bare = rectanglePlan(40_000, 20_000)
+    expect(autoLayout(bare, size, DEFAULT_LAYOUT).placements).toEqual([])
+    const r = fitPlacement({ id: 'a', x: 5000, y: 5000, orientation: 'x', modules: 3, length: 0, depth: 0, pair: false }, size)
+    expect(blockedReason(bare, r)).toBe(NO_ZONE)
+    expect(addRack(bare, size).id).toBe('')
+    // con una zona: adentro va, afuera no
+    const withZone = { ...bare, rackAreas: [{ id: 'z', x: 2000, y: 2000, w: 20_000, d: 10_000, name: 'Zona A' }] }
+    expect(blockedReason(withZone, r)).toBeNull()
+    expect(blockedReason(withZone, { ...r, x: 26_000 })).toBe(OUT_OF_ZONE)
+    expect(addRack(withZone, size).id).not.toBe('')
+    expect(autoLayout(withZone, size, DEFAULT_LAYOUT).placements.length).toBeGreaterThan(0)
+    // todo el depósito como zona
+    expect(wholeDepotArea(bare).rackAreas).toEqual([expect.objectContaining({ x: 0, y: 0, w: 40_000, d: 20_000 })])
   })
 })

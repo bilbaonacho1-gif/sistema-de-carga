@@ -5,6 +5,7 @@
  * cuántos racks entran en ESE depósito (filas, pasillos, columnas y zonas) y todo lo demás
  * (materiales, presupuesto) sale del depósito completo.
  */
+import { wholeDepotArea } from '../shared/plan/edit'
 import { BraceEditor } from '../web/plan/BraceEditor'
 import { loadTopOf } from '../shared/plan/braces'
 import { AlertTriangle, BookmarkPlus, Eye, Printer, Save, ChevronLeft, ClipboardPaste, ChevronRight, Download, Lightbulb, Mail, Phone, Plus, Trash2 } from 'lucide-react'
@@ -48,7 +49,7 @@ const kg = (n: number) => `${fmt(n)} kg`
 const META: Record<FlowStep, { title: string; short: string; help: string }> = {
   deposito: { title: 'Tu depósito', short: 'Depósito', help: 'Dibujá el lugar: contorno, columnas, portones y las zonas donde no van racks. Si ya sabés dónde van los racks y los pasillos, marcalos con "Zona de racks" y "Pasillo". Todo lo demás se calcula a partir de este plano.' },
   rack: { title: 'Los módulos', short: 'Módulos', help: 'Acá creás los módulos del proyecto (A, B, C…), cada uno con sus medidas, sus vigas, sus pórticos, sus perfiles, su pallet y su carga (cada nivel puede llevar la suya). Quedan guardados en el proyecto. Después, en Distribución, elegís cuál va en cada lugar y los copiás.' },
-  distribucion: { title: 'Cuántos racks entran', short: 'Distribución', help: 'Armá los racks desde un módulo inicial: lo ponés en el plano, le sumás módulos y lo copiás y pegás donde quieras. Si preferís, el sistema también llena el depósito solo.' },
+  distribucion: { title: 'Cuántos racks entran', short: 'Distribución', help: 'Primero marcá la zona de racks: los racks sólo se ubican adentro de una. Después armalos desde un módulo inicial (lo ponés, le sumás módulos, lo copiás y pegás) o dejá que el sistema llene la zona solo.' },
   resumen: { title: 'Resumen y materiales', short: 'Resumen', help: 'El depósito completo: racks, posiciones y todas las piezas. Acá se baja la lista de materiales; el plano sale del panel "Exportar".' },
 }
 
@@ -602,6 +603,32 @@ function FrameDefaults({ s }: { s: RackStructure }) {
 
 /* ------------------------------ 4. Distribución ------------------------------ */
 
+/**
+ * Las zonas de racks. Los racks sólo se ubican adentro de una: sin ninguna marcada, acá se pide
+ * marcarla (arrastrando en el plano, o todo el depósito de una); con zonas, queda una línea para sumar otra.
+ */
+function RackZones() {
+  const { plan, commit, tool, setTool, setView3d, select } = usePlan()
+  const n = plan.rackAreas?.length ?? 0
+  const marking = tool === 'area'
+  const mark = () => { if (marking) { setTool('select'); return } setView3d(false); select(null); setTool('area') }
+  const whole = () => { commit((p) => wholeDepotArea(p)); setTool('select') }
+  if (!n) return (
+    <div className="zone-need" role="status">
+      <strong><AlertTriangle size={15} aria-hidden /> Primero marcá la zona de racks</strong>
+      <p>Los racks sólo se ubican adentro de una zona de racks. Sin zona marcada, no se ubica ninguno.</p>
+      <Button variant="primary" icon={Plus} block onClick={mark}>{marking ? 'Arrastrá la zona en el plano… (Esc termina)' : 'Marcar una zona de racks'}</Button>
+      <Button block onClick={whole}>Todo el depósito es zona de racks</Button>
+    </div>
+  )
+  return (
+    <div className="zone-have">
+      <span><b>{n}</b> {n === 1 ? 'zona de racks marcada' : 'zonas de racks marcadas'}</span>
+      <button type="button" className={`link-btn${marking ? ' is-on' : ''}`} onClick={mark}>{marking ? 'Arrastrala en el plano…' : '+ Marcar otra'}</button>
+    </div>
+  )
+}
+
 function LayoutStep({ depot }: { depot: Depot }) {
   const { layout, setLayout, plan, commit, select, multi, setMulti, tool, setTool, rackDrawPair, setRackDrawPair, clipRacks, markArea, areaType, selection } = usePlan()
   const config = useDesigner((s) => s.config)
@@ -615,9 +642,10 @@ function LayoutStep({ depot }: { depot: Depot }) {
   const { rackType, setRackType } = usePlan()
   const pick = rackType && mods.some((m) => m.id === rackType) ? rackType : mods[0].id
   const add = () => {
-    let id = ''
-    commit((p) => { const r = addRack(freezeRacks(p, depot.layout.placements), moduleSize(config).size); id = r.id; return r.plan })
-    if (id) select({ kind: 'rack', id })
+    const r = addRack(freezeRacks(plan, depot.layout.placements), moduleSize(config).size)
+    if (!r.id) { usePlan.getState().setNotice('No queda lugar para otro rack adentro de las zonas de racks. Agrandá una zona o marcá otra.'); return }
+    commit(() => r.plan)
+    select({ kind: 'rack', id: r.id })
   }
   const results = (
     <>
@@ -658,9 +686,21 @@ function LayoutStep({ depot }: { depot: Depot }) {
     )}</Field>
   )
 
+  // los racks sólo se ubican adentro de una zona de racks: sin ninguna, primero hay que marcarla
+  if (!plan.rackAreas?.length) return (
+    <div className="cot-fields">
+      <RackZones />
+      {depot.layout.placements.length > 0 && <>
+        <p className="note note--amber">Hay {plural(depot.layout.placements.length, 'rack puesto', 'racks puestos')} sin zona de racks. Marcá la zona donde están (o todo el depósito) y dejan de figurar con problemas.</p>
+        {results}
+      </>}
+    </div>
+  )
+
   if (depot.manual) return (
     <div className="cot-fields">
       {mode}
+      <RackZones />
       <ol className="mod-steps">
         <li><b>{mods.length > 1 ? 'Elegí el módulo y ponelo' : 'Poné el módulo inicial'}</b> tocando el plano donde va.</li>
         <li><b>Sumale módulos adicionales</b> con el <i>+</i> de cada punta.</li>
@@ -704,6 +744,7 @@ function LayoutStep({ depot }: { depot: Depot }) {
   return (
     <div className="cot-fields">
       {mode}
+      <RackZones />
       {mods.length > 1 && (() => {
         const areas = plan.rackAreas ?? []
         const whole = layout.type && mods.some((m) => m.id === layout.type) ? layout.type : mods[0].id

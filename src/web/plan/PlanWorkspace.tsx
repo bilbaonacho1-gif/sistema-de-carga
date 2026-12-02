@@ -7,7 +7,7 @@ import { AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Box, Lock, Lo
 import { rackNames } from './PlanNotes'
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import type { PlacedRack } from '../../shared/plan/depot'
-import { removeItem, removeVertex } from '../../shared/plan/edit'
+import { removeItem, removeVertex, setEdgeHeight } from '../../shared/plan/edit'
 import { removeItems } from '../../shared/plan/selection'
 import { duplicateWithin, fitPlacement, freezeRacks, joinRacks, mapRacks, rackSelection, removeRacks, selectedRackIds, guarded, moveRack, rotateRack, setRackModules, setRackPair, splitRack, typeOf } from '../../shared/plan/racks'
 import { outlinePolygon, planBounds, pointInPolygon } from '../../shared/plan/geometry'
@@ -34,6 +34,13 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
   const placing = tool === 'symbol' && (symbolKind === 'persona' || symbolKind === 'autoelevador') ? symbolKind : null
   // herramienta Arriostre: se prende y se tocan racks (del lado del pasillo) para poner o sacar arriostres
   const braceNote = usePlan((s) => s.braceNote)
+  // aviso corto arriba del plano: se va solo a los 6 segundos
+  const notice = usePlan((s) => s.notice)
+  useEffect(() => {
+    if (!notice) return
+    const t = setTimeout(() => usePlan.getState().setNotice(null), 6000)
+    return () => clearTimeout(t)
+  }, [notice])
   const braceTool = () => { usePlan.getState().setBraceNote(null); setTool(tool === 'brace' ? 'select' : 'brace'); setWalk(null) }
   const place = (kind: 'persona' | 'autoelevador') => { if (placing === kind) setTool('select'); else { setSymbolKind(kind); setTool('symbol'); setWalk(null) } }
   // vista a pie: arranca en un lugar libre (un pasillo) cerca del centro, mirando a lo largo
@@ -131,6 +138,7 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
           </div>
         </>}
         {placing && <p className="plan-stage__hint plan-stage__hint--place">Tocá el piso donde va {placing === 'persona' ? 'la persona' : 'el autoelevador'}{view3d ? '' : ' (después miralo en 3D)'} · Esc termina</p>}
+        {notice && <p className="plan-stage__notice" role="alert"><AlertTriangle size={15} aria-hidden /> {notice}</p>}
         {tool === 'brace' && <p className="plan-stage__hint plan-stage__hint--place">{braceNote ?? 'Tocá un rack del lado del pasillo, donde va el arriostre: se pone hasta el rack de enfrente. Tocá de nuevo ahí para sacarlo'} · Esc termina</p>}
         {tool === 'rackpaste' && view3d && <p className="plan-stage__hint plan-stage__hint--place">Tocá el piso donde va la copia · Esc termina</p>}
         {tool === 'object' && view3d && <p className="plan-stage__hint plan-stage__hint--place">Tocá el piso donde va el objeto (podés poner varios) · Esc termina</p>}
@@ -179,7 +187,9 @@ function freeSpot(plan: Plan, racks: RackPlacement[]): { x: number; y: number } 
 
 /** Borra lo seleccionado (los racks automáticos se copian al plano antes de borrar uno). */
 function removeSelection(p: Plan, sel: PlanSelection, layer?: PlanRackLayer): Plan {
-  if (!sel || sel.kind === 'edge') return p
+  if (!sel) return p
+  // una pared del contorno: se elimina (queda sin pared de ese lado)
+  if (sel.kind === 'edge') return setEdgeHeight(p, sel.index, 0)
   if (sel.kind === 'vertex') return removeVertex(p, sel.index)
   if (sel.kind === 'rack' || sel.kind === 'racks') return removeRacks(freezeRacks(p, layer?.racks ?? []), selectedRackIds(sel))
   if (sel.kind === 'many') return removeItems(p, sel.items, layer?.racks ?? [])
@@ -209,7 +219,7 @@ function useKeys3d(active: boolean, layer?: PlanRackLayer, racks?: PlacedRack[])
         const pr = racks?.find((x) => x.placement.id === s.piece!.rack)
         if (pr) removePickedPiece(s.piece, layer, pr.structure)
       }
-      else if ((e.key === 'Delete' || e.key === 'Backspace') && s.selection && s.selection.kind !== 'edge') {
+      else if ((e.key === 'Delete' || e.key === 'Backspace') && s.selection) {
         e.preventDefault()
         const sel = s.selection
         s.commit((p) => removeSelection(p, sel, layer))

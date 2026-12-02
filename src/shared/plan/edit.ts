@@ -171,6 +171,18 @@ export function removeItem(plan: Plan, kind: 'column' | 'wall' | 'door' | 'zone'
   }
 }
 
+/* ------------------------------ Zona de racks de todo el depósito ------------------------------ */
+
+/** Marca todo el depósito como zona de racks (el rectángulo que lo contiene: lo que cae fuera de las paredes no cuenta). */
+export function wholeDepotArea(plan: Plan, type?: string): Plan {
+  const pts = plan.outline.points
+  if (pts.length < 3) return plan
+  const x0 = Math.min(...pts.map((p) => p.x)), y0 = Math.min(...pts.map((p) => p.y))
+  const x1 = Math.max(...pts.map((p) => p.x)), y1 = Math.max(...pts.map((p) => p.y))
+  const list = plan.rackAreas ?? []
+  return { ...plan, rackAreas: [...list, { id: newId('a'), x: x0, y: y0, w: x1 - x0, d: y1 - y0, name: `Zona ${String.fromCharCode(65 + Math.min(25, list.length))}`, ...(type ? { type } : {}) }] }
+}
+
 /* ------------------------------ Arriostres ------------------------------ */
 
 /** Las dos columnas de un pórtico exactamente a `h` (sin alturas propias distintas); sin `h`, como el resto del rack. */

@@ -7,6 +7,10 @@ import type { RackPlacement } from '../plan/types'
 import { activeModuleId, addModule, addSavedModule, configFor, moduleList, packModule, readSavedModule, removeModule, renameModule, selectModule, withOwnLoads } from './modules'
 import type { RackConfiguration } from './types'
 import { DEFAULT_CONFIGURATION } from './technicalSpecs'
+import { wholeDepotArea } from '../plan/edit'
+/** Depósito rectangular con todo marcado como zona de racks (sin zona no se ubica ningún rack). */
+const zoned = (l: number, w: number) => wholeDepotArea(rectanglePlan(l, w))
+
 
 const rack = (over: Partial<RackPlacement> = {}): RackPlacement => ({ id: 'r1', x: 2000, y: 2000, orientation: 'x', modules: 3, length: 0, depth: 0, pair: false, ...over })
 
@@ -73,7 +77,7 @@ describe('módulos del proyecto (A, B, C…)', () => {
   it('el depósito se llena con el módulo elegido, o cada zona con el suyo', () => {
     let c = addModule(DEFAULT_CONFIGURATION)
     c = { ...c, width: 1800, height: 8000 }                  // B: más corto y más alto
-    const plan = { ...rectanglePlan(40_000, 20_000), wallHeight: 12_000 }
+    const plan = { ...zoned(40_000, 20_000), wallHeight: 12_000 }
     const all = buildDepot({ ...plan, racks: undefined }, c, DEFAULT_LAYOUT)
     expect(all.layout.placements.every((p) => p.type === 'A')).toBe(true)
     const withB = buildDepot({ ...plan, racks: undefined }, c, { ...DEFAULT_LAYOUT, type: 'B' })
@@ -94,9 +98,9 @@ describe('módulos del proyecto (A, B, C…)', () => {
     const size = moduleSize(c).size
     const first = fitPlacement(rack({ id: 'a', modules: 2 }), size)
     const next = (type?: string) => fitPlacement(rack({ id: 'b', modules: 2, x: first.x + first.length + 100, ...(type ? { type } : {}) }), size)
-    expect(attachRack({ ...rectanglePlan(60_000, 20_000), racks: [first, next()] }, 'b', size)).not.toBeNull()
-    expect(attachRack({ ...rectanglePlan(60_000, 20_000), racks: [first, next('A')] }, 'b', size)).not.toBeNull()
-    expect(attachRack({ ...rectanglePlan(60_000, 20_000), racks: [first, next('B')] }, 'b', size)).toBeNull()
+    expect(attachRack({ ...zoned(60_000, 20_000), racks: [first, next()] }, 'b', size)).not.toBeNull()
+    expect(attachRack({ ...zoned(60_000, 20_000), racks: [first, next('A')] }, 'b', size)).not.toBeNull()
+    expect(attachRack({ ...zoned(60_000, 20_000), racks: [first, next('B')] }, 'b', size)).toBeNull()
   })
 
   it('renombrar y borrar: siempre queda uno, y los racks del borrado pasan al primero', () => {
@@ -159,7 +163,7 @@ describe('la capacidad del depósito con módulos de distinta carga', () => {
     let c: RackConfiguration = { ...DEFAULT_CONFIGURATION, palletWeight: 1000, palletsPerModule: 2, floorStorage: true, levels: 3 }
     c = addModule(c)
     c = { ...c, palletWeight: 400, palletsPerModule: 3 }
-    const plan = { ...rectanglePlan(30000, 20000), racks: [rack({ id: 'a', type: 'A', modules: 2 }), rack({ id: 'b', type: 'B', y: 8000, modules: 1 })] }
+    const plan = { ...zoned(30000, 20000), racks: [rack({ id: 'a', type: 'A', modules: 2 }), rack({ id: 'b', type: 'B', y: 8000, modules: 1 })] }
     const depot = buildDepot(plan, c, DEFAULT_LAYOUT)
     const [ra, rb] = depot.racks
     expect(ra.structure.config.palletWeight).toBe(1000)

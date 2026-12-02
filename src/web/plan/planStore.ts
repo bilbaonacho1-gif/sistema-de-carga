@@ -69,6 +69,9 @@ interface PlanState {
   tool: PlanTool
   /** Lo que pasó con el último toque de la herramienta Arriostre (se muestra arriba del plano). */
   braceNote: string | null
+  /** Aviso corto arriba del plano (por ejemplo, por qué no se pudo poner un rack). Se borra solo. */
+  notice: string | null
+  setNotice(n: string | null): void
   setBraceNote(n: string | null): void
   selection: PlanSelection
   /** Puntos del contorno o de la pared que se está dibujando. */
@@ -172,6 +175,8 @@ export const usePlan = create<PlanState>()(
       future: [],
       braceNote: null,
       setBraceNote: (braceNote) => set({ braceNote }),
+      notice: null,
+      setNotice: (notice) => set({ notice }),
       tool: 'select',
       selection: null,
       draft: [],

@@ -149,8 +149,8 @@ const swapBox = (b: Box): Box => ({ x0: b.y0, y0: b.x0, x1: b.y1, y1: b.x1 })
 const EMPTY: LayoutResult = { placements: [], rows: 0, modules: 0 }
 
 /**
- * Calcula la distribución de racks en el depósito. Si el plano tiene zonas de racks, llena sólo
- * esas zonas; los pasillos marcados a mano se respetan siempre.
+ * Calcula la distribución de racks en el depósito: sólo adentro de las zonas de racks marcadas (sin
+ * ninguna zona, no se ubica ningún rack). Los pasillos marcados a mano se respetan siempre.
  */
 export function autoLayout(plan: Plan, size: RackModuleSize, opt: LayoutOptions): LayoutResult {
   if (plan.outline.points.length < 3 || size.width <= 0 || size.depth <= 0) return EMPTY
@@ -161,10 +161,9 @@ export function autoLayout(plan: Plan, size: RackModuleSize, opt: LayoutOptions)
     const t = type ? size.types?.[type] : undefined
     return { type: t ? type : undefined, size: t ? { ...size, ...t } : size }
   }
-  const placements = areas.length
-    ? areas.flatMap((a, i) => { const w = withType(a.type); return layoutRegion(plan, w.size, { ...opt, orientation: a.orientation ?? opt.orientation },
-      { x0: a.x, y0: a.y, x1: a.x + a.w, y1: a.y + a.d }, `z${i + 1}-`, w.type) })
-    : layoutRegion(plan, withType(undefined).size, opt, null, '', withType(undefined).type)
+  if (!areas.length) return EMPTY
+  const placements = areas.flatMap((a, i) => { const w = withType(a.type); return layoutRegion(plan, w.size, { ...opt, orientation: a.orientation ?? opt.orientation },
+    { x0: a.x, y0: a.y, x1: a.x + a.w, y1: a.y + a.d }, `z${i + 1}-`, w.type) })
   return {
     placements,
     rows: placements.reduce((n, p) => n + (p.pair ? 2 : 1), 0),

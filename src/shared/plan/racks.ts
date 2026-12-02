@@ -98,32 +98,26 @@ export function setRackPair(plan: Plan, id: string, pair: boolean): Plan {
 }
 
 /**
- * Rack nuevo: en el primer lugar libre más cerca del centro de la zona de racks (o del depósito si no
- * hay zonas), sin pisar zonas libres, pasillos ni otros racks.
+ * Rack nuevo: en el primer lugar libre más cerca del centro de una zona de racks, sin pisar zonas
+ * libres, pasillos ni otros racks. Si no hay zona de racks, o no queda lugar en ninguna, no se pone
+ * (devuelve id vacío y el plano como estaba).
  */
 export function addRack(plan: Plan, size: RackModuleSize, modules = 5): { plan: Plan; id: string } {
   const id = newId('r')
   const base = fitPlacement({ id, x: 0, y: 0, orientation: 'x', modules, length: 0, depth: 0, pair: false }, size)
-  const spot = findSpot(plan, base, size)
-  const r = spot ?? { ...base, ...centerOf(plan, base) }
-  return { plan: { ...plan, racks: [...(plan.racks ?? []), r] }, id }
-}
-
-function centerOf(plan: Plan, r: RackPlacement): { x: number; y: number } {
-  const pts = plan.outline.points
-  const cx = pts.reduce((n, p) => n + p.x, 0) / Math.max(1, pts.length)
-  const cy = pts.reduce((n, p) => n + p.y, 0) / Math.max(1, pts.length)
-  const b = placementRect(r)
-  return { x: Math.round(cx - b.w / 2), y: Math.round(cy - b.h / 2) }
+  // de 5 módulos para abajo, hasta que entre
+  for (let m = modules; m >= 1; m--) {
+    const spot = findSpot(plan, fitPlacement({ ...base, modules: m }, size), size)
+    if (spot) return { plan: { ...plan, racks: [...(plan.racks ?? []), spot] }, id }
+  }
+  return { plan, id: '' }
 }
 
 /** Primer lugar donde el rack entra (sin pisar nada ni a otro rack), buscando desde el centro. */
 function findSpot(plan: Plan, r: RackPlacement, size: RackModuleSize): RackPlacement | null {
   const pts = plan.outline.points
   if (pts.length < 3) return null
-  const regions = plan.rackAreas?.length
-    ? plan.rackAreas.map((a) => ({ x0: a.x, y0: a.y, x1: a.x + a.w, y1: a.y + a.d }))
-    : [{ x0: Math.min(...pts.map((p) => p.x)), y0: Math.min(...pts.map((p) => p.y)), x1: Math.max(...pts.map((p) => p.x)), y1: Math.max(...pts.map((p) => p.y)) }]
+  const regions = (plan.rackAreas ?? []).map((a) => ({ x0: a.x, y0: a.y, x1: a.x + a.w, y1: a.y + a.d }))
   const others = (plan.racks ?? []).map((o) => placementRect(fitPlacement(o, size)))
   for (const g of regions) {
     const b = placementRect(r)
@@ -144,18 +138,25 @@ function findSpot(plan: Plan, r: RackPlacement, size: RackModuleSize): RackPlace
 
 /* ------------------------------ Dónde puede ir un rack ------------------------------ */
 
+export const NO_ZONE = 'No hay una zona de racks marcada'
+export const OUT_OF_ZONE = 'Fuera de la zona de racks'
+/** ¿El motivo es que el rack no está en una zona de racks? (ahí directamente no se ubica) */
+export const isZoneReason = (why: string | null | undefined) => why === NO_ZONE || why === OUT_OF_ZONE
+
 /**
  * Por qué un rack NO puede ir donde está (o null si puede): tiene que quedar adentro del depósito,
- * fuera de las zonas libres y de los pasillos y, si hay zonas de racks, adentro de una.
+ * fuera de las zonas libres y de los pasillos y adentro de una zona de racks.
  */
 export function blockedReason(plan: Plan, r: RackPlacement, poly = plan.outline.points.length >= 3 ? outlinePolygon(plan.outline, 200) : null): string | null {
   const b = placementRect(r)
   if (poly && !rectInside(b, poly)) return 'Queda fuera del depósito'
   if (plan.zones.some((z) => overlap(b, { x: z.x, y: z.y, w: z.w, h: z.d }))) return 'Pisa una zona libre'
   if ((plan.aisles ?? []).some((a) => overlap(b, { x: a.x, y: a.y, w: a.w, h: a.d }))) return 'Pisa un pasillo'
+  // los racks sólo van adentro de una zona de racks: sin zonas marcadas, no van en ningún lado
   const areas = plan.rackAreas ?? []
-  if (areas.length && !areas.some((a) => b.x >= a.x - TOL && b.y >= a.y - TOL && b.x + b.w <= a.x + a.w + TOL && b.y + b.h <= a.y + a.d + TOL))
-    return 'Fuera de la zona de racks'
+  if (!areas.length) return NO_ZONE
+  if (!areas.some((a) => b.x >= a.x - TOL && b.y >= a.y - TOL && b.x + b.w <= a.x + a.w + TOL && b.y + b.h <= a.y + a.d + TOL))
+    return OUT_OF_ZONE
   return null
 }
 

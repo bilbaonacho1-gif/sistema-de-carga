@@ -3,6 +3,7 @@
  * Revisa el depósito, explica cómo se usa, sugiere mejoras y arma cosas con pedidos simples
  * ("depósito de 30 por 20 con racks de 6 m"). La lógica está en shared/assistant.
  */
+import { wholeDepotArea } from '../shared/plan/edit'
 import { LifeBuoy, Send, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { applyShapes, describeOrder, FAQS, findFaq, intentOf, parseOrder, plain, suggestions, withBeams, type Order, type SuggestionAction } from '../shared/assistant'
@@ -85,7 +86,7 @@ function applySuggestion(a: SuggestionAction): string {
   if (a.kind === 'layout') { s.setLayout(a.patch); goTo('distribucion') }
   else if (a.kind === 'config') { d.update({ ...a.patch, beamElevations: undefined }) }
   else if (a.kind === 'accessories') d.updateAccessories(a.patch)
-  else { s.commit((pl) => ({ ...pl, racks: undefined })); goTo('distribucion') }
+  else { s.commit((pl) => ({ ...(pl.rackAreas?.length ? pl : wholeDepotArea(pl)), racks: undefined })); goTo('distribucion') }
   return `Listo. ${total()}`
 }
 
@@ -150,7 +151,7 @@ function applyOrder(o: Order, text = ''): string {
   if (o.aisle || o.endGap !== undefined || o.orientation) s.setLayout({ ...(o.aisle ? { aisle: o.aisle } : {}), ...(o.endGap !== undefined ? { endGap: o.endGap } : {}), ...(o.orientation ? { orientation: o.orientation } : {}) })
   if (o.accessories) d.updateAccessories(o.accessories)
   const canFill = o.fill && (o.depot || hadDepot)
-  if (canFill) usePlan.getState().commit((pl) => ({ ...pl, racks: undefined }))
+  if (canFill) usePlan.getState().commit((pl) => ({ ...(pl.rackAreas?.length ? pl : wholeDepotArea(pl)), racks: undefined }))
   // se va a la pantalla donde se ve el cambio
   const inPlan = canFill || one || o.aisle || o.endGap !== undefined || o.orientation || o.pair !== undefined
   const inRack = hasRackChange(o) || o.frame || o.accessories || o.floorStorage !== undefined || o.palletWeight

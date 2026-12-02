@@ -4,6 +4,7 @@ import { buildDepot } from './plan/depot'
 import { rectanglePlan } from './plan/geometry'
 import { DEFAULT_LAYOUT } from './plan/layout'
 import { DEFAULT_CONFIGURATION } from './rack/technicalSpecs'
+import { wholeDepotArea } from './plan/edit'
 
 describe('ayudante: entender un pedido escrito', () => {
   it('lee el depósito, el alto, los niveles y que lo llene', () => {
@@ -136,7 +137,7 @@ describe('ayudante: sugerencias', () => {
     const plan = { ...rectanglePlan(40_000, 25_000), wallHeight: 10_000, racks: [] }
     const empty = suggestions(plan, DEFAULT_CONFIGURATION, DEFAULT_LAYOUT, buildDepot(plan, DEFAULT_CONFIGURATION, DEFAULT_LAYOUT))
     expect(empty[0].action).toEqual({ kind: 'fill' })
-    const auto = { ...plan, racks: undefined }
+    const auto = { ...wholeDepotArea(plan), racks: undefined }
     const full = suggestions(auto, DEFAULT_CONFIGURATION, DEFAULT_LAYOUT, buildDepot(auto, DEFAULT_CONFIGURATION, DEFAULT_LAYOUT))
     const up = full.find((s) => s.action?.kind === 'config')
     expect(up?.action).toEqual({ kind: 'config', patch: { height: 9700, levels: DEFAULT_CONFIGURATION.levels + 1 } })

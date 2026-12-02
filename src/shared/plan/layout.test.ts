@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { rectanglePlan } from './geometry'
 import { autoLayout, DEFAULT_LAYOUT, placementRect, type RackModuleSize } from './layout'
+import { wholeDepotArea } from './edit'
+/** Depósito rectangular con todo marcado como zona de racks (sin zona no se ubica ningún rack). */
+const zoned = (l: number, w: number) => wholeDepotArea(rectanglePlan(l, w))
+
 
 const rack: RackModuleSize = { width: 2700, depth: 1100, upright: 80, backToBackGap: 200 }
 
 describe('distribución automática', () => {
   it('el depósito del plano de AutoCAD: fila simple, 9 dobles y fila simple', () => {
     // 42.100 × 41.788 mm, filas a lo largo de los 41.788 mm, pasillos de 1.800 mm
-    const plan = rectanglePlan(42_100, 41_788)
+    const plan = zoned(42_100, 41_788)
     const r = autoLayout(plan, rack, { ...DEFAULT_LAYOUT, orientation: 'y', aisle: 1800, wallGap: 0, endGap: 1000 })
     expect(r.placements.map((p) => (p.pair ? 2 : 1))).toEqual([1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1])
     expect(r.rows).toBe(20)
@@ -23,7 +27,7 @@ describe('distribución automática', () => {
   })
 
   it('una columna en el camino parte la fila en dos', () => {
-    const plan = rectanglePlan(30_000, 10_000)
+    const plan = zoned(30_000, 10_000)
     const opt = { ...DEFAULT_LAYOUT, endGap: 1500 }
     const libre = autoLayout(plan, rack, opt)
     plan.columns = [{ id: 'c1', x: 15_000, y: 900, shape: 'rect', w: 400, d: 400 }]
@@ -35,7 +39,7 @@ describe('distribución automática', () => {
   })
 
   it('no pone racks en una zona libre', () => {
-    const plan = rectanglePlan(30_000, 20_000)
+    const plan = zoned(30_000, 20_000)
     plan.zones = [{ id: 'z', x: 0, y: 0, w: 30_000, d: 6000, name: 'Oficinas' }]
     const r = autoLayout(plan, rack, DEFAULT_LAYOUT)
     expect(r.placements.length).toBeGreaterThan(0)
@@ -43,7 +47,7 @@ describe('distribución automática', () => {
   })
 
   it('las filas pueden ir a lo largo o a lo ancho', () => {
-    const plan = rectanglePlan(40_000, 20_000)
+    const plan = zoned(40_000, 20_000)
     const largo = autoLayout(plan, rack, { ...DEFAULT_LAYOUT, orientation: 'x' })
     const ancho = autoLayout(plan, rack, { ...DEFAULT_LAYOUT, orientation: 'y' })
     expect(largo.placements[0].length).toBeGreaterThan(ancho.placements[0].length)
@@ -51,7 +55,7 @@ describe('distribución automática', () => {
   })
 
   it('en un depósito con forma de L no hay racks afuera', () => {
-    const plan = rectanglePlan(20_000, 20_000)
+    const plan = zoned(20_000, 20_000)
     plan.outline = { points: [{ x: 0, y: 0 }, { x: 20_000, y: 0 }, { x: 20_000, y: 10_000 }, { x: 10_000, y: 10_000 }, { x: 10_000, y: 20_000 }, { x: 0, y: 20_000 }], sags: [0, 0, 0, 0, 0, 0] }
     const r = autoLayout(plan, rack, DEFAULT_LAYOUT)
     for (const p of r.placements) {
@@ -72,7 +76,7 @@ describe('zonas de racks y pasillos dibujados', () => {
     b.x >= z.x && b.y >= z.y && b.x + b.w <= z.x + z.w && b.y + b.h <= z.y + z.d
 
   it('con zonas de racks, sólo se llenan esas zonas', () => {
-    const plan = rectanglePlan(60_000, 40_000)
+    const plan = zoned(60_000, 40_000)
     const z1 = { id: 'a1', x: 2000, y: 2000, w: 25_000, d: 15_000, name: 'Zona A' }
     const z2 = { id: 'a2', x: 32_000, y: 20_000, w: 20_000, d: 15_000, name: 'Zona B', orientation: 'y' as const }
     plan.rackAreas = [z1, z2]
@@ -84,11 +88,14 @@ describe('zonas de racks y pasillos dibujados', () => {
     expect(enA.every((p) => inside(placementRect(p), z1) && p.orientation === 'x')).toBe(true)
     expect(enB.every((p) => inside(placementRect(p), z2) && p.orientation === 'y')).toBe(true)
     // todo el depósito entra mucho más que las dos zonas
-    expect(autoLayout({ ...plan, rackAreas: [] }, rack, DEFAULT_LAYOUT).modules).toBeGreaterThan(r.modules)
+    // todo el depósito como zona: entran más
+    expect(autoLayout(zoned(60_000, 40_000), rack, DEFAULT_LAYOUT).modules).toBeGreaterThan(r.modules)
+    // sin ninguna zona de racks no se ubica nada
+    expect(autoLayout({ ...plan, rackAreas: [] }, rack, DEFAULT_LAYOUT).modules).toBe(0)
   })
 
   it('un pasillo que cruza las filas las corta', () => {
-    const plan = rectanglePlan(40_000, 20_000)
+    const plan = zoned(40_000, 20_000)
     plan.aisles = [{ id: 'p', x: 18_000, y: 0, w: 4000, d: 20_000 }]
     const r = autoLayout(plan, rack, DEFAULT_LAYOUT)
     for (const p of r.placements) {
@@ -99,7 +106,7 @@ describe('zonas de racks y pasillos dibujados', () => {
   })
 
   it('un pasillo a lo largo de las filas reparte las filas a cada lado, con pares pegados al pasillo', () => {
-    const plan = rectanglePlan(40_000, 30_000)
+    const plan = zoned(40_000, 30_000)
     plan.aisles = [{ id: 'p', x: 0, y: 14_000, w: 40_000, d: 4000 }]
     const r = autoLayout(plan, rack, DEFAULT_LAYOUT)
     for (const p of r.placements) {
@@ -113,7 +120,7 @@ describe('zonas de racks y pasillos dibujados', () => {
 
   it('un rack que pisa un pasillo se marca', async () => {
     const { rackIssues } = await import('./racks')
-    const plan = rectanglePlan(40_000, 20_000)
+    const plan = zoned(40_000, 20_000)
     plan.aisles = [{ id: 'p', x: 10_000, y: 0, w: 3000, d: 20_000 }]
     const issues = rackIssues(plan, [{ id: 'x', x: 8000, y: 5000, orientation: 'x', modules: 2, length: 5600, depth: 1100, pair: false }])
     expect(issues.x).toBe('Pisa un pasillo')
@@ -123,7 +130,7 @@ describe('zonas de racks y pasillos dibujados', () => {
 describe('tabiques en diagonal', () => {
   it('un tabique en diagonal sólo tapa por donde pasa (no todo el rectángulo que lo encierra)', async () => {
     const { rackIssues } = await import('./racks')
-    const plan = rectanglePlan(60_000, 40_000)
+    const plan = zoned(60_000, 40_000)
     const libre = autoLayout(plan, rack, DEFAULT_LAYOUT)
     plan.walls = [{ id: 'w', a: { x: 0, y: 40_000 }, b: { x: 30_000, y: 0 }, thickness: 150 }]
     const r = autoLayout(plan, rack, DEFAULT_LAYOUT)
@@ -138,7 +145,7 @@ describe('depósito completo', () => {
   it('suma posiciones y materiales de todos los racks', async () => {
     const { buildDepot } = await import('./depot')
     const { DEFAULT_CONFIGURATION } = await import('../rack/technicalSpecs')
-    const plan = rectanglePlan(42_100, 41_788)
+    const plan = zoned(42_100, 41_788)
     const opt = { ...DEFAULT_LAYOUT, orientation: 'y' as const, aisle: 1800, wallGap: 0, endGap: 1000 }
     const d = buildDepot(plan, { ...DEFAULT_CONFIGURATION, levels: 4 }, opt)
     // 20 filas × 14 módulos × 2 pallets × 4 niveles

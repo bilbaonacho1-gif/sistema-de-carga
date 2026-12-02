@@ -16,7 +16,7 @@ import { braceClick } from './braceTool'
 import { moduleColor } from '../../shared/rack/modules'
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { StartProjectContext } from './startContext'
-import { drawnRect, itemsOutside, setEdgeLength, setTotal, moveVertex, newId, pointAtLength, removeItem, removeVertex, sagFromPoint, setOutline, splitEdge, updateRect, addObject } from '../../shared/plan/edit'
+import { drawnRect, itemsOutside, setEdgeHeight, setEdgeLength, setTotal, moveVertex, newId, pointAtLength, removeItem, removeVertex, sagFromPoint, setOutline, splitEdge, updateRect, addObject } from '../../shared/plan/edit'
 import { rectanglePlan, edgeHeight } from '../../shared/plan/geometry'
 import { metrosNum, parseMetros } from '../../shared/units'
 import './plan-extra.css'
@@ -34,7 +34,7 @@ import { addItems, isPicked, itemsInBox, itemsOf, moveItems, removeItems, sameIt
 import { clearances, snapRack, type Guide } from '../../shared/plan/guides'
 import { resizeRect, type Side } from '../../shared/plan/transform'
 import { ObjectBar, patchRect, type RectKind } from './ObjectBar'
-import { fitPlacement } from '../../shared/plan/racks'
+import { blockedReason, fitPlacement, isZoneReason, NO_ZONE } from '../../shared/plan/racks'
 import { outlinePolygon } from '../../shared/plan/geometry'
 import { placementRect } from '../../shared/plan/layout'
 import { PlanRacks } from './PlanRacks'
@@ -352,7 +352,9 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
         if (sel.kind === 'vertex') s.commit((p) => removeVertex(p, sel.index))
         else if (sel.kind === 'rack' || sel.kind === 'racks') s.commit((p) => removeRacks(freezeRacks(p, layerRef.current?.racks ?? []), selectedRackIds(sel)))
         else if (sel.kind === 'many') s.commit((p) => removeItems(p, sel.items, layerRef.current?.racks ?? []))
-        else if (sel.kind !== 'edge') s.commit((p) => removeItem(p, sel.kind, sel.id))
+        // una pared del contorno: se elimina (queda sin pared de ese lado; el borde del depósito sigue)
+        else if (sel.kind === 'edge') s.commit((p) => setEdgeHeight(p, sel.index, 0))
+        else s.commit((p) => removeItem(p, sel.kind, sel.id))
         s.select(null)
       }
     }
@@ -485,6 +487,11 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
         // pegar lo copiado donde se tocó; si queda a continuación de otro rack, se une a él
         const layer = layerRef.current, ghosts = pasteGhosts(raw, e.altKey)
         if (!layer || !ghosts.length) break
+        {
+          const base = freezeRacks(usePlan.getState().plan, layer.racks)
+          const why = ghosts.map((g) => blockedReason(base, fitPlacement(g, layer.size))).find(isZoneReason)
+          if (why) { usePlan.getState().setNotice(why === NO_ZONE ? 'Primero marcá una zona de racks: los racks sólo se ubican adentro de una.' : 'Ahí no hay zona de racks: la copia tiene que quedar adentro de una.'); break }
+        }
         let ids = ghosts.map(() => newId('r'))
         commit((pl) => {
           let next: Plan = freezeRacks(pl, layer.racks)
@@ -696,7 +703,9 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
       // un clic sin arrastrar: el módulo inicial (un solo módulo) desde ahí; arrastrando salen varios
       const far = Math.hypot(b.x - d.a.x, b.y - d.a.y) > 800
       const made = layer && rackFromDrag(d.a, far ? b : { x: d.a.x + 1500, y: d.a.y })
-      if (layer && made) {
+      const why = layer && made ? blockedReason(freezeRacks(usePlan.getState().plan, layer.racks), fitPlacement(made.rack, layer.size)) : null
+      if (isZoneReason(why)) usePlan.getState().setNotice(why === NO_ZONE ? 'Primero marcá una zona de racks: los racks sólo se ubican adentro de una.' : 'Ahí no hay zona de racks: los racks sólo se ubican adentro de una.')
+      else if (layer && made) {
         let id = newId('r')
         commit((pl) => {
           const base = freezeRacks(pl, layer.racks)

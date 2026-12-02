@@ -139,6 +139,10 @@ export function PlanDepotData() {
       <NumberStepper label={plan.outline.heights?.some((h) => h !== null && h !== undefined) ? 'Altura de las demás paredes' : 'Altura de las paredes'} meters value={plan.wallHeight} min={0} max={20_000} step={1000} typedStep={10}
         onChange={(wallHeight) => commit((p) => ({ ...p, wallHeight }))}
         hint={plan.wallHeight === 0 ? 'Sin paredes: en el 3D el depósito se ve abierto desde cualquier lado.' : 'Con 0 no hay paredes y en el 3D se ve todo desde cualquier lado.'} />
+      {/* eliminar todas las paredes de una (o volver a ponerlas) */}
+      {plan.outline.points.length >= 3 && (plan.wallHeight > 0 || plan.outline.heights?.some((h) => (h ?? 0) > 0)
+        ? <Button size="sm" variant="ghost" icon={Trash2} onClick={() => commit((p) => ({ ...p, wallHeight: 0, outline: { ...p.outline, heights: undefined } }))}>Eliminar todas las paredes</Button>
+        : <Button size="sm" variant="ghost" onClick={() => commit((p) => ({ ...p, wallHeight: 8000, outline: { ...p.outline, heights: undefined } }))}>Volver a poner las paredes</Button>)}
       <EdgeHeights />
       <NumberStepper label="Espesor de las paredes" meters value={plan.wallThickness} min={100} max={600} step={10}
         onChange={(wallThickness) => commit((p) => ({ ...p, wallThickness }))} />
@@ -223,6 +227,12 @@ export function Selection({ racks: layerRacks = [] }: { racks?: RackPlacement[] 
           hint={plan.outline.heights?.[selection.index] !== null && plan.outline.heights?.[selection.index] !== undefined
             ? <>Tiene su propio alto (con 0, esta pared no está). <button type="button" className="link-btn" onClick={() => commit((pl) => setEdgeHeight(pl, selection.index, null))}>Igual que las demás ({metros(plan.wallHeight)})</button></>
             : 'Con 0, esta pared no está (en el 3D se ve abierto de ese lado).'} />
+        {edgeHeight(plan, selection.index) > 0
+          ? <Button size="sm" icon={Trash2} onClick={() => commit((pl) => setEdgeHeight(pl, selection.index, 0))}>Eliminar esta pared (o Supr)</Button>
+          : <>
+            <p className="note note--amber">Esta pared está eliminada: de ese lado el depósito queda abierto. La línea punteada marca el borde.</p>
+            <Button size="sm" onClick={() => commit((pl) => setEdgeHeight(pl, selection.index, plan.wallHeight > 0 ? null : 8000))}>Volver a poner la pared</Button>
+          </>}
         <Button size="sm" variant="ghost" onClick={() => { commit((pl) => splitEdge(pl, selection.index)); select({ kind: 'vertex', index: selection.index + 1 }) }}>Agregar esquina en el medio</Button>
       </div>
     )
@@ -499,8 +509,8 @@ export function MarkTools() {
       </div>
       <p className="muted small">
         {current && current.id !== 'select' ? current.help
-          : n || k ? `${n ? `${n} ${n === 1 ? 'zona de racks' : 'zonas de racks'}` : 'Todo el depósito'}${k ? ` · ${k} ${k === 1 ? 'pasillo marcado' : 'pasillos marcados'}` : ''}. Tocá una zona o un pasillo en el plano para cambiarlo.`
-            : 'Marcá en el plano las zonas donde van los racks y los pasillos que necesitás: las filas se acomodan solas.'}
+          : n || k ? `${n ? `${n} ${n === 1 ? 'zona de racks' : 'zonas de racks'}` : 'Sin zona de racks (no se ubican racks)'}${k ? ` · ${k} ${k === 1 ? 'pasillo marcado' : 'pasillos marcados'}` : ''}. Tocá una zona o un pasillo en el plano para cambiarlo.`
+            : 'Marcá en el plano la zona de racks: los racks sólo se ubican adentro de una. También podés marcar los pasillos que necesitás.'}
       </p>
     </div>
   )
