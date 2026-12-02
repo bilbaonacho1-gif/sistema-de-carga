@@ -174,7 +174,8 @@ const DIM_INK = '#1f5f8b'
 const DIM_LINE = new THREE.MeshBasicMaterial({ color: DIM_INK })
 /**
  * Un cartel que mira a la cámara con su tamaño en el depósito (`size`, en metros de alto), pero que
- * al acercarse no crece más que un poco de la pantalla: así de cerca no tapa todo.
+ * al acercarse no crece más que un poco de la pantalla (de cerca no tapa todo) y de lejos no se achica
+ * tanto que no se lea.
  */
 function CappedSprite({ position, size, aspect, map, handlers }: { position: [number, number, number]; size: number; aspect: number; map: THREE.Texture; handlers?: object }) {
   const ref = useRef<THREE.Sprite>(null)
@@ -182,8 +183,9 @@ function CappedSprite({ position, size, aspect, map, handlers }: { position: [nu
   useFrame(({ camera }) => {
     const s = ref.current
     if (!s) return
-    // como mucho, unos 3,5 % del alto de la pantalla
-    const h = Math.min(size, camera.position.distanceTo(at) * 0.035)
+    // como mucho, unos 3,5 % del alto de la pantalla (de cerca no tapa todo) y como poco un 2,2 % (de lejos se lee)
+    const dist = camera.position.distanceTo(at)
+    const h = Math.max(dist * 0.022, Math.min(size, dist * 0.035))
     if (Math.abs(s.scale.y - h) > 1e-4) s.scale.set(h * aspect, h, 1)
   })
   return (
@@ -216,7 +218,7 @@ function Dim3D({ a, b, text, size, up, selected, color = DIM_INK, handlers }: { 
   )
 }
 
-interface RackMeasure { key: string; a: PlanPoint; b: PlanPoint; text: string; vertical?: boolean; h?: number; free?: boolean }
+interface RackMeasure { key: string; a: PlanPoint; b: PlanPoint; text: string; vertical?: boolean; h?: number; free?: boolean; /** A qué altura va el cartel (en veces el tamaño del cartel): así los de una misma punta no se pisan. */ lift?: number }
 /**
  * Todas las medidas de los racks: el largo de cada fila (por el frente), su fondo, su alto (en una
  * punta) y lo libre en cada punta hasta el rack siguiente o la pared. Medidas en mm del plano.
@@ -225,26 +227,30 @@ function rackMeasures(plan: Plan, racks: PlacedRack[]): RackMeasure[] {
   const poly = plan.outline.points.length >= 3 ? outlinePolygon(plan.outline, 300) : []
   const rects = racks.map((r) => ({ id: r.placement.id, b: placementRect(r.placement) }))
   const out: RackMeasure[] = []
+  // el hueco entre dos racks de la misma línea se mide una sola vez (no desde los dos racks)
+  const seen = new Set<string>()
   for (const r of racks) {
     const p = r.placement, b = placementRect(p), id = p.id, along = p.orientation === 'x'
     const off = 350
     // el largo, por un costado de la fila; el fondo, cruzando la punta de arriba/izquierda
     if (along) {
       out.push({ key: `r:${id}:l`, a: { x: b.x, y: b.y - off }, b: { x: b.x + b.w, y: b.y - off }, text: `rack ${metros(Math.round(b.w))}` })
-      out.push({ key: `r:${id}:d`, a: { x: b.x - off, y: b.y }, b: { x: b.x - off, y: b.y + b.h }, text: metros(Math.round(b.h)) })
+      out.push({ key: `r:${id}:d`, a: { x: b.x - off, y: b.y }, b: { x: b.x - off, y: b.y + b.h }, text: `fondo ${metros(Math.round(b.h))}`, lift: 4.2 })
     } else {
       out.push({ key: `r:${id}:l`, a: { x: b.x - off, y: b.y }, b: { x: b.x - off, y: b.y + b.h }, text: `rack ${metros(Math.round(b.h))}` })
-      out.push({ key: `r:${id}:d`, a: { x: b.x, y: b.y - off }, b: { x: b.x + b.w, y: b.y - off }, text: metros(Math.round(b.w)) })
+      out.push({ key: `r:${id}:d`, a: { x: b.x, y: b.y - off }, b: { x: b.x + b.w, y: b.y - off }, text: `fondo ${metros(Math.round(b.w))}`, lift: 4.2 })
     }
-    // el alto: en la esquina del comienzo de la fila
+    // el alto: en la esquina del final de la fila (el fondo va en el comienzo: así no se juntan los carteles)
     const top = Math.max(0, ...r.structure.frames.map((f) => Math.max(...f.columns)))
-    if (top > 0) out.push({ key: `r:${id}:h`, a: { x: b.x, y: b.y }, b: { x: b.x, y: b.y }, h: top, vertical: true, text: `alto ${metros(top)}` })
+    const corner = along ? { x: b.x + b.w + 500, y: b.y } : { x: b.x, y: b.y + b.h + 500 }
+    if (top > 0) out.push({ key: `r:${id}:h`, a: corner, b: corner, h: top, vertical: true, text: `alto ${metros(top)}` })
     // lo libre en cada punta: hasta el rack que sigue en la misma línea, o hasta la pared
     const mid = along ? b.y + b.h / 2 : b.x + b.w / 2
     for (const sign of [-1, 1] as const) {
       const start = along ? { x: sign < 0 ? b.x : b.x + b.w, y: mid } : { x: mid, y: sign < 0 ? b.y : b.y + b.h }
       const dir = along ? { x: sign, y: 0 } : { x: 0, y: sign }
       let dist = poly.length ? rayToPolygon(start, dir, poly) ?? Infinity : Infinity
+      let toRack = false
       for (const o of rects) {
         if (o.id === id) continue
         const ob = o.b
@@ -252,11 +258,17 @@ function rackMeasures(plan: Plan, racks: PlacedRack[]): RackMeasure[] {
         const crosses = along ? ob.y < b.y + b.h - 50 && ob.y + ob.h > b.y + 50 : ob.x < b.x + b.w - 50 && ob.x + ob.w > b.x + 50
         if (!crosses) continue
         const d = along ? (sign > 0 ? ob.x - (b.x + b.w) : b.x - (ob.x + ob.w)) : (sign > 0 ? ob.y - (b.y + b.h) : b.y - (ob.y + ob.h))
-        if (d >= -1 && d < dist) dist = Math.max(0, d)
+        if (d >= -1 && d < dist) { dist = Math.max(0, d); toRack = true }
       }
       if (!Number.isFinite(dist) || dist < 100 || dist > 60_000) continue
       const end = { x: start.x + dir.x * dist, y: start.y + dir.y * dist }
-      out.push({ key: `r:${id}:e${sign < 0 ? 0 : 1}`, a: start, b: end, text: `libre ${metros(Math.round(dist))}`, free: true })
+      if (toRack) {
+        const k = [start, end].map((q) => `${Math.round(q.x / 100)},${Math.round(q.y / 100)}`).sort().join('|')
+        if (seen.has(k)) continue
+        seen.add(k)
+      }
+      // a ras del piso (el fondo va más arriba, en la misma punta)
+      out.push({ key: `r:${id}:e${sign < 0 ? 0 : 1}`, a: start, b: end, text: `libre ${metros(Math.round(dist))}`, free: true, lift: 0.6 })
     }
   }
   return out
@@ -265,7 +277,7 @@ function rackMeasures(plan: Plan, racks: PlacedRack[]): RackMeasure[] {
 /** Una cota vertical (el alto de un rack): una línea parada con sus topes y el cartel a media altura. Medidas en mm. */
 function VDim3D({ at, h, text, size, selected, handlers }: { at: PlanPoint; h: number; text: string; size: number; selected?: boolean; handlers?: object }) {
   const { tex, aspect } = labelTexture(text, selected ? '#ffffff' : DIM_INK, selected ? RED : '#ffffff')
-  const x = m(at.x) - 0.25, z = m(at.y) - 0.25, H = m(h)
+  const x = m(at.x), z = m(at.y), H = m(h)
   return (
     <group>
       <mesh material={DIM_LINE} position={[x, H / 2, z]} raycast={() => null}><boxGeometry args={[0.025, H, 0.025]} /></mesh>
@@ -332,7 +344,7 @@ function Dims3D({ plan, placements, racks, span }: { plan: Plan; placements: Rac
       {/* con «Cotas» prendido: el largo, el alto y el fondo de cada fila y lo libre en cada punta */}
       {!hidden.racks && rackDims.map((d) => gone.has(d.key) ? null : d.vertical
         ? <VDim3D key={d.key} at={d.a} h={d.h!} text={d.text} size={size * 0.7} selected={isSel(d.key)} handlers={pick(d.key)} />
-        : <Dim3D key={d.key} a={d.a} b={d.b} text={d.text} size={size * 0.7} up={size * 0.6} color={d.free ? '#1d7a46' : DIM_INK} selected={isSel(d.key)} handlers={pick(d.key)} />)}
+        : <Dim3D key={d.key} a={d.a} b={d.b} text={d.text} size={size * 0.7} up={size * 0.7 * (d.lift ?? 1.4)} color={d.free ? '#1d7a46' : DIM_INK} selected={isSel(d.key)} handlers={pick(d.key)} />)}
       {/* cotas puestas a mano */}
       {!hidden.cotasPropias && (plan.dims ?? []).map((d) => (
         <Dim3D key={`d${d.id}`} a={d.a} b={d.b} text={metros(Math.round(Math.hypot(d.b.x - d.a.x, d.b.y - d.a.y)))} size={size * 0.85} up={size * 0.85}
