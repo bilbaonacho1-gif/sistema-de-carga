@@ -3,7 +3,7 @@
  * un nivel puede tener la suya (config.levelLoads[plano]). Acá está cómo se cambia una u otra, y
  * cómo se saca o se le cambia el peso a una caja tocada en el 3D.
  */
-import { DEFAULT_LOAD, loadAt, PALLET_TARE, stackBoxes, type LoadSpec } from '../../../shared/rack/load'
+import { DEFAULT_LOAD, loadAt, PALLET_TARE, stackBoxes, WHOLE_LOAD, type LoadSpec } from '../../../shared/rack/load'
 import { calculateRackStructure } from '../../../shared/rack/calculateRackStructure'
 import { DESIGN_RULES } from '../../../shared/rack/technicalSpecs'
 import type { RackConfiguration } from '../../../shared/rack/types'
@@ -52,7 +52,8 @@ export function pickedScope(c: RackConfiguration, plane: number): number | null 
 /** Saca del pallet la caja elegida (las de arriba bajan). */
 export function removePickedBox() {
   const st = useDesigner.getState(), b = st.pickedBox
-  if (!b) return
+  // (la carga entera no se saca así: es una caja lo que se saca)
+  if (!b || b.n === WHOLE_LOAD) return
   const scope = pickedScope(st.config, b.plane)
   const cur = scope === null ? { ...DEFAULT_LOAD, ...st.config.load } : loadAt(st.config, scope)
   const weights = { ...cur.weights }; delete weights[b.n]
@@ -69,4 +70,25 @@ export function setPickedBoxKg(kg: number | null) {
   const weights = { ...cur.weights }
   if (kg === null || kg === cur.boxKg) delete weights[b.n]; else weights[b.n] = kg
   patchLoad(scope, { weights: Object.keys(weights).length ? weights : undefined })
+}
+
+/**
+ * Cambia algo de la carga elegida entera (el bloque de un nivel): si ese nivel usaba la carga de todos,
+ * pasa a tener la suya, así el cambio (por ejemplo, el comentario) queda sólo en ese nivel. El piso
+ * (plane -1) lleva la carga del módulo.
+ */
+export function patchWholeLoad(plane: number, patch: Partial<LoadSpec>) {
+  const picked = useDesigner.getState().pickedBox
+  if (plane >= 0 && !useDesigner.getState().config.levelLoads?.[plane]) setOwnLoad(plane, true)
+  patchLoad(plane >= 0 ? plane : null, patch)
+  if (picked) useDesigner.getState().pickBox(picked)
+}
+
+/** Cuánto pesa cada pallet de un nivel (plane -1 = el piso, que lleva el peso del módulo). */
+export function setLevelWeight(plane: number, kg: number) {
+  const st = useDesigner.getState(), c = st.config
+  if (plane < 0) { st.update({ palletWeight: kg }); return }
+  const arr = Array.from({ length: Math.max(c.levelWeights?.length ?? 0, plane + 1) }, (_, i) => c.levelWeights?.[i] ?? null)
+  arr[plane] = kg === c.palletWeight ? null : kg
+  st.update({ levelWeights: arr.some((x) => x) ? arr : undefined })
 }

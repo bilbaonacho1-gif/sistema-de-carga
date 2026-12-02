@@ -40,16 +40,16 @@ describe('módulos del proyecto (A, B, C…)', () => {
 
   it('cada rack sale con las medidas de su módulo, y cambiar el módulo los cambia a todos', () => {
     let c = addModule(DEFAULT_CONFIGURATION)                 // B, en edición
-    c = { ...c, height: 9000, width: 2300, depth: 1000, levels: 5 }
+    c = { ...c, height: 9000, width: 1800, depth: 1000, levels: 5 }
     const size = moduleSize(c).size
     expect(Object.keys(size.types!)).toEqual(['A', 'B'])
     const a = rack({ id: 'a' }), b = rack({ id: 'b', type: 'B' })
     // un rack sin módulo usa el primero (A), aunque se esté editando el B
     expect(rackDims(a, size).width).toBe(DEFAULT_CONFIGURATION.width)
-    expect(rackDims(b, size)).toMatchObject({ width: 2300, depth: 1000 })
+    expect(rackDims(b, size)).toMatchObject({ width: 1800, depth: 1000 })
     expect(fitPlacement(b, size).length).toBeLessThan(fitPlacement(a, size).length)
     expect(placementStructure(c, a).config.height).toBe(DEFAULT_CONFIGURATION.height)
-    expect(placementStructure(c, b).config).toMatchObject({ height: 9000, width: 2300, levels: 5 })
+    expect(placementStructure(c, b).config).toMatchObject({ height: 9000, width: 1800, levels: 5 })
     // se le cambia el alto al módulo B: su rack lo sigue
     const taller = { ...c, height: 10_000 }
     expect(placementStructure(taller, b).config.height).toBe(10_000)
@@ -371,8 +371,12 @@ describe('carga distinta en cada nivel', () => {
 })
 
 describe('medidas estándar', () => {
-  it('un proyecto nuevo arranca con pórticos de 1 m de profundidad', () => {
+  it('un proyecto nuevo arranca con pórticos de 1 m de profundidad y vigas de 2,30 m', async () => {
     expect(DEFAULT_CONFIGURATION.depth).toBe(1000)
+    expect(DEFAULT_CONFIGURATION.width).toBe(2300)
+    // y en 2,30 m siguen entrando dos pallets por nivel
+    const { calculateRackStructure } = await import('./calculateRackStructure')
+    expect(calculateRackStructure({ ...DEFAULT_CONFIGURATION, positions: 1 }).palletsPerModule).toBe(2)
   })
 })
 

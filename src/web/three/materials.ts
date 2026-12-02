@@ -129,3 +129,42 @@ export function wireMeshMaterial(w: number, h: number): THREE.Material {
   wireCache.set(key, mat)
   return mat
 }
+
+/* ---------- Tarjeta de una carga: su peso y su comentario ---------- */
+
+const cardCache = new Map<string, { mat: THREE.Material; aspect: number }>()
+/** Una etiqueta blanca con el peso de la carga y, debajo, su comentario (si tiene). `aspect` = ancho / alto. */
+export function loadCard(weight: string, note: string): { mat: THREE.Material; aspect: number } | null {
+  const key = `${weight}|${note}`
+  const made = cardCache.get(key)
+  if (made) return made
+  if (typeof document === 'undefined') return null
+  const lines = [weight, ...wrapText(note, 22).slice(0, 3)].filter(Boolean)
+  const W = 512, H = 70 + (lines.length - 1) * 54 + 40
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H
+  const g = cv.getContext('2d')
+  if (!g) return null
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H)
+  g.strokeStyle = '#24272b'; g.lineWidth = 8; g.strokeRect(4, 4, W - 8, H - 8)
+  g.textAlign = 'center'; g.textBaseline = 'middle'
+  lines.forEach((t, i) => {
+    g.fillStyle = i === 0 && weight ? '#16181b' : '#3a3f45'
+    g.font = i === 0 && weight ? '800 58px Arial, sans-serif' : '600 40px Arial, sans-serif'
+    g.fillText(t, W / 2, i === 0 ? 58 : 58 + 62 + (i - 1) * 54 - (weight ? 0 : 10), W - 40)
+  })
+  const map = new THREE.CanvasTexture(cv)
+  map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4
+  const out = { mat: new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide }), aspect: W / H }
+  if (cardCache.size > 200) cardCache.clear()
+  cardCache.set(key, out)
+  return out
+}
+function wrapText(text: string, max: number): string[] {
+  const out: string[] = []
+  let line = ''
+  for (const w of text.trim().split(/\s+/).filter(Boolean)) {
+    if (line && (line + ' ' + w).length > max) { out.push(line); line = w } else line = line ? `${line} ${w}` : w
+  }
+  if (line) out.push(line)
+  return out
+}

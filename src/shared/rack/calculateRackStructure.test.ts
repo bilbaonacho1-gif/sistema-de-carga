@@ -114,7 +114,7 @@ describe('tramos con medidas distintas', () => {
 
 describe('pallet, perfiles y accesorios', () => {
   it('acepta un pallet a medida', () => {
-    const s = calculateRackStructure(cfg({ palletTypeId: 'custom', customPallet: { front: 1200, deep: 1000, height: 150 } }))
+    const s = calculateRackStructure(cfg({ width: 2700, palletTypeId: 'custom', customPallet: { front: 1200, deep: 1000, height: 150 } }))
     expect(s.pallet).toMatchObject({ front: 1200, deep: 1000, height: 150 })
     expect(s.palletsPerModule).toBe(2)
   })

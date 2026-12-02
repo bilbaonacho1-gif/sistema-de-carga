@@ -26,7 +26,12 @@ export interface LoadSpec {
   removed?: number[]
   /** Peso propio de algunas cajas (número de caja → kg). Las demás pesan boxKg. */
   weights?: Record<string, number>
+  /** Comentario sobre esta carga (qué es, de quién, cómo se manipula…). Se ve en el 3D del módulo. */
+  note?: string
 }
+
+/** En el 3D, el "número de caja" con el que se elige la carga entera (el bloque), no una caja. */
+export const WHOLE_LOAD = -1
 
 export const DEFAULT_LOAD: LoadSpec = { mode: 'block', boxW: 400, boxD: 300, boxH: 300, boxKg: 12, maxHeight: 1200 }
 /** Peso de la tarima vacía (madera). */

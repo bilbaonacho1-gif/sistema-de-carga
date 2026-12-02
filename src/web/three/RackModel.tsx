@@ -17,10 +17,10 @@ import {
   basePlateGeometry, beamGeometry, bracingGeometry, connectorGeometry, boxCenter, boxesGeometry, loadGeometry, palletGeometry, protectorGeometry,
 } from './geometry/parts'
 import { lightUprightGeometry, slotTexture, uprightGeometry } from './geometry/upright'
-import { boxMaterial, braceMaterial, MATERIALS, m, paintHex, paintMaterial, perforatedMaterial, PICK_BLUE, STEEL_DECK, wireMeshMaterial } from './materials'
+import { boxMaterial, braceMaterial, loadCard, MATERIALS, m, paintHex, paintMaterial, perforatedMaterial, PICK_BLUE, STEEL_DECK, wireMeshMaterial } from './materials'
 import { useThree, type ThreeEvent } from '@react-three/fiber'
 import { useDesigner } from '../pages/designer/designerStore'
-import { loadAt, stackBoxes } from '../../shared/rack/load'
+import { loadAt, stackBoxes, WHOLE_LOAD } from '../../shared/rack/load'
 
 interface PrevCounts { rows: number; modules: number; levels: number }
 
@@ -461,6 +461,24 @@ export const BoxPickContext = createContext<{ picked: { plane: number; n: number
 const LOAD_OVER = new THREE.MeshStandardMaterial({ color: '#d7263d', roughness: 0.8, emissive: '#7a0d1a', emissiveIntensity: 0.35 })
 const BOX_PICK = new THREE.MeshBasicMaterial({ color: '#f2c200', transparent: true, opacity: 0.45, depthTest: false })
 
+const fmtKg = (kg: number) => Math.round(kg).toLocaleString('es-AR')
+/** Lo que pesa cada pallet de un plano de vigas (-1 = el piso). */
+const weightOf = (c: RackStructure['config'], plane: number) => (plane >= 0 ? c.levelWeights?.[plane] ?? c.palletWeight : c.palletWeight)
+const sameWeight = (c: RackStructure['config'], a: number, b: number) => weightOf(c, a) === weightOf(c, b)
+
+/** La tarjeta de una carga, pegada en su cara del frente: el peso y, si tiene, el comentario. Medidas en mm. */
+function LoadCard({ weight, note, y, z, w, h }: { weight: string; note: string; y: number; z: number; w: number; h: number }) {
+  const card = loadCard(weight, note)
+  if (!card) return null
+  // que entre en la cara: hasta el 70 % del ancho y el 60 % del alto
+  const width = Math.min(m(w) * 0.85, m(h) * 0.7 * card.aspect, 1.1)
+  return (
+    <mesh material={card.mat} position={[0, m(y), m(z) + 0.006]} raycast={() => null}>
+      <planeGeometry args={[width, width / card.aspect]} />
+    </mesh>
+  )
+}
+
 /**
  * Lo que va en un lugar del rack: la tarima con su carga (un bloque, o cajas apiladas, cada una con
  * su peso escrito), o los bultos de un estante de carga manual (sin tarima). `plane`: en qué plano de
@@ -480,10 +498,21 @@ function PalletLoad({ structure, loadHeight: fullHeight, plane, shelf, free = In
     const front = shelf ? Math.max(300, shelf.width - 150) : structure.pallet.front
     const deep = Math.max(300, c.depth - 60)
     const bulk = { id: `manual-${front}-${deep}`, name: 'Carga manual', front, deep, height: 0 }
-    return loadHeight > 0 ? <mesh geometry={loadGeometry(bulk, loadHeight)} material={MATERIALS.cardboard} castShadow /> : null
+    const wholePicked = !!pick?.picked && pick.picked.n === WHOLE_LOAD && pick.picked.plane === plane
+    return loadHeight > 0 ? (
+      <group>
+        <mesh geometry={loadGeometry(bulk, loadHeight)} material={MATERIALS.cardboard} castShadow
+          onClick={pick ? (e) => { if (e.delta > 5) return; e.stopPropagation(); pick.onPick({ plane, n: WHOLE_LOAD }) } : undefined} />
+        {pick && <LoadCard weight={`${fmtKg(weightOf(c, plane))} kg`} note={plane >= 0 ? c.levelLoads?.[plane]?.note ?? '' : ''} y={loadHeight / 2} z={deep / 2} w={front} h={loadHeight} />}
+        {wholePicked && <mesh material={BOX_PICK} renderOrder={5} position={[0, m(loadHeight) / 2, 0]} raycast={() => null}><boxGeometry args={[m(front) + 0.02, m(loadHeight) + 0.02, m(deep) + 0.02]} /></mesh>}
+      </group>
+    ) : null
   }
   const { pallet } = structure
   const load = loadAt(c, plane)
+  // la carga entera elegida (el bloque): se marca en todos los pallets que llevan esa misma carga
+  const scopeOf = (pl: number) => (pl >= 0 && c.levelLoads?.[pl] ? pl : -9)
+  const wholePicked = !!pick?.picked && pick.picked.n === WHOLE_LOAD && (pick.picked.plane === plane || (scopeOf(pick.picked.plane) === -9 && scopeOf(plane) === -9 && sameWeight(c, pick.picked.plane, plane)))
   // con cajas: las que entran en el nivel (sin pasarse del alto libre), agrupadas por peso (cada peso, su etiqueta)
   const stack = load.mode === 'boxes' ? stackBoxes(pallet, load) : null
   // (las que no entran no se sacan: van en rojo, atravesando la viga de arriba)
@@ -515,7 +544,16 @@ function PalletLoad({ structure, loadHeight: fullHeight, plane, shelf, free = In
         </mesh>
       )}
       {!stack && loadHeight > 0 && (
-        <mesh geometry={loadGeometry(pallet, loadHeight)} material={loadHeight > free ? LOAD_OVER : MATERIALS.cardboard} position={[0, m(pallet.height), 0]} castShadow />
+        <mesh geometry={loadGeometry(pallet, loadHeight)} material={loadHeight > free ? LOAD_OVER : MATERIALS.cardboard} position={[0, m(pallet.height), 0]} castShadow
+          onClick={pick ? (e) => { if (e.delta > 5) return; e.stopPropagation(); pick.onPick({ plane, n: WHOLE_LOAD }) } : undefined} />
+      )}
+      {/* el bloque dice cuánto pesa y lleva su comentario; con cajas, sólo el comentario (cada caja ya dice su peso) */}
+      {pick && show && !stack && loadHeight > 0 && <LoadCard weight={`${fmtKg(weightOf(c, plane))} kg`} note={load.note ?? ''} y={pallet.height + loadHeight / 2} z={pallet.deep / 2} w={pallet.front} h={loadHeight} />}
+      {pick && show && stack && load.note && <LoadCard weight="" note={load.note} y={pallet.height + stack.height + 140} z={pallet.deep / 2} w={pallet.front} h={400} />}
+      {!stack && wholePicked && loadHeight > 0 && (
+        <mesh material={BOX_PICK} renderOrder={5} position={[0, m(pallet.height) + m(loadHeight) / 2, 0]} raycast={() => null}>
+          <boxGeometry args={[m(pallet.front) + 0.02, m(loadHeight) + 0.02, m(pallet.deep) + 0.02]} />
+        </mesh>
       )}
     </group>
   )

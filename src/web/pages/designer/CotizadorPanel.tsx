@@ -19,8 +19,8 @@ import { fmt, plural } from '../../lib/format'
 import { STEPS, useDesigner, type StepId } from './designerStore'
 import { metros } from '../../../shared/units'
 import { PIECE_LIMITS, profilesOf, tableCapacity } from '../../../shared/rack/profiles'
-import { loadAt, loadOf, PALLET_TARE, stackBoxes } from '../../../shared/rack/load'
-import { patchLoad, pickedScope, removePickedBox, setOwnLoad, setPickedBoxKg } from './boxEdit'
+import { loadAt, loadOf, PALLET_TARE, stackBoxes, WHOLE_LOAD } from '../../../shared/rack/load'
+import { patchLoad, pickedScope, removePickedBox, setOwnLoad, setPickedBoxKg, patchWholeLoad, setLevelWeight } from './boxEdit'
 
 const L = DESIGN_RULES.limits
 const mm = metros
@@ -496,6 +496,25 @@ function PickedBox({ s }: { s: RackStructure }) {
   if (!pickedBox) return null
   const scope = pickedScope(config, pickedBox.plane)
   const load = scope === null ? loadOf(config) : loadAt(config, scope)
+  // la carga entera (el bloque de un nivel, o lo que hay en un estante): su peso y su comentario
+  if (pickedBox.n === WHOLE_LOAD) {
+    const p = pickedBox.plane
+    const w = p >= 0 ? config.levelWeights?.[p] ?? config.palletWeight : config.palletWeight
+    return (
+      <div className="plan-sel picked-box">
+        <h2 className="section-label">Carga elegida · {p >= 0 ? `nivel ${p + 1}` : 'piso'}</h2>
+        <NumberStepper label={p >= 0 ? 'Peso por pallet de este nivel' : 'Peso por pallet'} unit="kg" value={w} min={L.palletWeight.min} max={L.palletWeight.max} step={50} typedStep={1}
+          onChange={(v) => setLevelWeight(p, v)} hint={p >= 0 ? 'Sólo este nivel. Se ve escrito en la carga.' : 'El del piso y el de los niveles que no tienen uno propio.'} />
+        <Field label="Comentario" hint={p >= 0 ? 'Qué es, de quién, cómo se manipula… Se ve en la carga de este nivel.' : 'Se ve en la carga del piso y en la de los niveles que no tienen carga propia.'}>{(id) => (
+          <input id={id} className="input" key={`${p}-${load.note ?? ''}`} defaultValue={load.note ?? ''} maxLength={80} placeholder="Por ejemplo: frágil, cliente X"
+            onBlur={(e) => { const v = e.target.value.trim(); if (v !== (load.note ?? '')) patchWholeLoad(p, { note: v || undefined }) }}
+            onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
+        )}</Field>
+        <p className="muted small">La altura de la mercadería y el tipo de carga (bloque, cajas o manual) están acá abajo.</p>
+        <button type="button" className="link-btn" onClick={() => pickBox(null)}>Listo (soltar la carga)</button>
+      </div>
+    )
+  }
   const box = stackBoxes(s.pallet, load).boxes.find((b) => b.n === pickedBox.n)
   if (load.mode !== 'boxes' || !box) return null
   const own = load.weights?.[pickedBox.n] !== undefined
@@ -505,6 +524,11 @@ function PickedBox({ s }: { s: RackStructure }) {
       <p className="muted small">Capa {box.slot + 1} · vale para {scope === null ? 'todos los pallets de este módulo' : `los pallets del nivel ${scope + 1}`} (todos llevan la misma carga).</p>
       <NumberStepper label="Peso de esta caja" unit="kg" value={box.kg} min={1} max={500} step={1} onChange={(kg) => setPickedBoxKg(kg)}
         hint={own ? <>Propio de esta caja. <button type="button" className="link-btn" onClick={() => setPickedBoxKg(null)}>Como las demás ({kg(load.boxKg)})</button></> : `Como las demás (${kg(load.boxKg)}).`} />
+      <Field label="Comentario de esta carga" hint="Se ve arriba de las cajas.">{(id) => (
+        <input id={id} className="input" key={`${scope}-${load.note ?? ''}`} defaultValue={load.note ?? ''} maxLength={80} placeholder="Por ejemplo: frágil, cliente X"
+          onBlur={(e) => { const v = e.target.value.trim(); if (v !== (load.note ?? '')) { const b = pickedBox; patchLoad(scope, { note: v || undefined }); pickBox(b) } }}
+          onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
+      )}</Field>
       <Button size="sm" icon={Trash2} onClick={removePickedBox}>Sacar esta caja (o Supr)</Button>
       <button type="button" className="link-btn" onClick={() => pickBox(null)}>Listo (soltar la caja)</button>
     </div>

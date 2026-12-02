@@ -2,6 +2,7 @@
  * Piezas del cotizador que no dependen de la app de gestión: visor 3D con sus cotas,
  * placa "Tu configuración" y advertencias. Las usan la página de la app y el cotizador suelto.
  */
+import { WHOLE_LOAD } from '../../../shared/rack/load'
 import { withSupportPositions } from '../../../shared/rack/levelAccessories'
 import { useDock } from '../../components/dock'
 import { removePickedBox } from './boxEdit'
@@ -37,7 +38,8 @@ export function Viewport({ s }: { s: RackStructure }) {
       const same = st.pickedBox?.plane === b.plane && st.pickedBox.n === b.n
       st.pickBox(same ? null : b)
       // el panel de la carga se abre, en el nivel de esa caja si ese nivel tiene carga propia
-      if (!same) { st.setLoadLevel(b.plane >= 0 && st.config.levelLoads?.[b.plane] ? b.plane : null); useDesigner.getState().pickBox(b); useDock.getState().set('carga', { collapsed: false }) }
+      // (la carga entera de un nivel abre ese nivel, tenga o no carga propia)
+      if (!same) { st.setLoadLevel(b.plane >= 0 && (b.n === WHOLE_LOAD || st.config.levelLoads?.[b.plane]) ? b.plane : null); useDesigner.getState().pickBox(b); useDock.getState().set('carga', { collapsed: false }) }
     },
   }), [pickedBox])
   const labels = useMemo(() => sceneLabels(s, showDimensions, view), [s, showDimensions, view])
