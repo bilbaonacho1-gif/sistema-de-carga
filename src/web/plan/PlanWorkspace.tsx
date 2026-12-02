@@ -3,7 +3,7 @@
  * se arrastra), con los racks ubicados si los hay. Lo seleccionado tiene su barra de acciones.
  */
 import { configFor, moduleList, beamLevelsOf, levelsLabel } from '../../shared/rack/modules'
-import { AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Box, Lock, LockOpen, ChevronDown, ChevronRight, Combine, Copy, Focus, Footprints, Forklift, Link2, MessageSquare, PersonStanding, Scissors, Map as MapIcon, Maximize2, Package, RotateCw, Trash2 } from 'lucide-react'
+import { Ruler, AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Box, Lock, LockOpen, ChevronDown, ChevronRight, Combine, Copy, Focus, Footprints, Forklift, Link2, MessageSquare, PersonStanding, Scissors, Map as MapIcon, Maximize2, Package, RotateCw, Trash2 } from 'lucide-react'
 import { rackNames } from './PlanNotes'
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import type { PlacedRack } from '../../shared/plan/depot'
@@ -29,7 +29,7 @@ const Plan3D = lazy(() => import('./Plan3D').then((x) => ({ default: x.Plan3D })
 const MANY_PALLETS = 1500
 
 export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLayer?: PlanRackLayer; racks?: PlacedRack[]; summary?: ReactNode; /** Píxeles a la derecha que tapa un panel suelto (el plano se encuadra dejándolos libres). */ reserveRight?: number }) {
-  const { view3d: want3d, setView3d, plan, isolate, setIsolate, selection, walk, setWalk, walkBy, tool, setTool, symbolKind, setSymbolKind, lock3d, setLock3d } = usePlan()
+  const { view3d: want3d, setView3d, plan, isolate, setIsolate, selection, walk, setWalk, walkBy, tool, setTool, symbolKind, setSymbolKind, lock3d, setLock3d, allDims, setAllDims } = usePlan()
   // figuras para ver la escala: se elige cuál y se toca el piso (en el plano o en el 3D) donde va
   const placing = tool === 'symbol' && (symbolKind === 'persona' || symbolKind === 'autoelevador') ? symbolKind : null
   // herramienta Arriostre: se prende y se tocan racks (del lado del pasillo) para poner o sacar arriostres
@@ -78,6 +78,11 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
         {!view3d && !empty && <button type="button" className="vp-btn" onClick={() => setFit((n) => n + 1)}><Maximize2 size={14} aria-hidden /> Encuadrar</button>}
         {!empty && <>
           <button type="button" className={`vp-btn${walk && view3d ? ' is-active' : ''}`} aria-pressed={!!walk && view3d} onClick={startWalk} title="Recorrer el depósito a la altura de los ojos de una persona"><Footprints size={14} aria-hidden /> A&nbsp;pie</button>
+          {/* todas las cotas de los racks en el 3D: largo, alto, fondo y lo libre en cada punta */}
+          {view3d && <button type="button" className={`vp-btn${allDims ? ' is-active' : ''}`} aria-pressed={allDims} onClick={() => setAllDims(!allDims)}
+            title="Ver todas las medidas: el largo, el alto y el fondo de cada rack, los pasillos y lo libre en cada punta hasta el rack siguiente o la pared">
+            <Ruler size={14} aria-hidden /> Cotas
+          </button>}
           {!viewOnly && <>
           <button type="button" className={`vp-btn vp-btn--icon${placing === 'persona' ? ' is-active' : ''}`} aria-pressed={placing === 'persona'} onClick={() => place('persona')} title="Poner una persona para ver la escala" aria-label="Poner una persona para ver la escala"><PersonStanding size={16} aria-hidden /></button>
           <button type="button" className={`vp-btn${tool === 'text' ? ' is-active' : ''}`} aria-pressed={tool === 'text'} onClick={() => { setTool(tool === 'text' ? 'select' : 'text'); setWalk(null) }}

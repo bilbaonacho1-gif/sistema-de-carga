@@ -83,6 +83,9 @@ interface PlanState {
   showCotas: boolean
   /** Tamaño de las cotas y los números de fila en el 3D (1 = el de siempre). */
   dimScale: number
+  /** En el 3D, todas las cotas de los racks: largo, alto y fondo de cada fila y lo libre en cada punta. */
+  allDims: boolean
+  setAllDims(v: boolean): void
   setDimScale(v: number): void
   view3d: boolean
   /** Qué se está editando en el cotizador: el rack o el plano del depósito. */
@@ -189,6 +192,8 @@ export const usePlan = create<PlanState>()(
       snapStep: 1000,
       showCotas: true,
       dimScale: 1,
+      allDims: false,
+      setAllDims: (allDims) => set(allDims ? { allDims, showCotas: true } : { allDims }),
       setDimScale: (dimScale) => set({ dimScale }),
       view3d: false,
       workspace: 'rack',
@@ -276,7 +281,7 @@ export const usePlan = create<PlanState>()(
         return out as PlanState
       },
       storage: createJSONStorage(() => safeStorage),
-      partialize: (s) => ({ plan: s.plan, lock3d: s.lock3d, snap: s.snap, snapStep: s.snapStep, osnap: s.osnap, hidden: s.hidden, showCotas: s.showCotas, dimScale: s.dimScale, workspace: s.workspace, view3d: s.view3d, flowStep: s.flowStep, layout: s.layout }),
+      partialize: (s) => ({ plan: s.plan, lock3d: s.lock3d, snap: s.snap, snapStep: s.snapStep, osnap: s.osnap, hidden: s.hidden, showCotas: s.showCotas, dimScale: s.dimScale, allDims: s.allDims, workspace: s.workspace, view3d: s.view3d, flowStep: s.flowStep, layout: s.layout }),
       // estados guardados antes de la distribución no tienen estas opciones
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<PlanState>

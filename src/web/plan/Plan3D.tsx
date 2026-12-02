@@ -9,7 +9,7 @@ import { Canvas, invalidate, useFrame, useThree, type ThreeEvent } from '@react-
 import { restoreCamera, saveCamera } from '../three/cameraMemory'
 import { memo, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import * as THREE from 'three'
-import { edges, edgeLength, nearestOnEdge, outlinePolygon, planBounds, pointInPolygon, pointOnEdge, tangentOnEdge, edgeHeight, outlineSegments } from '../../shared/plan/geometry'
+import { edges, edgeLength, rayToPolygon, nearestOnEdge, outlinePolygon, planBounds, pointInPolygon, pointOnEdge, tangentOnEdge, edgeHeight, outlineSegments } from '../../shared/plan/geometry'
 import { metros } from '../../shared/units'
 import type { PlacedRack } from '../../shared/plan/depot'
 import { addObject, gapKey, moveVertex, updateRect, newId } from '../../shared/plan/edit'
@@ -216,13 +216,74 @@ function Dim3D({ a, b, text, size, up, selected, color = DIM_INK, handlers }: { 
   )
 }
 
+interface RackMeasure { key: string; a: PlanPoint; b: PlanPoint; text: string; vertical?: boolean; h?: number; free?: boolean }
+/**
+ * Todas las medidas de los racks: el largo de cada fila (por el frente), su fondo, su alto (en una
+ * punta) y lo libre en cada punta hasta el rack siguiente o la pared. Medidas en mm del plano.
+ */
+function rackMeasures(plan: Plan, racks: PlacedRack[]): RackMeasure[] {
+  const poly = plan.outline.points.length >= 3 ? outlinePolygon(plan.outline, 300) : []
+  const rects = racks.map((r) => ({ id: r.placement.id, b: placementRect(r.placement) }))
+  const out: RackMeasure[] = []
+  for (const r of racks) {
+    const p = r.placement, b = placementRect(p), id = p.id, along = p.orientation === 'x'
+    const off = 350
+    // el largo, por un costado de la fila; el fondo, cruzando la punta de arriba/izquierda
+    if (along) {
+      out.push({ key: `r:${id}:l`, a: { x: b.x, y: b.y - off }, b: { x: b.x + b.w, y: b.y - off }, text: `rack ${metros(Math.round(b.w))}` })
+      out.push({ key: `r:${id}:d`, a: { x: b.x - off, y: b.y }, b: { x: b.x - off, y: b.y + b.h }, text: metros(Math.round(b.h)) })
+    } else {
+      out.push({ key: `r:${id}:l`, a: { x: b.x - off, y: b.y }, b: { x: b.x - off, y: b.y + b.h }, text: `rack ${metros(Math.round(b.h))}` })
+      out.push({ key: `r:${id}:d`, a: { x: b.x, y: b.y - off }, b: { x: b.x + b.w, y: b.y - off }, text: metros(Math.round(b.w)) })
+    }
+    // el alto: en la esquina del comienzo de la fila
+    const top = Math.max(0, ...r.structure.frames.map((f) => Math.max(...f.columns)))
+    if (top > 0) out.push({ key: `r:${id}:h`, a: { x: b.x, y: b.y }, b: { x: b.x, y: b.y }, h: top, vertical: true, text: `alto ${metros(top)}` })
+    // lo libre en cada punta: hasta el rack que sigue en la misma línea, o hasta la pared
+    const mid = along ? b.y + b.h / 2 : b.x + b.w / 2
+    for (const sign of [-1, 1] as const) {
+      const start = along ? { x: sign < 0 ? b.x : b.x + b.w, y: mid } : { x: mid, y: sign < 0 ? b.y : b.y + b.h }
+      const dir = along ? { x: sign, y: 0 } : { x: 0, y: sign }
+      let dist = poly.length ? rayToPolygon(start, dir, poly) ?? Infinity : Infinity
+      for (const o of rects) {
+        if (o.id === id) continue
+        const ob = o.b
+        // otro rack que se cruza con esta línea, más adelante en esa dirección
+        const crosses = along ? ob.y < b.y + b.h - 50 && ob.y + ob.h > b.y + 50 : ob.x < b.x + b.w - 50 && ob.x + ob.w > b.x + 50
+        if (!crosses) continue
+        const d = along ? (sign > 0 ? ob.x - (b.x + b.w) : b.x - (ob.x + ob.w)) : (sign > 0 ? ob.y - (b.y + b.h) : b.y - (ob.y + ob.h))
+        if (d >= -1 && d < dist) dist = Math.max(0, d)
+      }
+      if (!Number.isFinite(dist) || dist < 100 || dist > 60_000) continue
+      const end = { x: start.x + dir.x * dist, y: start.y + dir.y * dist }
+      out.push({ key: `r:${id}:e${sign < 0 ? 0 : 1}`, a: start, b: end, text: `libre ${metros(Math.round(dist))}`, free: true })
+    }
+  }
+  return out
+}
+
+/** Una cota vertical (el alto de un rack): una línea parada con sus topes y el cartel a media altura. Medidas en mm. */
+function VDim3D({ at, h, text, size, selected, handlers }: { at: PlanPoint; h: number; text: string; size: number; selected?: boolean; handlers?: object }) {
+  const { tex, aspect } = labelTexture(text, selected ? '#ffffff' : DIM_INK, selected ? RED : '#ffffff')
+  const x = m(at.x) - 0.25, z = m(at.y) - 0.25, H = m(h)
+  return (
+    <group>
+      <mesh material={DIM_LINE} position={[x, H / 2, z]} raycast={() => null}><boxGeometry args={[0.025, H, 0.025]} /></mesh>
+      {[0, H].map((y) => <mesh key={y} material={DIM_LINE} position={[x, y, z]} raycast={() => null}><boxGeometry args={[0.3, 0.025, 0.025]} /></mesh>)}
+      <CappedSprite position={[x, H / 2, z]} size={size} aspect={aspect} map={tex} handlers={handlers} />
+    </group>
+  )
+}
+
 /**
  * Cotas y medidas en el 3D, como en el plano: el largo de cada pared (por afuera), el de los tabiques,
  * el ancho de los pasillos entre filas, el número de cada fila y las cotas puestas a mano. Se apagan
  * con "Cotas" y con las capas, igual que en el plano; cada una se toca para elegirla y eliminarla.
  */
-function Dims3D({ plan, placements, span }: { plan: Plan; placements: RackPlacement[]; span: number }) {
+function Dims3D({ plan, placements, racks, span }: { plan: Plan; placements: RackPlacement[]; racks: PlacedRack[]; span: number }) {
   const showCotas = usePlan((s) => s.showCotas)
+  const allDims = usePlan((s) => s.allDims)
+  const rackDims = useMemo(() => (allDims ? rackMeasures(plan, racks) : []), [allDims, plan, racks])
   const dimScale = usePlan((s) => s.dimScale) || 1
   const hidden = usePlan((s) => s.hidden)
   const selection = usePlan((s) => s.selection)
@@ -268,6 +329,10 @@ function Dims3D({ plan, placements, span }: { plan: Plan; placements: RackPlacem
         })}
         {/* (los números de fila van en el plano: en el 3D tapaban todo y no sumaban) */}
       </>}
+      {/* con «Cotas» prendido: el largo, el alto y el fondo de cada fila y lo libre en cada punta */}
+      {!hidden.racks && rackDims.map((d) => gone.has(d.key) ? null : d.vertical
+        ? <VDim3D key={d.key} at={d.a} h={d.h!} text={d.text} size={size * 0.7} selected={isSel(d.key)} handlers={pick(d.key)} />
+        : <Dim3D key={d.key} a={d.a} b={d.b} text={d.text} size={size * 0.7} up={size * 0.6} color={d.free ? '#1d7a46' : DIM_INK} selected={isSel(d.key)} handlers={pick(d.key)} />)}
       {/* cotas puestas a mano */}
       {!hidden.cotasPropias && (plan.dims ?? []).map((d) => (
         <Dim3D key={`d${d.id}`} a={d.a} b={d.b} text={metros(Math.round(Math.hypot(d.b.x - d.a.x, d.b.y - d.a.y)))} size={size * 0.85} up={size * 0.85}
@@ -681,7 +746,7 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
       ))}
 
       {/* cotas y medidas, como en el plano (viendo un rack solo, no) */}
-      {shown === racks && <Dims3D plan={plan} placements={placements} span={span} />}
+      {shown === racks && <Dims3D plan={plan} placements={placements} racks={racks} span={span} />}
 
       {/* los textos del plano: carteles de comentario; se tocan para cambiarlos y se arrastran para moverlos */}
       {!hidden.textos && (plan.texts ?? []).map((t) => (
