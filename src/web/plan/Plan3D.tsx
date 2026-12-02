@@ -5,7 +5,7 @@
  * largo de su pared, esquinas del contorno y racks). Arrastrar el fondo gira la cámara.
  */
 import { Grid, OrbitControls } from '@react-three/drei'
-import { Canvas, invalidate, useThree, type ThreeEvent } from '@react-three/fiber'
+import { Canvas, invalidate, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { restoreCamera, saveCamera } from '../three/cameraMemory'
 import { memo, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import * as THREE from 'three'
@@ -26,7 +26,7 @@ import { withSupportPositions } from '../../shared/rack/levelAccessories'
 import { defaultModuleId, patchModuleAccessories } from '../../shared/rack/modules'
 import { LightModel } from '../three/Animated'
 import { BakedRacks } from './BakedRacks'
-import { aisleGaps, rackNames } from './PlanNotes'
+import { aisleGaps } from './PlanNotes'
 import { Door3D } from './Door3D'
 import { braceLines, loadTopOf } from '../../shared/plan/braces'
 import { braceClick } from './braceTool'
@@ -173,6 +173,27 @@ function FloorLabel({ rect, text, color, y }: { rect: { x: number; y: number; w:
 const DIM_INK = '#1f5f8b'
 const DIM_LINE = new THREE.MeshBasicMaterial({ color: DIM_INK })
 /**
+ * Un cartel que mira a la cámara con su tamaño en el depósito (`size`, en metros de alto), pero que
+ * al acercarse no crece más que un poco de la pantalla: así de cerca no tapa todo.
+ */
+function CappedSprite({ position, size, aspect, map, handlers }: { position: [number, number, number]; size: number; aspect: number; map: THREE.Texture; handlers?: object }) {
+  const ref = useRef<THREE.Sprite>(null)
+  const at = useMemo(() => new THREE.Vector3(...position), [position[0], position[1], position[2]]) // eslint-disable-line react-hooks/exhaustive-deps
+  useFrame(({ camera }) => {
+    const s = ref.current
+    if (!s) return
+    // como mucho, unos 3,5 % del alto de la pantalla
+    const h = Math.min(size, camera.position.distanceTo(at) * 0.035)
+    if (Math.abs(s.scale.y - h) > 1e-4) s.scale.set(h * aspect, h, 1)
+  })
+  return (
+    <sprite ref={ref} position={position} scale={[size * aspect, size, 1]} renderOrder={8} {...handlers}>
+      <spriteMaterial map={map} transparent depthWrite={false} depthTest={false} />
+    </sprite>
+  )
+}
+
+/**
  * Una cota en el 3D: la línea en el piso de punta a punta, con sus topes, y un cartel con la medida
  * que siempre mira a la cámara (a la altura `up`). `handlers`: para tocarla y elegirla (y eliminarla).
  */
@@ -190,9 +211,7 @@ function Dim3D({ a, b, text, size, up, selected, color = DIM_INK, handlers }: { 
         ))}
       </>}
       {/* el cartel se ve siempre, aunque quede atrás de un rack (es una anotación, como en el plano) */}
-      <sprite position={[m(mid.x), up, m(mid.y)]} scale={[size * aspect, size, 1]} renderOrder={8} {...handlers}>
-        <spriteMaterial map={tex} transparent depthWrite={false} depthTest={false} />
-      </sprite>
+      <CappedSprite position={[m(mid.x), up, m(mid.y)]} size={size} aspect={aspect} map={tex} handlers={handlers} />
     </group>
   )
 }
@@ -210,7 +229,6 @@ function Dims3D({ plan, placements, span }: { plan: Plan; placements: RackPlacem
   const drag = useDrag()
   const poly = useMemo(() => (plan.outline.points.length >= 3 ? outlinePolygon(plan.outline, 300) : []), [plan.outline])
   const gaps = useMemo(() => aisleGaps(placements), [placements])
-  const names = useMemo(() => rackNames(placements), [placements])
   if (!showCotas || poly.length < 3) return null
   // más chicas que antes (de cerca tapaban todo) y con el tamaño que se elija en Capas
   const size = Math.min(0.85, Math.max(0.42, span * 0.016)) * dimScale
@@ -248,14 +266,7 @@ function Dims3D({ plan, placements, span }: { plan: Plan; placements: RackPlacem
           const key = gapKey(g)
           return gone.has(key) ? null : <Dim3D key={key} a={{ x: g.x1, y: g.y1 }} b={{ x: g.x2, y: g.y2 }} text={`pasillo ${metros(Math.round(g.value))}`} size={size * 0.75} up={size * 0.75} selected={isSel(key)} handlers={pick(key)} />
         })}
-        {placements.map((r) => {
-          const name = names.get(r.id)
-          if (!name) return null
-          const b = placementRect(r), h = size * 0.8
-          const at = r.orientation === 'x' ? { x: b.x - 600, y: b.y + b.h / 2 } : { x: b.x + b.w / 2, y: b.y - 600 }
-          const { tex, aspect } = labelTexture(name, '#9a4a0c', '#ffffff')
-          return <sprite key={`n${r.id}`} position={[m(at.x), h * 0.7, m(at.y)]} scale={[h * aspect, h, 1]} renderOrder={8} raycast={() => null}><spriteMaterial map={tex} transparent depthWrite={false} depthTest={false} /></sprite>
-        })}
+        {/* (los números de fila van en el plano: en el 3D tapaban todo y no sumaban) */}
       </>}
       {/* cotas puestas a mano */}
       {!hidden.cotasPropias && (plan.dims ?? []).map((d) => (
