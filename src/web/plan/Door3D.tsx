@@ -1,8 +1,8 @@
 /**
  * PORTÓN: marco de acero oscuro con la franja amarilla y negra de seguridad en la parte baja de las
  * jambas y, adentro, la hoja. La hoja es un modelo de portón corredizo de caño y chapa (models/porton.glb:
- * "PORTON" de larin.carlos en Sketchfab, licencia CC BY 4.0, fundido en una sola malla y llevado a
- * metros); se estira al ancho y al alto de cada portón. Mientras carga, o si no carga, va una hoja
+ * "PORTON" de larin.carlos en Sketchfab, licencia CC BY 4.0, fundido en dos mallas, la hoja y las ruedas,
+ * y llevado a metros); va con su color y se adapta al ancho y al alto de cada portón. Mientras carga, o si no carga, va una hoja
  * seccional armada acá. Va sobre la pared y se ve de los dos lados. El origen es el centro del vano a
  * la altura del piso; X corre a lo largo de la pared.
  */
@@ -11,9 +11,10 @@ import { Component, Suspense, useMemo, type ReactNode } from 'react'
 import * as THREE from 'three'
 import gateUrl from './models/porton.glb?url'
 
-/** Medidas del modelo (m): así se sabe cuánto estirarlo. */
-const GATE = { width: 7.2, height: 2.208, depth: 0.075 }
-const GATE_MAT = new THREE.MeshStandardMaterial({ color: '#3a3f46', roughness: 0.5, metalness: 0.6 })
+/** Medidas del modelo (m): la hoja (el paño de caño y chapa) y, debajo, sus ruedas. */
+const GATE = { width: 7.2, height: 2.094, depth: 0.05, wheels: 0.114 }
+/** El color del modelo original (un marrón casi negro, chapa pintada). */
+const GATE_MAT = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(0.0328, 0.0186, 0.0186), roughness: 0.4, metalness: 0 })
 
 class Fallback extends Component<{ simple: ReactNode; children: ReactNode }, { failed: boolean }> {
   state = { failed: false }
@@ -21,16 +22,41 @@ class Fallback extends Component<{ simple: ReactNode; children: ReactNode }, { f
   render() { return this.state.failed ? this.props.simple : this.props.children }
 }
 
-/** La hoja del portón (el modelo), estirada a `width` × `height`. */
+/**
+ * La hoja del portón: el modelo tal cual (su paño de chapa plegada entre caños y sus ruedas abajo). A lo
+ * ancho se lleva al ancho del vano; a lo alto, en vez de estirarlo, se apilan los paños que entren
+ * (un portón de 4,5 m son dos paños), así las tablillas conservan su proporción. `depth`: el espesor
+ * del marco del portón (1,4 veces la pared).
+ */
 function GateLeaf({ width, height, depth, selected }: { width: number; height: number; depth: number; selected: boolean }) {
   const { scene } = useGLTF(gateUrl, false, true)
-  const geometry = useMemo(() => {
-    let g: THREE.BufferGeometry | null = null
-    scene.traverse((o) => { const mesh = o as THREE.Mesh; if (mesh.isMesh && !g) g = mesh.geometry })
-    return g as THREE.BufferGeometry | null
+  const { leaf, wheels } = useMemo(() => {
+    let leaf: THREE.BufferGeometry | null = null, wheels: THREE.BufferGeometry | null = null
+    scene.traverse((o) => { const mesh = o as THREE.Mesh; if (!mesh.isMesh) return; if (mesh.name === 'ruedas') wheels = mesh.geometry; else if (!leaf) leaf = mesh.geometry })
+    return { leaf: leaf as THREE.BufferGeometry | null, wheels: wheels as THREE.BufferGeometry | null }
   }, [scene])
-  if (!geometry) return null
-  return <mesh geometry={geometry} material={selected ? SELECTED : GATE_MAT} scale={[width / GATE.width, height / GATE.height, depth / GATE.depth]} castShadow receiveShadow />
+  if (!leaf) return null
+  const mat = selected ? SELECTED : GATE_MAT
+  // la pared no tiene hueco: va una hoja apoyada en cada cara (así se ve entera, con sus tablillas, de los dos lados)
+  const wallHalf = depth / 2.8, out = depth / 2 - wallHalf
+  const leafDepth = Math.max(0.02, out * 0.9)
+  const sx = width / GATE.width, sz = leafDepth / GATE.depth
+  const body = Math.max(0.3, height - GATE.wheels)
+  const rows = Math.max(1, Math.round(body / GATE.height)), sy = body / (rows * GATE.height)
+  return (
+    <>
+      {[1, -1].map((side) => (
+        <group key={side} position={[0, GATE.wheels, side * (wallHalf + leafDepth / 2)]} rotation-y={side === 1 ? 0 : Math.PI}>
+          {Array.from({ length: rows }, (_, k) => (
+            <mesh key={k} geometry={leaf} material={mat} position={[0, k * GATE.height * sy, 0]} scale={[sx, sy, sz]} castShadow receiveShadow />
+          ))}
+          {wheels && <mesh geometry={wheels} material={mat} scale={[sx, 1, sz]} castShadow />}
+          {/* un fondo oscuro pegado a la pared: entre tablilla y tablilla no se ve la pared clara */}
+          <mesh material={mat} position={[0, body / 2, -leafDepth / 2 + 0.003]}><boxGeometry args={[width - 0.01, body, 0.004]} /></mesh>
+        </group>
+      ))}
+    </>
+  )
 }
 
 const FRAME = new THREE.MeshStandardMaterial({ color: '#2a2d32', roughness: 0.55, metalness: 0.5 })
@@ -133,7 +159,7 @@ export function Door3D({ width, height, thickness, selected = false }: { width: 
       )))}
       {/* la hoja: el modelo del portón; mientras carga (o si falla), la seccional */}
       <Fallback simple={sectional}><Suspense fallback={sectional}>
-        <GateLeaf width={inner} height={clear - 0.02} depth={T * 0.96} selected={selected} />
+        <GateLeaf width={inner} height={clear - 0.02} depth={T} selected={selected} />
       </Suspense></Fallback>
     </group>
   )

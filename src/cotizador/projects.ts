@@ -126,7 +126,7 @@ export function resetWorkspace() {
   // lo que se cambió en el módulo de otro proyecto ya no se puede deshacer (también después de cargar lo nuevo)
   clearDesignerHistory(); window.setTimeout(clearDesignerHistory, 0)
   usePlan.getState().resetView()
-  useDesigner.setState((s) => ({ showDimensions: true, view: 'iso', viewRequest: s.viewRequest + 1, pickedBeam: null }))
+  useDesigner.setState((s) => ({ showDimensions: true, view: 'iso', viewRequest: s.viewRequest + 1, pickedBeam: null, pickedBox: null, pickedFrame: false }))
   useCalco.getState().set(null)
   // los paneles: abiertos y cerrados como al empezar (el lugar donde los puso cada uno se respeta)
   useDock.getState().resetCollapsed()

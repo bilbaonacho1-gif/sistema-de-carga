@@ -12,7 +12,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import * as THREE from 'three'
 import { DESIGN_RULES, VISUAL } from '../../shared/rack/technicalSpecs'
 import type { FrameLayout, LevelLayout, ModuleLayout, PositionSlot, RackStructure, RowLayout } from '../../shared/rack/types'
-import { Animated, LightModel } from './Animated'
+import { Animated, LightModel, StillModel } from './Animated'
 import {
   basePlateGeometry, beamGeometry, bracingGeometry, connectorGeometry, boxCenter, boxesGeometry, loadGeometry, palletGeometry, protectorGeometry,
 } from './geometry/parts'
@@ -152,11 +152,16 @@ function Frame({ frame, row, structure, isNew, delay }: {
   const gOff = m(VISUAL.guardrail.offset) * (frame.index === 0 ? -1 : 1)
   // en el plano del depósito, con el rack visto solo, los parantes se tocan para editarlos
   const pc = useContext(RackPickContext)
-  const upPicked = pc?.picked?.kind === 'upright' && pc.picked.frame === frame.key
+  // en el módulo (sin plano): tocar un parante o sus riendas elige la estructura, para editarla a la derecha
+  const designerFrame = useDesigner((s) => s.pickedFrame)
+  const light0 = useContext(LightModel), still0 = useContext(StillModel)
+  const inDesigner = !pc && !light0 && !still0
+  const upPicked = pc ? pc.picked?.kind === 'upright' && pc.picked.frame === frame.key : inDesigner && designerFrame
   const upMat = upPicked ? MATERIALS.yellow : paintMaterial(acc.uprightColor)
   const brMat = upPicked ? MATERIALS.yellow : braceMaterial(acc.uprightColor)
   const guardMat = paintMaterial(acc.protectorColor)
-  const pickUp = pc ? { onClick: (e: { stopPropagation(): void }) => { e.stopPropagation(); pc.onPick({ kind: 'upright', frame: frame.key }) }, ...hover } : {}
+  const pickUp = pc ? { onClick: (e: { stopPropagation(): void }) => { e.stopPropagation(); pc.onPick({ kind: 'upright', frame: frame.key }) }, ...hover }
+    : inDesigner ? { onClick: (e: { stopPropagation(): void; delta?: number }) => { if ((e.delta ?? 0) > 5) return; e.stopPropagation(); const st = useDesigner.getState(); st.pickFrame(!st.pickedFrame) }, ...hover } : {}
 
   return (
     <Animated position={[m(frame.x), 0, 0]} appear={isNew ? 'grow-y' : 'none'} delay={delay} duration={0.6}>

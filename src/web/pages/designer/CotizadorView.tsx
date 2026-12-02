@@ -2,6 +2,7 @@
  * Piezas del cotizador que no dependen de la app de gestión: visor 3D con sus cotas,
  * placa "Tu configuración" y advertencias. Las usan la página de la app y el cotizador suelto.
  */
+import { PickedFrameCard } from './PickedFrameCard'
 import { removeBeam, setBeamElevation } from './beamEdit'
 import { PickedBeamCard } from './PickedBeamCard'
 import { redoDesigner, undoDesigner, useDesignerHistory } from './designerHistory'
@@ -36,6 +37,7 @@ export function Viewport({ s }: { s: RackStructure }) {
   // las cajas de los pallets se tocan para elegirlas (se cambian o se sacan en "Pallet y carga")
   const pickedBox = useDesigner((st) => st.pickedBox)
   const pickedBeam = useDesigner((st) => st.pickedBeam)
+  const pickedFrame = useDesigner((st) => st.pickedFrame)
   const hist = useDesignerHistory()
   const boxPick = useMemo(() => ({
     picked: pickedBox,
@@ -76,7 +78,7 @@ export function Viewport({ s }: { s: RackStructure }) {
       unpick()
     }
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { unpick(); unpickBox() }
+      if (e.key === 'Escape') { unpick(); unpickBox(); useDesigner.getState().pickFrame(false) }
       // Ctrl+Z deshace y Ctrl+Y (o Ctrl+Mayús+Z) rehace lo cambiado en el módulo (escribiendo en un campo, lo de ese campo)
       const typing = !!(e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable]')
       if ((e.ctrlKey || e.metaKey) && !typing && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redoDesigner(); else undoDesigner(); return }
@@ -103,11 +105,12 @@ export function Viewport({ s }: { s: RackStructure }) {
   }), [s])
   return (
     <section className="designer__view" aria-label="Vista 3D del rack">
-      <RackScene structure={shown} showDimensions={showDimensions} view={view} viewRequest={viewRequest} onUserControl={releaseView} drone={drone} showLoad={boxes} memoryKey="modulo" onPointerMissed={() => { unpick(); unpickBox() }} boxPick={boxPick} supportDrag={supportDrag} beamDrag={beamDrag} />
+      <RackScene structure={shown} showDimensions={showDimensions} view={view} viewRequest={viewRequest} onUserControl={releaseView} drone={drone} showLoad={boxes} memoryKey="modulo" onPointerMissed={() => { unpick(); unpickBox(); useDesigner.getState().pickFrame(false) }} boxPick={boxPick} supportDrag={supportDrag} beamDrag={beamDrag} />
       {/* lo elegido (un pallet o una caja): su tarjeta flota a la derecha, sobre la vista */}
       {pickedBox
         ? <aside className="picked-float" aria-label="Lo elegido" onPointerDown={(e) => e.stopPropagation()}><PickedBox s={s} /></aside>
-        : pickedBeam !== null && <aside className="picked-float" aria-label="La viga elegida" onPointerDown={(e) => e.stopPropagation()}><PickedBeamCard s={s} /></aside>}
+        : pickedBeam !== null ? <aside className="picked-float" aria-label="La viga elegida" onPointerDown={(e) => e.stopPropagation()}><PickedBeamCard s={s} /></aside>
+        : pickedFrame && <aside className="picked-float" aria-label="La estructura elegida" onPointerDown={(e) => e.stopPropagation()}><PickedFrameCard s={s} /></aside>}
       <span className="fly__aim" aria-hidden />
       <div className="fly" role="group" aria-label="Moverse por la vista">
         <DroneBtn bridge={drone} k="forward" label="Adelante: hacia donde estás mirando"><ArrowUp size={18} aria-hidden /> Adelante</DroneBtn>
@@ -155,7 +158,7 @@ export function Viewport({ s }: { s: RackStructure }) {
           {delta.items.map((d) => <span key={d.text} className={`delta__item${d.sign < 0 ? ' delta__item--minus' : ''}`}>{d.text}</span>)}
         </div>
       )}
-      {!isMobile && <p className="vp-hint">Arrastrá una viga para subirla o bajarla · arrastrá el fondo para apuntar · Adelante (o W) va hacia la cruz · la rueda avanza hacia el mouse · doble clic en una pieza para ir hasta ella</p>}
+      {!isMobile && <p className="vp-hint">Tocá una viga, un pallet o un parante para editarlo · arrastrá una viga para subirla o bajarla · arrastrá el fondo para apuntar · Adelante (o W) va hacia la cruz · la rueda avanza hacia el mouse · doble clic en una pieza para ir hasta ella</p>}
     </section>
   )
 }

@@ -51,6 +51,9 @@ interface DesignerState {
   /** La caja elegida (n = su número) o, con n = -1, un pallet entero: el del `slot` de ese plano. */
   pickedBox: { plane: number; n: number; slot?: number } | null
   pickBox(b: { plane: number; n: number; slot?: number } | null): void
+  /** Los pórticos (parantes y riendas) tocados en el 3D del módulo: se editan todos juntos. */
+  pickedFrame: boolean
+  pickFrame(v: boolean): void
   /** De qué nivel se está editando la carga en el panel (null = la de todos). */
   loadLevel: number | null
   setLoadLevel(k: number | null): void
@@ -69,10 +72,13 @@ export const useDesigner = create<DesignerState>()(
       showDimensions: true,
       view: 'iso',
       viewRequest: 0,
+      // (se elige una cosa por vez: una viga, un pallet o caja, o la estructura)
       pickedBeam: null,
-      pickBeam: (pickedBeam) => set({ pickedBeam }),
+      pickBeam: (pickedBeam) => set(pickedBeam === null ? { pickedBeam } : { pickedBeam, pickedFrame: false }),
       pickedBox: null,
-      pickBox: (pickedBox) => set({ pickedBox }),
+      pickBox: (pickedBox) => set(pickedBox === null ? { pickedBox } : { pickedBox, pickedFrame: false }),
+      pickedFrame: false,
+      pickFrame: (pickedFrame) => set(pickedFrame ? { pickedFrame, pickedBeam: null, pickedBox: null } : { pickedFrame }),
       loadLevel: null,
       setLoadLevel: (loadLevel) => set({ loadLevel, pickedBox: null }),
       update: (patch) => set((s) => ({ config: { ...(LOAD_KEYS.some((k) => k in patch) ? withOwnLoads(s.config) : s.config), ...patch } })),
