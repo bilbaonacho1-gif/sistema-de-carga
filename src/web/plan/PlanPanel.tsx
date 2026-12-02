@@ -6,12 +6,12 @@ import { moduleList } from '../../shared/rack/modules'
 import { useDesigner } from '../pages/designer/designerStore'
 import { AlignCenter, AlignLeft, AlignRight, Bold, Italic, Underline, Box, Circle, DoorOpen, Footprints, Grid3x3, LayoutGrid, Minus as WallIcon, MousePointer2, MoveHorizontal, PenLine, Redo2, RotateCcw, RotateCw, Ruler, Shapes, Square, Trash2, Type, Undo2, type LucideIcon } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { columnGrid, itemsOutside, removeItem, removeOutside, removeVertex, rotateAisle, setEdgeHeight, setEdgeLength, setSag, splitEdge, updateObject, updateRect } from '../../shared/plan/edit'
+import { columnGrid, hideDim, itemsOutside, removeItem, removeOutside, removeVertex, rotateAisle, setEdgeHeight, setEdgeLength, setSag, splitEdge, updateObject, updateRect } from '../../shared/plan/edit'
 import { arcOf, edgeHeight, edgeLength, edges, planArea, planPerimeter, rectanglePlan } from '../../shared/plan/geometry'
 import { fontCss, TEXT_COLORS, TEXT_FONTS, type ObjectShape, type PickItem, type Plan, type PlanText, type RackPlacement } from '../../shared/plan/types'
 import { describeItems, removeItems, selectionOf } from '../../shared/plan/selection'
 import { OBJECT_COLORS } from '../../shared/rack/technicalSpecs'
-import { NumberStepper } from '../components/fields'
+import { NumberStepper, Switch } from '../components/fields'
 import { Button, Field, Input, KeyValue, Segmented, Select } from '../components/ui'
 import { fmt } from '../lib/format'
 import { usePlan, type PlanTool } from './planStore'
@@ -230,7 +230,7 @@ export function Selection({ racks: layerRacks = [] }: { racks?: RackPlacement[] 
         {edgeHeight(plan, selection.index) > 0
           ? <Button size="sm" icon={Trash2} onClick={() => commit((pl) => setEdgeHeight(pl, selection.index, 0))}>Eliminar esta pared (o Supr)</Button>
           : <>
-            <p className="note note--amber">Esta pared está eliminada: de ese lado el depósito queda abierto. La línea punteada marca el borde.</p>
+            <p className="note note--amber">Esta pared está eliminada: de ese lado el depósito queda abierto y no se dibuja en el plano.</p>
             <Button size="sm" onClick={() => commit((pl) => setEdgeHeight(pl, selection.index, plan.wallHeight > 0 ? null : 8000))}>Volver a poner la pared</Button>
           </>}
         <Button size="sm" variant="ghost" onClick={() => { commit((pl) => splitEdge(pl, selection.index)); select({ kind: 'vertex', index: selection.index + 1 }) }}>Agregar esquina en el medio</Button>
@@ -256,6 +256,16 @@ export function Selection({ racks: layerRacks = [] }: { racks?: RackPlacement[] 
           <NumberStepper label="Y" meters value={c.y} min={-500_000} max={500_000} step={1000} typedStep={10} onChange={(y) => upd({ y })} />
         </div>
         <Button size="sm" variant="ghost" icon={Trash2} onClick={() => del((pl) => removeItem(pl, 'column', c.id))}>Quitar columna</Button>
+      </div>
+    )
+  }
+
+  if (selection.kind === 'cota') {
+    return (
+      <div className="plan-sel">
+        <h2 className="section-label">Cota</h2>
+        <p className="muted small">Podés sacar esta medida sola; las demás quedan. Para que vuelvan todas: Capas → «Volver a mostrar las cotas eliminadas».</p>
+        <Button size="sm" icon={Trash2} onClick={() => del((pl) => hideDim(pl, selection.id))}>Eliminar esta cota (o Supr)</Button>
       </div>
     )
   }
@@ -295,6 +305,10 @@ export function Selection({ racks: layerRacks = [] }: { racks?: RackPlacement[] 
     return (
       <div className="plan-sel">
         <h2 className="section-label">Portón</h2>
+        <Field label="Nombre" hint={'Lo que dice el cartel, por ejemplo "Acceso A". Vacío: "Portón" y su ancho.'}>{(id) => (
+          <Input id={id} value={d.name ?? ''} maxLength={40} placeholder="Acceso A" onChange={(e) => upd({ name: e.target.value || undefined })} />
+        )}</Field>
+        <Switch label="Mostrar el cartel" checked={d.label !== false} onChange={(v) => upd({ label: v ? undefined : false })} hint="Apagado, el portón queda sin texto en el plano y en el 3D." />
         <NumberStepper label="Ancho" meters value={d.width} min={800} max={12_000} step={500} typedStep={10} onChange={(width) => upd({ width })} />
         {(() => {
           const e = edges(plan.outline)[d.edge]
@@ -415,6 +429,12 @@ export function Selection({ racks: layerRacks = [] }: { racks?: RackPlacement[] 
           <NumberStepper label="X" meters value={sy.x} min={-500_000} max={500_000} step={1000} typedStep={10} onChange={(x) => upd({ x })} />
           <NumberStepper label="Y" meters value={sy.y} min={-500_000} max={500_000} step={1000} typedStep={10} onChange={(y) => upd({ y })} />
         </div>
+        {/* las personas y los autoelevadores son figuras: se giran para que miren hacia donde va */}
+        {(sy.kind === 'persona' || sy.kind === 'autoelevador') && <>
+          <NumberStepper label="Giro" unit="°" value={sy.rot ?? 0} min={0} max={345} step={15} typedStep={1} onChange={(rot) => upd({ rot })}
+            hint="Hacia dónde mira. También con la tecla R (gira de a 45°)." />
+          <Button size="sm" icon={RotateCw} onClick={() => upd({ rot: ((sy.rot ?? 0) + 90) % 360 })}>Girar 90°</Button>
+        </>}
         <Button size="sm" variant="ghost" icon={Trash2} onClick={() => del((pl) => removeItem(pl, 'symbol', sy.id))}>Quitar símbolo</Button>
       </div>
     )

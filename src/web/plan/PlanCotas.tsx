@@ -6,7 +6,7 @@
  *  - columna seleccionada: luz libre hasta la cara interna de la pared en las 4 direcciones.
  * Todo se dibuja en mm del plano; `px` convierte pixeles de pantalla a mm (tamaño constante al hacer zoom).
  */
-import { apex, arcOf, edgeLength, edges, outlinePolygon, outwardNormal, rayToPolygon } from '../../shared/plan/geometry'
+import { apex, arcOf, edgeHeight, edgeLength, edges, outlinePolygon, outwardNormal, rayToPolygon } from '../../shared/plan/geometry'
 import type { Plan, PlanColumn, PlanPoint } from '../../shared/plan/types'
 
 const INK = '#1f5f8b'
@@ -17,13 +17,27 @@ interface Props {
   /** Tocar la cota de una pared recta o una medida total para escribirla. */
   onEditEdge?: (index: number, at: PlanPoint) => void
   onEditTotal?: (axis: 'x' | 'y', at: PlanPoint) => void
+  /** Eliminar una cota (recibe su clave). Con esto, cada cota lleva una × al lado. */
+  onRemove?: (key: string) => void
+}
+
+/** La × para eliminar una cota: chiquita, al lado de la medida; no sale en lo que se exporta. */
+export function CotaX({ at, px, onClick }: { at: PlanPoint; px: (v: number) => number; onClick(): void }) {
+  return (
+    <g className="cota-x no-export" pointerEvents="all" style={{ cursor: 'pointer' }} onPointerDown={(e) => { e.stopPropagation(); onClick() }}>
+      <title>Eliminar esta cota</title>
+      <circle cx={at.x} cy={at.y} r={px(6.5)} />
+      <path d={`M ${at.x - px(2.6)} ${at.y - px(2.6)} L ${at.x + px(2.6)} ${at.y + px(2.6)} M ${at.x + px(2.6)} ${at.y - px(2.6)} L ${at.x - px(2.6)} ${at.y + px(2.6)}`} strokeWidth={px(1.4)} fill="none" />
+    </g>
+  )
 }
 
 /** Una cota entre a y b, desplazada `off` mm según la normal n, con su texto. */
-function Dim({ a, b, n, off, text, px, k, color = INK, onEdit }: {
+function Dim({ a, b, n, off, text, px, k, color = INK, onEdit, onRemove }: {
   a: PlanPoint; b: PlanPoint; n: PlanPoint; off: number; text: string; px: (v: number) => number; k: string; color?: string
   /** Si está, tocar la medida la deja escribir (recibe dónde está el texto). */
   onEdit?: (at: PlanPoint) => void
+  onRemove?: () => void
 }) {
   const A = { x: a.x + n.x * off, y: a.y + n.y * off }
   const B = { x: b.x + n.x * off, y: b.y + n.y * off }
@@ -39,6 +53,8 @@ function Dim({ a, b, n, off, text, px, k, color = INK, onEdit }: {
   if (ang > 90) ang -= 180
   if (ang < -90) ang += 180
   const mid = { x: (A.x + B.x) / 2 + n.x * px(9), y: (A.y + B.y) / 2 + n.y * px(9) }
+  // la × queda a un costado del texto (medio ancho del texto + un aire)
+  const side = px(text.length * 3.6 + 12)
   return (
     <g key={k} pointerEvents="none">
       <line x1={a.x + n.x * gap} y1={a.y + n.y * gap} x2={A.x + n.x * over} y2={A.y + n.y * over} stroke={color} strokeWidth={px(0.8)} />
@@ -51,12 +67,16 @@ function Dim({ a, b, n, off, text, px, k, color = INK, onEdit }: {
         onPointerDown={onEdit ? (e) => { e.stopPropagation(); onEdit(mid) } : undefined}
         style={{ paintOrder: 'stroke', fontFamily: 'var(--f-mono)', fontWeight: 600, cursor: onEdit ? 'text' : undefined }}>
         {onEdit && <title>Tocá para escribir la medida</title>}{text}</text>
+      {/* la × va corrida a lo largo de la cota, después del texto */}
+      {onRemove && <CotaX px={px} onClick={onRemove} at={{ x: mid.x + t.x * side, y: mid.y + t.y * side }} />}
     </g>
   )
 }
 
-export function PlanCotas({ plan, px, column, onEditEdge, onEditTotal }: Props) {
+export function PlanCotas({ plan, px, column, onEditEdge, onEditTotal, onRemove }: Props) {
   if (plan.outline.points.length < 3) return null
+  const gone = new Set(plan.noDims ?? [])
+  const rm = (key: string) => (onRemove ? () => onRemove(key) : undefined)
   const poly = outlinePolygon(plan.outline, 100)
   const es = edges(plan.outline)
   const xs = poly.map((p) => p.x), ys = poly.map((p) => p.y)
@@ -67,27 +87,33 @@ export function PlanCotas({ plan, px, column, onEditEdge, onEditTotal }: Props) 
     <g>
       {/* paredes */}
       {es.map((e) => {
+        // la cota eliminada, o la de una pared eliminada, no va
+        if (gone.has(`e${e.index}`) || edgeHeight(plan, e.index) <= 0) return null
         const n = outwardNormal(e, poly)
         const arc = arcOf(e)
         if (arc) {
           const m = apex(e)
           const at = { x: m.x + n.x * px(22), y: m.y + n.y * px(22) }
+          const label = `arco ${meters(edgeLength(e))} · R ${meters(arc.radius)}`
           return (
-            <text key={`c${e.index}`} x={at.x} y={at.y} fontSize={px(11.5)} textAnchor="middle" dominantBaseline="middle" fill={INK}
+            <g key={`c${e.index}`}>
+            <text x={at.x} y={at.y} fontSize={px(11.5)} textAnchor="middle" dominantBaseline="middle" fill={INK}
               stroke="#fff" strokeWidth={px(4)} pointerEvents="none" style={{ paintOrder: 'stroke', fontFamily: 'var(--f-mono)', fontWeight: 600 }}>
-              {`arco ${meters(edgeLength(e))} · R ${meters(arc.radius)}`}
+              {label}
             </text>
+            {onRemove && <CotaX px={px} onClick={() => onRemove(`e${e.index}`)} at={{ x: at.x + px(label.length * 3.6 + 12), y: at.y }} />}
+            </g>
           )
         }
         return <Dim key={`c${e.index}`} k={`c${e.index}`} a={e.a} b={e.b} n={n} off={px(26)} text={meters(edgeLength(e))} px={px}
-          onEdit={onEditEdge && ((at) => onEditEdge(e.index, at))} />
+          onEdit={onEditEdge && ((at) => onEditEdge(e.index, at))} onRemove={rm(`e${e.index}`)} />
       })}
 
       {/* medidas totales */}
-      <Dim k="total-x" a={{ x: box.minX, y: box.maxY }} b={{ x: box.maxX, y: box.maxY }} n={{ x: 0, y: 1 }} off={px(62)}
-        text={`TOTAL ${meters(box.maxX - box.minX)}`} px={px} color="#1f2328" onEdit={onEditTotal && ((at) => onEditTotal('x', at))} />
-      <Dim k="total-y" a={{ x: box.minX, y: box.minY }} b={{ x: box.minX, y: box.maxY }} n={{ x: -1, y: 0 }} off={px(62)}
-        text={`TOTAL ${meters(box.maxY - box.minY)}`} px={px} color="#1f2328" onEdit={onEditTotal && ((at) => onEditTotal('y', at))} />
+      {!gone.has('total-x') && <Dim k="total-x" a={{ x: box.minX, y: box.maxY }} b={{ x: box.maxX, y: box.maxY }} n={{ x: 0, y: 1 }} off={px(62)}
+        text={`TOTAL ${meters(box.maxX - box.minX)}`} px={px} color="#1f2328" onEdit={onEditTotal && ((at) => onEditTotal('x', at))} onRemove={rm('total-x')} />}
+      {!gone.has('total-y') && <Dim k="total-y" a={{ x: box.minX, y: box.minY }} b={{ x: box.minX, y: box.maxY }} n={{ x: -1, y: 0 }} off={px(62)}
+        text={`TOTAL ${meters(box.maxY - box.minY)}`} px={px} color="#1f2328" onEdit={onEditTotal && ((at) => onEditTotal('y', at))} onRemove={rm('total-y')} />}
 
       {/* columna seleccionada: luz libre hasta cada pared */}
       {column && ([[1, 0], [-1, 0], [0, 1], [0, -1]] as const).map(([dx, dy]) => {

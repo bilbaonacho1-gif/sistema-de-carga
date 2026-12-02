@@ -9,9 +9,10 @@ import { Canvas, invalidate, useThree, type ThreeEvent } from '@react-three/fibe
 import { restoreCamera, saveCamera } from '../three/cameraMemory'
 import { memo, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import * as THREE from 'three'
-import { edges, nearestOnEdge, outlinePolygon, planBounds, pointOnEdge, tangentOnEdge, edgeHeight, outlineSegments } from '../../shared/plan/geometry'
+import { edges, edgeLength, nearestOnEdge, outlinePolygon, planBounds, pointInPolygon, pointOnEdge, tangentOnEdge, edgeHeight, outlineSegments } from '../../shared/plan/geometry'
+import { metros } from '../../shared/units'
 import type { PlacedRack } from '../../shared/plan/depot'
-import { addObject, moveVertex, updateRect, newId } from '../../shared/plan/edit'
+import { addObject, gapKey, moveVertex, updateRect, newId } from '../../shared/plan/edit'
 import { placementRect, type RackModuleSize } from '../../shared/plan/layout'
 import { blockedReason, fitPlacement, freezeRacks, isZoneReason, moveRack, moveRackWithin, NO_ZONE, rackSelection, selectedRackIds, pasteRacks } from '../../shared/plan/racks'
 import { snapRack } from '../../shared/plan/guides'
@@ -21,6 +22,8 @@ import { fmt } from '../lib/format'
 import { RackModel, RackPickContext, type PickedPart } from '../three/RackModel'
 import { LightModel } from '../three/Animated'
 import { BakedRacks } from './BakedRacks'
+import { aisleGaps, rackNames } from './PlanNotes'
+import { Door3D } from './Door3D'
 import { braceLines, loadTopOf } from '../../shared/plan/braces'
 import { braceClick } from './braceTool'
 import { RackInstances, type InstanceStats } from './RackInstances'
@@ -163,6 +166,121 @@ function FloorLabel({ rect, text, color, y }: { rect: { x: number; y: number; w:
   )
 }
 
+const DIM_INK = '#1f5f8b'
+const DIM_LINE = new THREE.MeshBasicMaterial({ color: DIM_INK })
+/**
+ * Una cota en el 3D: la línea en el piso de punta a punta, con sus topes, y un cartel con la medida
+ * que siempre mira a la cámara (a la altura `up`). `handlers`: para tocarla y elegirla (y eliminarla).
+ */
+function Dim3D({ a, b, text, size, up, selected, color = DIM_INK, handlers }: { a: PlanPoint; b: PlanPoint; text: string; size: number; up: number; selected?: boolean; color?: string; handlers?: object }) {
+  const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy)
+  const { tex, aspect } = labelTexture(text, selected ? '#ffffff' : color, selected ? RED : '#ffffff')
+  const ang = Math.atan2(dy, dx), w = Math.max(0.03, size * 0.07)
+  const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+  return (
+    <group>
+      {len > 1 && <>
+        <mesh material={DIM_LINE} position={[m(mid.x), 0.025, m(mid.y)]} rotation-y={-ang} raycast={() => null}><boxGeometry args={[m(len), 0.01, w]} /></mesh>
+        {[a, b].map((q, i) => (
+          <mesh key={i} material={DIM_LINE} position={[m(q.x), 0.025, m(q.y)]} rotation-y={-ang} raycast={() => null}><boxGeometry args={[w, 0.01, size * 0.7]} /></mesh>
+        ))}
+      </>}
+      {/* el cartel se ve siempre, aunque quede atrás de un rack (es una anotación, como en el plano) */}
+      <sprite position={[m(mid.x), up, m(mid.y)]} scale={[size * aspect, size, 1]} renderOrder={8} {...handlers}>
+        <spriteMaterial map={tex} transparent depthWrite={false} depthTest={false} />
+      </sprite>
+    </group>
+  )
+}
+
+/**
+ * Cotas y medidas en el 3D, como en el plano: el largo de cada pared (por afuera), el de los tabiques,
+ * el ancho de los pasillos entre filas, el número de cada fila y las cotas puestas a mano. Se apagan
+ * con "Cotas" y con las capas, igual que en el plano; cada una se toca para elegirla y eliminarla.
+ */
+function Dims3D({ plan, placements, span }: { plan: Plan; placements: RackPlacement[]; span: number }) {
+  const showCotas = usePlan((s) => s.showCotas)
+  const hidden = usePlan((s) => s.hidden)
+  const selection = usePlan((s) => s.selection)
+  const drag = useDrag()
+  const poly = useMemo(() => (plan.outline.points.length >= 3 ? outlinePolygon(plan.outline, 300) : []), [plan.outline])
+  const gaps = useMemo(() => aisleGaps(placements), [placements])
+  const names = useMemo(() => rackNames(placements), [placements])
+  if (!showCotas || poly.length < 3) return null
+  const size = Math.min(1.6, Math.max(0.55, span * 0.028))
+  const es = edges(plan.outline)
+  const gone = new Set(plan.noDims ?? [])
+  const isSel = (key: string) => selection?.kind === 'cota' && selection.id === key
+  const pick = (key: string) => drag({ kind: 'cota', id: key })
+  return (
+    <>
+      {/* el largo de cada pared: la línea por afuera y la medida arriba de la pared */}
+      {es.map((e) => {
+        const key = `e${e.index}`
+        const len = Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y)
+        // la cota eliminada, o la de una pared eliminada, no va
+        if (len < 800 || gone.has(key) || edgeHeight(plan, e.index) <= 0) return null
+        const n = { x: -(e.b.y - e.a.y) / len, y: (e.b.x - e.a.x) / len }
+        const mid = { x: (e.a.x + e.b.x) / 2, y: (e.a.y + e.b.y) / 2 }
+        // hacia afuera: el lado donde un punto cercano ya no cae adentro del depósito
+        const out = pointInPolygon({ x: mid.x + n.x * 500, y: mid.y + n.y * 500 }, poly) ? -1 : 1
+        const d = 900 * out
+        return <Dim3D key={key} a={{ x: e.a.x + n.x * d, y: e.a.y + n.y * d }} b={{ x: e.b.x + n.x * d, y: e.b.y + n.y * d }} text={metros(Math.round(edgeLength(e)))}
+          size={size} up={m(edgeHeight(plan, e.index)) + size * 0.9} selected={isSel(key)} handlers={pick(key)} />
+      })}
+      {/* tabiques */}
+      {!hidden.tabiques && plan.walls.map((w) => {
+        const key = `w:${w.id}`
+        const len = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y)
+        if (len < 800 || gone.has(key)) return null
+        const c = { x: (w.a.x + w.b.x) / 2, y: (w.a.y + w.b.y) / 2 }
+        return <Dim3D key={key} a={c} b={c} text={metros(Math.round(len))} size={size * 0.8} up={m(w.height ?? plan.wallHeight) + size * 0.8} color="#4b5058" selected={isSel(key)} handlers={pick(key)} />
+      })}
+      {/* pasillos entre filas y número de cada fila */}
+      {!hidden.racks && !hidden.numeros && <>
+        {gaps.map((g) => {
+          const key = gapKey(g)
+          return gone.has(key) ? null : <Dim3D key={key} a={{ x: g.x1, y: g.y1 }} b={{ x: g.x2, y: g.y2 }} text={`pasillo ${metros(Math.round(g.value))}`} size={size * 0.75} up={size * 0.75} selected={isSel(key)} handlers={pick(key)} />
+        })}
+        {placements.map((r) => {
+          const name = names.get(r.id)
+          if (!name) return null
+          const b = placementRect(r), h = size * 0.8
+          const at = r.orientation === 'x' ? { x: b.x - 600, y: b.y + b.h / 2 } : { x: b.x + b.w / 2, y: b.y - 600 }
+          const { tex, aspect } = labelTexture(name, '#9a4a0c', '#ffffff')
+          return <sprite key={`n${r.id}`} position={[m(at.x), h * 0.7, m(at.y)]} scale={[h * aspect, h, 1]} renderOrder={8} raycast={() => null}><spriteMaterial map={tex} transparent depthWrite={false} depthTest={false} /></sprite>
+        })}
+      </>}
+      {/* cotas puestas a mano */}
+      {!hidden.cotasPropias && (plan.dims ?? []).map((d) => (
+        <Dim3D key={`d${d.id}`} a={d.a} b={d.b} text={metros(Math.round(Math.hypot(d.b.x - d.a.x, d.b.y - d.a.y)))} size={size * 0.85} up={size * 0.85}
+          selected={selection?.kind === 'dim' && selection.id === d.id} handlers={drag({ kind: 'dim', id: d.id })} />
+      ))}
+    </>
+  )
+}
+
+const POLE = new THREE.MeshBasicMaterial({ color: '#24272b' })
+/**
+ * Un texto del plano visto en 3D: un cartel de comentario (siempre mira a la cámara) clavado en el
+ * punto donde se puso, con su color. Se toca para elegirlo y cambiarlo, y se arrastra para moverlo.
+ */
+function Note3D({ text, size, color, selected, handlers }: { text: string; size: number; color?: string; selected: boolean; handlers: object }) {
+  const { tex, aspect } = labelTexture(text || 'Texto', selected ? '#ffffff' : color ?? '#1f2328', selected ? RED : '#ffffff')
+  // el alto del cartel sigue el tamaño del texto (entre 35 cm y 2,5 m), y va a la altura de los ojos o más
+  const h = Math.min(2.5, Math.max(0.35, m(size) * 1.6))
+  const up = Math.max(2.2, h * 1.4)
+  return (
+    <group>
+      <mesh material={POLE} position={[0, up / 2, 0]} raycast={() => null}><cylinderGeometry args={[0.02, 0.02, up, 6]} /></mesh>
+      <mesh material={POLE} position={[0, 0.01, 0]} rotation-x={-Math.PI / 2} raycast={() => null}><circleGeometry args={[0.09, 16]} /></mesh>
+      <sprite position={[0, up + h / 2, 0]} scale={[h * aspect, h, 1]} renderOrder={9} {...handlers}>
+        <spriteMaterial map={tex} transparent depthWrite={false} />
+      </sprite>
+    </group>
+  )
+}
+
 /** Aviso flotando arriba de un rack con problema: dice por qué está en rojo. Siempre mira a la cámara. */
 function IssueTag({ at, text, size }: { at: [number, number, number]; text: string; size: number }) {
   const { tex, aspect } = labelTexture(text, '#ffffff', RED)
@@ -235,7 +353,7 @@ function PasteGhost({ size, others, defaultHeight }: { size: RackModuleSize; oth
 /** ¿Se está poniendo algo con un clic en el piso (pegar racks, un objeto o una figura)? Entonces no se agarra nada. */
 const placingNow = () => {
   const s = usePlan.getState()
-  return s.tool === 'rackpaste' || (s.tool === 'object' && !!s.placeObject) || (s.tool === 'symbol' && (s.symbolKind === 'persona' || s.symbolKind === 'autoelevador'))
+  return s.tool === 'rackpaste' || s.tool === 'text' || (s.tool === 'object' && !!s.placeObject) || (s.tool === 'symbol' && (s.symbolKind === 'persona' || s.symbolKind === 'autoelevador'))
 }
 
 /**
@@ -265,7 +383,7 @@ function useDrag() {
       if (placingNow()) return
       e.stopPropagation()
       // Ctrl / Shift + clic: lo suma o lo saca de lo elegido, sea un rack o cualquier otra cosa (sin moverlo)
-      if (select && 'id' in select && (e.shiftKey || e.ctrlKey || e.metaKey || s.multi)) {
+      if (select && 'id' in select && select.kind !== 'cota' && (e.shiftKey || e.ctrlKey || e.metaKey || s.multi)) {
         s.select(toggleItem(s.selection, { kind: select.kind, id: select.id }))
         return
       }
@@ -487,6 +605,14 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
             s.commit((pl) => { const r = addObject(pl, s.placeObject!, at, s.placeObject!.id); id = r.id; return r.plan })
             s.select({ kind: 'object', id })
           }
+          else if (s.tool === 'text') {
+            // un comentario donde se tocó el piso: queda elegido para escribirle lo que dice
+            e.stopPropagation()
+            const id = newId('t')
+            s.commit((pl) => ({ ...pl, texts: [...(pl.texts ?? []), { id, ...at, text: 'Comentario', size: 500 }] }))
+            s.setTool('select')
+            usePlan.getState().select({ kind: 'text', id })
+          }
           else if (s.tool === 'symbol' && (s.symbolKind === 'persona' || s.symbolKind === 'autoelevador')) {
             e.stopPropagation()
             s.commit((pl) => ({ ...pl, symbols: [...(pl.symbols ?? []), { id: newId('s'), ...at, kind: s.symbolKind }] }))
@@ -508,7 +634,7 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
 
       {/* los símbolos del plano: personas y autoelevadores como figuras (para ver la escala); el resto, un cartel en un poste */}
       {!hidden.simbolos && (plan.symbols ?? []).map((f) => (
-        <group key={f.id} position={[m(f.x), 0, m(f.y)]}
+        <group key={f.id} position={[m(f.x), 0, m(f.y)]} rotation-y={(-(f.rot ?? 0) * Math.PI) / 180}
           {...drag({ kind: 'symbol', id: f.id }, (dx, dy, free) => live((pl) => ({ ...pl, symbols: pl.symbols?.map((q) => (q.id === f.id ? { ...q, x: snapTo(f.x + dx, free), y: snapTo(f.y + dy, free) } : q)) })))}>
           {f.kind === 'persona' ? <Person selected={isSel('symbol', f.id)} /> : f.kind === 'autoelevador' ? <Forklift selected={isSel('symbol', f.id)} /> : <SignPost kind={f.kind} selected={isSel('symbol', f.id)} />}
         </group>
@@ -536,7 +662,18 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
         </mesh>
       ))}
 
-      {/* portones: un panel amarillo sobre la pared; se corren a lo largo de ella */}
+      {/* cotas y medidas, como en el plano (viendo un rack solo, no) */}
+      {shown === racks && <Dims3D plan={plan} placements={placements} span={span} />}
+
+      {/* los textos del plano: carteles de comentario; se tocan para cambiarlos y se arrastran para moverlos */}
+      {!hidden.textos && (plan.texts ?? []).map((t) => (
+        <group key={t.id} position={[m(t.x), 0, m(t.y)]}>
+          <Note3D text={t.text} size={t.size} color={t.color} selected={isSel('text', t.id)}
+            handlers={drag({ kind: 'text', id: t.id }, (dx, dy, free) => live((pl) => ({ ...pl, texts: pl.texts?.map((x) => (x.id === t.id ? { ...x, x: snapTo(t.x + dx, free), y: snapTo(t.y + dy, free) } : x)) })))} />
+        </group>
+      ))}
+
+      {/* portones: seccionales, con su marco, sus hojas y la franja de seguridad; se corren a lo largo de la pared */}
       {/* sin paredes no hay portones a la vista (quedan guardados para cuando vuelvan las paredes) */}
       {!hidden.portones && plan.doors.map((d) => {
         const e = es[d.edge]
@@ -544,13 +681,24 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
         if (!e || edgeHeight(plan, d.edge) <= 0) return null
         const c = pointOnEdge(e, d.t)
         const t = tangentOnEdge(e, d.t)
+        const T = m(plan.wallThickness) * 1.4
         return (
-          <mesh key={d.id} material={isSel('door', d.id) ? MAT.selected : MAT.door} position={[m(c.x), m(d.height) / 2, m(c.y)]} rotation-y={-Math.atan2(t.y, t.x)}
-            {...drag({ kind: 'door', id: d.id }, (dx, dy) => live((pl) => ({
-              ...pl, doors: pl.doors.map((x) => (x.id === d.id ? { ...x, t: nearestOnEdge(edges(pl.outline)[x.edge], { x: c.x + dx, y: c.y + dy }).t } : x)),
-            })))}>
-            <boxGeometry args={[m(d.width), m(d.height), m(plan.wallThickness) * 1.4]} />
-          </mesh>
+          <group key={d.id} position={[m(c.x), 0, m(c.y)]} rotation-y={-Math.atan2(t.y, t.x)}>
+            <Door3D width={m(d.width)} height={m(d.height)} thickness={T} selected={isSel('door', d.id)} />
+            {/* su nombre ("Acceso A"), arriba del portón */}
+            {d.label !== false && !!d.name?.trim() && (() => {
+              const { tex, aspect } = labelTexture(d.name.trim().toUpperCase(), '#ffffff', '#24272b')
+              const h = Math.min(0.9, Math.max(0.4, m(d.width) * 0.12))
+              return <sprite position={[0, m(d.height) + h * 0.8, 0]} scale={[h * aspect, h, 1]} renderOrder={9} raycast={() => null}><spriteMaterial map={tex} transparent depthTest={false} depthWrite={false} /></sprite>
+            })()}
+            {/* caja invisible para tocarlo y correrlo */}
+            <mesh material={MAT.rackHit} position={[0, m(d.height) / 2, 0]}
+              {...drag({ kind: 'door', id: d.id }, (dx, dy) => live((pl) => ({
+                ...pl, doors: pl.doors.map((x) => (x.id === d.id ? { ...x, t: nearestOnEdge(edges(pl.outline)[x.edge], { x: c.x + dx, y: c.y + dy }).t } : x)),
+              })))}>
+              <boxGeometry args={[m(d.width), m(d.height), T * 1.2]} />
+            </mesh>
+          </group>
         )
       })}
 

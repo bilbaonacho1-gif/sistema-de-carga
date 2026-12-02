@@ -46,6 +46,10 @@ export interface PlanDoor {
   t: number
   width: number
   height: number
+  /** Cómo se llama ("Acceso A"): es lo que dice el cartel. Sin nombre, "Portón" y su ancho. */
+  name?: string
+  /** false = sin cartel en el plano. */
+  label?: boolean
 }
 
 /** Zona que no se puede ocupar con racks (oficinas, carga y descarga…). */
@@ -147,7 +151,8 @@ export interface PlanObject extends ObjectShape {
   typeId?: string
 }
 
-export interface PlanSymbol { id: string; x: number; y: number; kind: SymbolKind }
+/** `rot`: hacia dónde mira, en grados (para las personas y los autoelevadores, que son figuras en el 3D). */
+export interface PlanSymbol { id: string; x: number; y: number; kind: SymbolKind; rot?: number }
 
 /** Cota puesta a mano entre dos puntos (como DIM en AutoCAD); `offset` corre la línea hacia un costado. */
 export interface PlanDim { id: string; a: PlanPoint; b: PlanPoint; offset: number }
@@ -218,6 +223,11 @@ export interface Plan {
    * borrar uno, la distribución se copia acá y desde ahí se edita libremente.
    */
   racks?: RackPlacement[]
+  /**
+   * Cotas automáticas que se eliminaron una por una (su clave: "e0" la de la pared 0, "total-x",
+   * "total-y", "w:<tabique>", "g:<pasillo>"). Las demás se siguen viendo.
+   */
+  noDims?: string[]
   /** Arriostres superiores sobre el pasillo: unen, arriba de todo, un pórtico de un rack con el de enfrente. */
   braces?: PlanBrace[]
 }
@@ -240,6 +250,8 @@ export type PlanSelection =
   | { kind: 'area'; id: string }
   | { kind: 'aisle'; id: string }
   | { kind: 'brace'; id: string }
+  /** Una cota automática (la clave está en Plan.noDims): se elige para eliminarla. */
+  | { kind: 'cota'; id: string }
   | { kind: 'text'; id: string }
   | { kind: 'symbol'; id: string }
   | { kind: 'object'; id: string }

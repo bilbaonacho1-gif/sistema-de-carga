@@ -5,6 +5,8 @@
  *  - las referencias (qué es cada color) y una escala gráfica.
  * Los números y pasillos aparecen recién cuando hay lugar para leerlos (al acercarse).
  */
+import { gapKey } from '../../shared/plan/edit'
+import { CotaX } from './PlanCotas'
 import { moduleColor } from '../../shared/rack/modules'
 import { usePlan } from './planStore'
 import { useMemo, useState } from 'react'
@@ -43,10 +45,10 @@ export function rackNames(racks: RackPlacement[]): Map<string, string> {
   return names
 }
 
-interface Gap { x1: number; y1: number; x2: number; y2: number; value: number; vertical: boolean }
+export interface Gap { x1: number; y1: number; x2: number; y2: number; value: number; vertical: boolean }
 
 /** Pasillos entre filas vecinas (uno por par de filas, en el comienzo del tramo que comparten). */
-function aisleGaps(racks: RackPlacement[]): Gap[] {
+export function aisleGaps(racks: RackPlacement[]): Gap[] {
   const out: Gap[] = []
   const seen = new Set<string>()
   for (const orient of ['x', 'y'] as const) {
@@ -82,7 +84,7 @@ function aisleGaps(racks: RackPlacement[]): Gap[] {
 }
 
 /** Números de fila y medidas de pasillo, sobre el plano (SVG en mm). */
-export function PlanRackNotes({ racks, px }: { racks: RackPlacement[]; px: (n: number) => number }) {
+export function PlanRackNotes({ racks, px, gone, onRemove }: { racks: RackPlacement[]; px: (n: number) => number; gone?: string[]; onRemove?: (key: string) => void }) {
   const names = useMemo(() => rackNames(racks), [racks])
   const gaps = useMemo(() => aisleGaps(racks), [racks])
   const mmPerPx = px(1)
@@ -100,8 +102,9 @@ export function PlanRackNotes({ racks, px }: { racks: RackPlacement[]; px: (n: n
           ? <text key={r.id} x={b.x - px(5)} y={b.y + b.h / 2} fontSize={font} textAnchor="end" dominantBaseline="middle" fill="#9a4a0c">{name}</text>
           : <text key={r.id} x={b.x + b.w / 2} y={b.y - px(5)} fontSize={font} textAnchor="middle" fill="#9a4a0c">{name}</text>
       })}
-      {gaps.filter((g) => g.value / mmPerPx >= 16).map((g, i) => {
+      {gaps.filter((g) => g.value / mmPerPx >= 16 && !gone?.includes(gapKey(g))).map((g, i) => {
         const tick = px(3)
+        const text = `pasillo ${metros(g.value)}`
         const mx = (g.x1 + g.x2) / 2, my = (g.y1 + g.y2) / 2
         return (
           <g key={i}>
@@ -110,7 +113,9 @@ export function PlanRackNotes({ racks, px }: { racks: RackPlacement[]; px: (n: n
               ? <><line x1={g.x1 - tick} y1={g.y1} x2={g.x1 + tick} y2={g.y1} stroke={INK} strokeWidth={px(1)} /><line x1={g.x2 - tick} y1={g.y2} x2={g.x2 + tick} y2={g.y2} stroke={INK} strokeWidth={px(1)} /></>
               : <><line x1={g.x1} y1={g.y1 - tick} x2={g.x1} y2={g.y1 + tick} stroke={INK} strokeWidth={px(1)} /><line x1={g.x2} y1={g.y2 - tick} x2={g.x2} y2={g.y2 + tick} stroke={INK} strokeWidth={px(1)} /></>}
             <text x={g.vertical ? mx + px(6) : mx} y={g.vertical ? my : my - px(6)} fontSize={px(10.5)} textAnchor={g.vertical ? 'start' : 'middle'} dominantBaseline="middle"
-              fill={INK} stroke="#fff" strokeWidth={px(3)} style={{ paintOrder: 'stroke' }}>{`pasillo ${metros(g.value)}`}</text>
+              fill={INK} stroke="#fff" strokeWidth={px(3)} style={{ paintOrder: 'stroke' }}>{text}</text>
+            {onRemove && <CotaX px={px} onClick={() => onRemove(gapKey(g))}
+              at={g.vertical ? { x: mx + px(6 + text.length * 6.4 + 10), y: my } : { x: mx + px(text.length * 3.2 + 12), y: my - px(6) }} />}
           </g>
         )
       })}

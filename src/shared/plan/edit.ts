@@ -183,6 +183,21 @@ export function wholeDepotArea(plan: Plan, type?: string): Plan {
   return { ...plan, rackAreas: [...list, { id: newId('a'), x: x0, y: y0, w: x1 - x0, d: y1 - y0, name: `Zona ${String.fromCharCode(65 + Math.min(25, list.length))}`, ...(type ? { type } : {}) }] }
 }
 
+/* ------------------------------ Cotas automáticas ------------------------------ */
+
+/** Elimina una cota automática (deja de verse en el plano y en el 3D; las demás siguen). */
+export function hideDim(plan: Plan, key: string): Plan {
+  return plan.noDims?.includes(key) ? plan : { ...plan, noDims: [...(plan.noDims ?? []), key] }
+}
+/** Gira una persona o un autoelevador `step` grados (los demás símbolos son carteles: no giran). */
+export function rotateFigure(plan: Plan, id: string, step = 90): Plan {
+  return { ...plan, symbols: plan.symbols?.map((x) => (x.id === id && (x.kind === 'persona' || x.kind === 'autoelevador') ? { ...x, rot: (((x.rot ?? 0) + step) % 360 + 360) % 360 } : x)) }
+}
+/** Vuelven a verse todas las cotas eliminadas. */
+export const showAllDims = (plan: Plan): Plan => ({ ...plan, noDims: undefined })
+/** Clave de la cota de un pasillo entre dos filas (por dónde está). */
+export const gapKey = (g: { x1: number; y1: number; x2: number; y2: number }) => `g:${Math.round(g.x1 / 100)},${Math.round(g.y1 / 100)},${Math.round(g.x2 / 100)},${Math.round(g.y2 / 100)}`
+
 /* ------------------------------ Arriostres ------------------------------ */
 
 /** Las dos columnas de un pórtico exactamente a `h` (sin alturas propias distintas); sin `h`, como el resto del rack. */

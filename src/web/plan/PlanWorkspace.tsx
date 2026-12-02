@@ -3,11 +3,11 @@
  * se arrastra), con los racks ubicados si los hay. Lo seleccionado tiene su barra de acciones.
  */
 import { configFor, moduleList } from '../../shared/rack/modules'
-import { AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Box, Lock, LockOpen, ChevronDown, ChevronRight, Combine, Copy, Focus, Footprints, Forklift, Link2, PersonStanding, Scissors, Map as MapIcon, Maximize2, Package, RotateCw, Trash2 } from 'lucide-react'
+import { AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Box, Lock, LockOpen, ChevronDown, ChevronRight, Combine, Copy, Focus, Footprints, Forklift, Link2, MessageSquare, PersonStanding, Scissors, Map as MapIcon, Maximize2, Package, RotateCw, Trash2 } from 'lucide-react'
 import { rackNames } from './PlanNotes'
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import type { PlacedRack } from '../../shared/plan/depot'
-import { removeItem, removeVertex, setEdgeHeight } from '../../shared/plan/edit'
+import { hideDim, rotateFigure, removeItem, removeVertex, setEdgeHeight } from '../../shared/plan/edit'
 import { removeItems } from '../../shared/plan/selection'
 import { duplicateWithin, fitPlacement, freezeRacks, joinRacks, mapRacks, rackSelection, removeRacks, selectedRackIds, guarded, moveRack, rotateRack, setRackModules, setRackPair, splitRack, typeOf } from '../../shared/plan/racks'
 import { outlinePolygon, planBounds, pointInPolygon } from '../../shared/plan/geometry'
@@ -80,6 +80,10 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
           <button type="button" className={`vp-btn${walk && view3d ? ' is-active' : ''}`} aria-pressed={!!walk && view3d} onClick={startWalk} title="Recorrer el depósito a la altura de los ojos de una persona"><Footprints size={14} aria-hidden /> A&nbsp;pie</button>
           {!viewOnly && <>
           <button type="button" className={`vp-btn vp-btn--icon${placing === 'persona' ? ' is-active' : ''}`} aria-pressed={placing === 'persona'} onClick={() => place('persona')} title="Poner una persona para ver la escala" aria-label="Poner una persona para ver la escala"><PersonStanding size={16} aria-hidden /></button>
+          <button type="button" className={`vp-btn${tool === 'text' ? ' is-active' : ''}`} aria-pressed={tool === 'text'} onClick={() => { setTool(tool === 'text' ? 'select' : 'text'); setWalk(null) }}
+            title="Poner un texto o un comentario: tocá donde va. Se ve en el plano y en el 3D.">
+            <MessageSquare size={14} aria-hidden /> Texto
+          </button>
           {rackLayer && !!rackLayer.racks.length && (
             <button type="button" className={`vp-btn${tool === 'brace' ? ' is-active' : ''}`} aria-pressed={tool === 'brace'} onClick={braceTool}
               title="Arriostre sobre el pasillo: tocá un rack del lado del pasillo y se pone hasta el rack de enfrente">
@@ -140,9 +144,10 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
         {placing && <p className="plan-stage__hint plan-stage__hint--place">Tocá el piso donde va {placing === 'persona' ? 'la persona' : 'el autoelevador'}{view3d ? '' : ' (después miralo en 3D)'} · Esc termina</p>}
         {notice && <p className="plan-stage__notice" role="alert"><AlertTriangle size={15} aria-hidden /> {notice}</p>}
         {tool === 'brace' && <p className="plan-stage__hint plan-stage__hint--place">{braceNote ?? 'Tocá un rack del lado del pasillo, donde va el arriostre: se pone hasta el rack de enfrente. Tocá de nuevo ahí para sacarlo'} · Esc termina</p>}
+        {tool === 'text' && view3d && <p className="plan-stage__hint plan-stage__hint--place">Tocá el piso donde va el comentario: después escribís lo que dice en el panel "Editando" · Esc termina</p>}
         {tool === 'rackpaste' && view3d && <p className="plan-stage__hint plan-stage__hint--place">Tocá el piso donde va la copia · Esc termina</p>}
         {tool === 'object' && view3d && <p className="plan-stage__hint plan-stage__hint--place">Tocá el piso donde va el objeto (podés poner varios) · Esc termina</p>}
-        {view3d && !isoOn && !walk && !placing && tool !== 'rackpaste' && tool !== 'object' && tool !== 'brace' && (
+        {view3d && !isoOn && !walk && !placing && tool !== 'rackpaste' && tool !== 'object' && tool !== 'brace' && tool !== 'text' && (
           <p className="plan-stage__hint">{viewOnly || lock3d
             ? 'Arrastrá para apuntar (también para arriba) · Adelante (o W) va hacia la cruz · la rueda avanza hacia el mouse · doble clic en un rack para ir hasta él'
             : 'Tocá algo para elegirlo y arrastralo para moverlo · con el rack elegido, otro toque elige una viga o un parante (Supr la saca) · arrastrá el fondo para apuntar · Adelante (o W) va hacia la cruz'}</p>
@@ -190,6 +195,8 @@ function removeSelection(p: Plan, sel: PlanSelection, layer?: PlanRackLayer): Pl
   if (!sel) return p
   // una pared del contorno: se elimina (queda sin pared de ese lado)
   if (sel.kind === 'edge') return setEdgeHeight(p, sel.index, 0)
+  // una cota automática: deja de verse (las demás siguen)
+  if (sel.kind === 'cota') return hideDim(p, sel.id)
   if (sel.kind === 'vertex') return removeVertex(p, sel.index)
   if (sel.kind === 'rack' || sel.kind === 'racks') return removeRacks(freezeRacks(p, layer?.racks ?? []), selectedRackIds(sel))
   if (sel.kind === 'many') return removeItems(p, sel.items, layer?.racks ?? [])
@@ -213,6 +220,11 @@ function useKeys3d(active: boolean, layer?: PlanRackLayer, racks?: PlacedRack[])
       }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') { if (s.clipRacks?.length) { e.preventDefault(); s.setTool('rackpaste') } }
       else if (e.key === 'Escape') { if (s.tool === 'object') s.setPlaceObject(null); else if (s.tool !== 'select') s.setTool('select'); else if (!s.selection && s.isolate) s.setIsolate(null); else s.select(null) }
+      else if (e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey && s.selection?.kind === 'symbol') {
+        // R gira la persona o el autoelevador elegido (Mayús+R, para el otro lado)
+        const id = s.selection.id
+        s.commit((p) => rotateFigure(p, id, e.shiftKey ? -45 : 45))
+      }
       else if ((e.key === 'Delete' || e.key === 'Backspace') && s.piece && layer) {
         // con una pieza elegida (viendo el rack solo): se saca sólo esa pieza, no el rack entero
         e.preventDefault()

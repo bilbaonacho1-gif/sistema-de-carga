@@ -6,7 +6,7 @@
  */
 import { AlignStartHorizontal, AlignStartVertical, ClipboardCopy, Combine, Copy, Focus, Maximize, Minus, Plus, RotateCw, Scissors, SlidersHorizontal, Trash2 } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { addObject, objectFootprint, removeItem, removeVertex, setTotal, updateObject } from '../../shared/plan/edit'
+import { addObject, objectFootprint, removeItem, removeVertex, rotateFigure, setTotal, updateObject } from '../../shared/plan/edit'
 import { placementRect, type RackModuleSize } from '../../shared/plan/layout'
 import { duplicateWithin, fitPlacement, freezeRacks, guarded, joinRacks, mapRacks, rackSelection, removeRacks, rotateRack, selectedRackIds, setRackModules, setRackPair, splitRack } from '../../shared/plan/racks'
 import { fitToDepot, growRect, growWall, rotatePlan, rotateRect, rotateWall, type Rect } from '../../shared/plan/transform'
@@ -159,7 +159,11 @@ export function ObjectBar({ vb, size, layer, onFit, reserveRight = 0 }: Props & 
       else if (dm) box = { x: Math.min(dm.a.x, dm.b.x), y: Math.min(dm.a.y, dm.b.y), w: Math.abs(dm.b.x - dm.a.x), h: Math.abs(dm.b.y - dm.a.y) }
       else return null
       const kind = selection.kind, id = selection.id
-      body = <Btn title="Borrar" onClick={() => del((pl) => removeItem(pl, kind, id))}><Trash2 size={15} aria-hidden /></Btn>
+      const figure = sy && (sy.kind === 'persona' || sy.kind === 'autoelevador')
+      body = <>
+        {figure && <Btn title="Girar 90°" onClick={() => commit((pl) => rotateFigure(pl, id))}><RotateCw size={15} aria-hidden /></Btn>}
+        <Btn title="Borrar" onClick={() => del((pl) => removeItem(pl, kind, id))}><Trash2 size={15} aria-hidden /></Btn>
+      </>
       break
     }
     case 'rack': {

@@ -801,3 +801,10 @@
 .brace-ctl__row .rack-part__x { margin-top: 0; }
 .brace-editor { display: grid; gap: 10px; }
 .brace-editor__move { display: flex; gap: 6px; flex-wrap: wrap; }
+/* la × para eliminar una cota sola */
+.cota-x circle { fill: #fff; stroke: #c9ccd1; stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.cota-x path { stroke: #7b8088; }
+.cota-x { opacity: .7; }
+.cota-x:hover { opacity: 1; }
+.cota-x:hover circle { fill: var(--red); stroke: var(--red); }
+.cota-x:hover path { stroke: #fff; }

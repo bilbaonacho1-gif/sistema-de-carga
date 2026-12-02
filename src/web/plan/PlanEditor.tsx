@@ -16,7 +16,7 @@ import { braceClick } from './braceTool'
 import { moduleColor } from '../../shared/rack/modules'
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { StartProjectContext } from './startContext'
-import { drawnRect, itemsOutside, setEdgeHeight, setEdgeLength, setTotal, moveVertex, newId, pointAtLength, removeItem, removeVertex, sagFromPoint, setOutline, splitEdge, updateRect, addObject } from '../../shared/plan/edit'
+import { drawnRect, hideDim, rotateFigure, itemsOutside, setEdgeHeight, setEdgeLength, setTotal, moveVertex, newId, pointAtLength, removeItem, removeVertex, sagFromPoint, setOutline, splitEdge, updateRect, addObject } from '../../shared/plan/edit'
 import { rectanglePlan, edgeHeight } from '../../shared/plan/geometry'
 import { metrosNum, parseMetros } from '../../shared/units'
 import './plan-extra.css'
@@ -345,6 +345,12 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
         return
       }
       if (e.key === 'Enter' && s.tool === 'outline' && s.draft.length >= 3) { closeOutline(s.draft); return }
+      if (e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey && s.selection?.kind === 'symbol') {
+        // R gira la persona o el autoelevador elegido (Mayús+R, para el otro lado)
+        const id = s.selection.id
+        s.commit((p) => rotateFigure(p, id, e.shiftKey ? -45 : 45))
+        return
+      }
       if (e.key === 'Delete' || e.key === 'Backspace') {
         const sel = s.selection
         if (!sel) return
@@ -354,6 +360,7 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
         else if (sel.kind === 'many') s.commit((p) => removeItems(p, sel.items, layerRef.current?.racks ?? []))
         // una pared del contorno: se elimina (queda sin pared de ese lado; el borde del depósito sigue)
         else if (sel.kind === 'edge') s.commit((p) => setEdgeHeight(p, sel.index, 0))
+        else if (sel.kind === 'cota') s.commit((p) => hideDim(p, sel.id))
         else s.commit((p) => removeItem(p, sel.kind, sel.id))
         s.select(null)
       }
@@ -823,9 +830,10 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
           ))}
           {!hidden.paredes && es.map((e) => (
             <g key={`e${e.index}`}>
-              {/* una pared con alto 0 (no está) se dibuja punteada */}
-              <path d={edgeD(e)} fill="none" stroke={isSel('edge', e.index) ? RED : '#2b2e33'} strokeWidth={Math.max(plan.wallThickness, px(2))} strokeLinecap="square"
-                strokeDasharray={edgeHeight(plan, e.index) <= 0 ? `${px(6)} ${px(5)}` : undefined} strokeOpacity={edgeHeight(plan, e.index) <= 0 ? 0.55 : 1} />
+              {/* una pared eliminada (alto 0) no se dibuja; solo si está elegida, punteada, para ver cuál es */}
+              {edgeHeight(plan, e.index) > 0
+                ? <path d={edgeD(e)} fill="none" stroke={isSel('edge', e.index) ? RED : '#2b2e33'} strokeWidth={Math.max(plan.wallThickness, px(2))} strokeLinecap="square" />
+                : isSel('edge', e.index) && <path className="no-export" d={edgeD(e)} fill="none" stroke={RED} strokeWidth={px(2)} strokeDasharray={`${px(6)} ${px(5)}`} />}
               {tool === 'select' && <path d={edgeD(e)} fill="none" stroke="transparent" strokeWidth={px(16)} style={{ cursor: 'pointer' }}
                 onPointerDown={(ev) => { ev.stopPropagation(); select({ kind: 'edge', index: e.index }) }} />}
             </g>
@@ -890,7 +898,7 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
           const b = placementRect(r)
           return <rect className="no-export" x={b.x - px(6)} y={b.y - px(6)} width={b.w + px(12)} height={b.h + px(12)} fill="none" stroke={BLUE} strokeWidth={px(2.5)} strokeDasharray={`${px(8)} ${px(4)}`} pointerEvents="none" />
         })()}
-        {rackLayer && showCotas && !hidden.numeros && !hidden.racks && <PlanRackNotes racks={rackLayer.racks} px={px} />}
+        {rackLayer && showCotas && !hidden.numeros && !hidden.racks && <PlanRackNotes racks={rackLayer.racks} px={px} gone={plan.noDims} onRemove={tool === 'select' ? (key) => commit((p) => hideDim(p, key)) : undefined} />}
         {/* arriostres sobre el pasillo: de la columna de un rack a la del de enfrente */}
         {rackLayer && !hidden.racks && (plan.braces ?? []).map((br) => {
           const e = braceEnds(rackLayer.racks, br, rackLayer.size)
@@ -930,7 +938,7 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
           return (
             <g key={d.id} onPointerDown={(ev) => grabItem(ev, { kind: 'door', id: d.id }, () => { select({ kind: 'door', id: d.id }); startDrag(ev, { type: 'door', id: d.id, started: false }) })} style={{ cursor: 'ew-resize' }}>
               <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={isSel('door', d.id) ? RED : '#e0a100'} strokeWidth={Math.max(plan.wallThickness * 1.6, px(6))} />
-              {label(inward(c, 52), `PORTÓN ${meters(d.width)}`, `dl${d.id}`, '#6f4800')}
+              {d.label !== false && label(inward(c, 52), d.name?.trim() ? d.name.trim().toUpperCase() : `PORTÓN ${meters(d.width)}`, `dl${d.id}`, '#6f4800')}
             </g>
           )
         })}
@@ -959,6 +967,7 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
         {/* cotas (o, si están apagadas, el largo de cada pared) */}
         {showCotas && tool !== 'outline' && !empty && (
           <PlanCotas plan={plan} px={px} column={selection?.kind === 'column' ? plan.columns.find((c) => c.id === selection.id) : null}
+            onRemove={tool === 'select' ? (key) => commit((p) => hideDim(p, key)) : undefined}
             onEditEdge={tool === 'select' ? (index, at) => {
               const e = edges(plan.outline)[index]
               select({ kind: 'edge', index })
@@ -970,6 +979,7 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
             } : undefined} />
         )}
         {!showCotas && tool !== 'outline' && es.map((e) => {
+          if (edgeHeight(plan, e.index) <= 0) return null
           const m = apex(e)
           const dir = { x: m.x - centroid.x, y: m.y - centroid.y }
           const L = Math.hypot(dir.x, dir.y) || 1

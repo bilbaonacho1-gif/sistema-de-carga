@@ -1,0 +1,140 @@
+/**
+ * PORTÓN: marco de acero oscuro con la franja amarilla y negra de seguridad en la parte baja de las
+ * jambas y, adentro, la hoja. La hoja es un modelo de portón corredizo de caño y chapa (models/porton.glb:
+ * "PORTON" de larin.carlos en Sketchfab, licencia CC BY 4.0, fundido en una sola malla y llevado a
+ * metros); se estira al ancho y al alto de cada portón. Mientras carga, o si no carga, va una hoja
+ * seccional armada acá. Va sobre la pared y se ve de los dos lados. El origen es el centro del vano a
+ * la altura del piso; X corre a lo largo de la pared.
+ */
+import { useGLTF } from '@react-three/drei'
+import { Component, Suspense, useMemo, type ReactNode } from 'react'
+import * as THREE from 'three'
+import gateUrl from './models/porton.glb?url'
+
+/** Medidas del modelo (m): así se sabe cuánto estirarlo. */
+const GATE = { width: 7.2, height: 2.208, depth: 0.075 }
+const GATE_MAT = new THREE.MeshStandardMaterial({ color: '#3a3f46', roughness: 0.5, metalness: 0.6 })
+
+class Fallback extends Component<{ simple: ReactNode; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false }
+  static getDerivedStateFromError() { return { failed: true } }
+  render() { return this.state.failed ? this.props.simple : this.props.children }
+}
+
+/** La hoja del portón (el modelo), estirada a `width` × `height`. */
+function GateLeaf({ width, height, depth, selected }: { width: number; height: number; depth: number; selected: boolean }) {
+  const { scene } = useGLTF(gateUrl, false, true)
+  const geometry = useMemo(() => {
+    let g: THREE.BufferGeometry | null = null
+    scene.traverse((o) => { const mesh = o as THREE.Mesh; if (mesh.isMesh && !g) g = mesh.geometry })
+    return g as THREE.BufferGeometry | null
+  }, [scene])
+  if (!geometry) return null
+  return <mesh geometry={geometry} material={selected ? SELECTED : GATE_MAT} scale={[width / GATE.width, height / GATE.height, depth / GATE.depth]} castShadow receiveShadow />
+}
+
+const FRAME = new THREE.MeshStandardMaterial({ color: '#2a2d32', roughness: 0.55, metalness: 0.5 })
+const PANEL = new THREE.MeshStandardMaterial({ color: '#d5d9de', roughness: 0.45, metalness: 0.55 })
+const PANEL_ALT = new THREE.MeshStandardMaterial({ color: '#c6cbd1', roughness: 0.45, metalness: 0.55 })
+const GROOVE = new THREE.MeshStandardMaterial({ color: '#8d949c', roughness: 0.7, metalness: 0.3 })
+const GLASS = new THREE.MeshStandardMaterial({ color: '#1d2933', roughness: 0.15, metalness: 0.6 })
+const RUBBER = new THREE.MeshStandardMaterial({ color: '#151719', roughness: 0.95 })
+const SELECTED = new THREE.MeshStandardMaterial({ color: '#be1e30', roughness: 0.5, emissive: '#be1e30', emissiveIntensity: 0.3 })
+
+let hazard: THREE.MeshStandardMaterial | null = null
+/** Franjas amarillas y negras en diagonal (la demarcación de seguridad). Sin navegador, amarillo liso. */
+function hazardMaterial(): THREE.MeshStandardMaterial {
+  if (hazard) return hazard
+  const flat = new THREE.MeshStandardMaterial({ color: '#f2c230', roughness: 0.6 })
+  if (typeof document === 'undefined') return (hazard = flat)
+  const S = 128, cv = document.createElement('canvas')
+  cv.width = S; cv.height = S
+  const g = cv.getContext('2d')
+  if (!g) return (hazard = flat)
+  g.fillStyle = '#f2c230'; g.fillRect(0, 0, S, S)
+  g.fillStyle = '#17191c'
+  for (let i = -S; i < S * 2; i += S / 2) { g.beginPath(); g.moveTo(i, S); g.lineTo(i + S / 4, S); g.lineTo(i + S / 4 + S, 0); g.lineTo(i + S, 0); g.closePath(); g.fill() }
+  const map = new THREE.CanvasTexture(cv)
+  map.colorSpace = THREE.SRGBColorSpace
+  map.wrapS = map.wrapT = THREE.RepeatWrapping
+  map.repeat.set(1, 3)
+  return (hazard = new THREE.MeshStandardMaterial({ map, roughness: 0.6 }))
+}
+
+export function Door3D({ width, height, thickness, selected = false }: { width: number; height: number; thickness: number; selected?: boolean }) {
+  const parts = useMemo(() => {
+    const jamb = Math.min(0.16, width * 0.06)
+    const head = Math.min(0.22, height * 0.07)
+    const inner = width - 2 * jamb, clear = height - head
+    // hojas de unos 55 cm, todas iguales
+    const n = Math.max(3, Math.round(clear / 0.55))
+    const h = clear / n
+    // las mirillas van en la hoja que queda a la altura de los ojos
+    const eye = Math.min(n - 1, Math.max(1, Math.floor(1.55 / h)))
+    const wins = Math.max(2, Math.min(6, Math.floor(inner / 0.9)))
+    return { jamb, head, inner, clear, n, h, eye, wins }
+  }, [width, height])
+  const { jamb, head, inner, clear, n, h, eye, wins } = parts
+  const T = thickness
+  const haz = hazardMaterial()
+  const stripe = Math.min(1.1, clear * 0.3)
+  const sectional = <>
+      {/* hojas: una arriba de la otra, con la junta entre medio */}
+      {Array.from({ length: n }, (_, i) => (
+        <mesh key={i} material={i % 2 ? PANEL_ALT : PANEL} position={[0, i * h + h / 2, 0]} castShadow receiveShadow>
+          <boxGeometry args={[inner, h - 0.018, T * 0.92]} />
+        </mesh>
+      ))}
+      {Array.from({ length: n - 1 }, (_, i) => (
+        <mesh key={`j${i}`} material={GROOVE} position={[0, (i + 1) * h, 0]}>
+          <boxGeometry args={[inner, 0.018, T * 0.8]} />
+        </mesh>
+      ))}
+      {/* nervios de cada hoja (dos líneas finas) */}
+      {Array.from({ length: n }, (_, i) => [0.33, 0.66].map((f) => (
+        <mesh key={`r${i}${f}`} material={GROOVE} position={[0, i * h + h * f, 0]}>
+          <boxGeometry args={[inner - 0.02, 0.006, T * 0.94]} />
+        </mesh>
+      )))}
+      {/* mirillas */}
+      {Array.from({ length: wins }, (_, i) => {
+        const w = Math.min(0.5, (inner / wins) * 0.55)
+        return (
+          <mesh key={`w${i}`} material={GLASS} position={[-inner / 2 + (inner / wins) * (i + 0.5), eye * h + h / 2, 0]}>
+            <boxGeometry args={[w, Math.min(0.28, h * 0.5), T * 0.98]} />
+          </mesh>
+        )
+      })}
+      {/* burlete de goma contra el piso */}
+      <mesh material={RUBBER} position={[0, 0.02, 0]}>
+        <boxGeometry args={[inner, 0.04, T * 0.96]} />
+      </mesh>
+      {/* guía de arriba (donde enrolla o corre la hoja) */}
+      <mesh material={FRAME} position={[0, clear - 0.03, 0]}>
+        <boxGeometry args={[inner, 0.06, T * 1.02]} />
+      </mesh>
+  </>
+  return (
+    <group>
+      {/* marco: dos jambas y el dintel, un poco más salidos que la hoja */}
+      {[-1, 1].map((k) => (
+        <mesh key={k} material={selected ? SELECTED : FRAME} position={[k * (width / 2 - jamb / 2), height / 2, 0]} castShadow>
+          <boxGeometry args={[jamb, height, T * 1.12]} />
+        </mesh>
+      ))}
+      <mesh material={selected ? SELECTED : FRAME} position={[0, height - head / 2, 0]} castShadow>
+        <boxGeometry args={[width, head, T * 1.12]} />
+      </mesh>
+      {/* franja de seguridad en la parte baja de las jambas (de los dos lados de la pared) */}
+      {[-1, 1].flatMap((k) => [-1, 1].map((z) => (
+        <mesh key={`${k}${z}`} material={haz} position={[k * (width / 2 - jamb / 2), stripe / 2, z * (T * 0.56 + 0.004)]}>
+          <boxGeometry args={[jamb, stripe, 0.008]} />
+        </mesh>
+      )))}
+      {/* la hoja: el modelo del portón; mientras carga (o si falla), la seccional */}
+      <Fallback simple={sectional}><Suspense fallback={sectional}>
+        <GateLeaf width={inner} height={clear - 0.02} depth={T * 0.96} selected={selected} />
+      </Suspense></Fallback>
+    </group>
+  )
+}

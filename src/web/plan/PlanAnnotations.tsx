@@ -117,6 +117,11 @@ export function PlanAnnotations({ texts, symbols, dims, objects = [], px, select
           <g key={s.id} style={{ cursor }} onPointerDown={grab('symbol', s.id)}>
             <rect x={s.x - S / 2} y={s.y - S / 2} width={S} height={S} rx={S * 0.18} fill="#fff" stroke={sel ? RED : def.color} strokeWidth={S * (sel ? 0.1 : 0.07)} />
             <Icon x={s.x - S * 0.34} y={s.y - S * 0.34} width={S * 0.68} height={S * 0.68} color={def.color} strokeWidth={2.2} />
+            {/* personas y autoelevadores: una flechita marca hacia dónde miran */}
+            {(s.kind === 'persona' || s.kind === 'autoelevador') && (
+              <path transform={`rotate(${s.rot ?? 0} ${s.x} ${s.y})`} fill={sel ? RED : def.color}
+                d={`M ${s.x} ${s.y - S * 0.86} L ${s.x - S * 0.2} ${s.y - S * 0.58} L ${s.x + S * 0.2} ${s.y - S * 0.58} Z`} />
+            )}
             {px(1) < 45 && <text x={s.x} y={s.y + S / 2 + px(9)} fontSize={px(10)} textAnchor="middle" dominantBaseline="middle" fill={def.color}
               stroke="#fff" strokeWidth={px(3)} style={{ paintOrder: 'stroke', fontFamily: 'var(--f-body)', fontWeight: 700, pointerEvents: 'none' }}>{def.label}</text>}
           </g>

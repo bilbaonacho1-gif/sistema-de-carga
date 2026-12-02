@@ -16,7 +16,7 @@ export function itemsOf(sel: PlanSelection): PickItem[] {
   if (!sel) return []
   if (sel.kind === 'many') return sel.items
   if (sel.kind === 'racks') return sel.ids.map((id) => ({ kind: 'rack', id }))
-  if (sel.kind === 'vertex' || sel.kind === 'edge') return []
+  if (sel.kind === 'vertex' || sel.kind === 'edge' || sel.kind === 'cota') return []
   return [{ kind: sel.kind, id: sel.id }]
 }
 

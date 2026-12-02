@@ -4,6 +4,7 @@
 import { AlertTriangle, CheckCircle2, FileDown, ImageDown, Info, Lightbulb, Printer, Ruler, Trash2, Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { PlanCheck } from '../../shared/plan/checks'
+import { showAllDims } from '../../shared/plan/edit'
 import { planBounds } from '../../shared/plan/geometry'
 import type { RackModuleSize } from '../../shared/plan/layout'
 import type { RackPlacement } from '../../shared/plan/types'
@@ -34,7 +35,8 @@ const LAYERS: { id: PlanLayer | 'cotas'; label: string }[] = [
 
 /** Prender y apagar lo que se ve en el plano (como las capas de AutoCAD). No borra nada. */
 export function LayersPanel() {
-  const { hidden, toggleLayer, showCotas, setShowCotas } = usePlan()
+  const { hidden, toggleLayer, showCotas, setShowCotas, plan, commit } = usePlan()
+  const gone = plan.noDims?.length ?? 0
   return (
     <div className="layers">
       <p className="muted small">Apagá lo que no quieras ver, en el plano y en el 3D. No se borra nada: también sale así al exportar.</p>
@@ -47,6 +49,8 @@ export function LayersPanel() {
           </label>
         )
       })}
+      {/* las cotas que se eliminaron una por una */}
+      {gone > 0 && <button type="button" className="link-btn" onClick={() => commit(showAllDims)}>Volver a mostrar las cotas eliminadas ({gone})</button>}
     </div>
   )
 }
