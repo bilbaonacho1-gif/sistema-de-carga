@@ -63,9 +63,15 @@ function sanitizeAccessories(a: Partial<AccessoryConfig> | undefined): Accessory
   }
 }
 
+/** En una estantería de carga manual todos los estantes llevan piso: si no se eligió ninguno, de chapa. */
+const manualDeck = (a: AccessoryConfig, manual: boolean): AccessoryConfig => (manual && a.decking === 'none' ? { ...a, decking: 'steel' } : a)
+
 /** Lleva cualquier entrada a valores válidos (el usuario puede tipear cualquier cosa). */
 export function sanitizeConfiguration(c: RackConfiguration): RackConfiguration {
   const L = DESIGN_RULES.limits
+  // estantería de carga manual: sin pallets en el piso, un "lugar" por estante y siempre con piso
+  const manual = c.loadKind === 'manual'
+  if (manual) c = { ...c, floorStorage: false, palletsPerModule: 1 }
   const minLevels = c.floorStorage ? 2 : 1
   const levelRange = { min: Math.max(minLevels, L.levels.min), max: L.levels.max }
   // (hasta un tramo por módulo: así cada módulo de un rack del plano puede tener sus piezas)
@@ -124,7 +130,8 @@ export function sanitizeConfiguration(c: RackConfiguration): RackConfiguration {
     uprightId: all.uprights.some((u) => u.id === c.uprightId) ? c.uprightId : 'auto',
     beamId: all.beams.some((b) => b.id === c.beamId) ? c.beamId : 'auto',
     ...(customProfiles.uprights.length || customProfiles.beams.length || customProfiles.objects?.length ? { customProfiles } : { customProfiles: undefined }),
-    accessories: sanitizeAccessories(c.accessories),
+    accessories: manualDeck(sanitizeAccessories(c.accessories), manual),
+    loadKind: manual ? 'manual' : undefined,
   }
   // con tramos, los valores generales describen el rack completo (los usan cotas y resumen)
   if (sections.length) {
@@ -231,12 +238,17 @@ export function calculateRackStructure(
   const R = DESIGN_RULES
   const { layout } = config
   const acc = config.accessories as AccessoryConfig
-  const pallet = resolvePallet(config, catalog)
+  const manual = config.loadKind === 'manual'
+  // carga manual: no hay pallet; lo que se apoya en cada estante ocupa casi todo el estante
+  const pallet: PalletType = manual
+    ? { id: 'manual', name: 'Carga manual', front: Math.max(300, config.width - 150), deep: Math.max(300, config.depth - 60), height: 0 }
+    : resolvePallet(config, catalog)
   const multi = config.sections!.length > 0
   const label = (i: number) => (multi ? `Tramo ${i + 1}: ` : '')
 
   /* ---- 1. Pallets por módulo según el largo de viga ---- */
   const ppmFor = (width: number, i: number) => {
+    if (manual) return 1
     const auto = rules.palletsPerModule(width, pallet)
     let ppm = config.palletsPerModule === 'auto' ? auto : config.palletsPerModule
     if (ppm < 1) {
@@ -283,6 +295,8 @@ export function calculateRackStructure(
       ? config.levelBeamIds.map((id) => (id ? catalog.beams.find((b) => b.id === id) : undefined))
       : undefined
     const { levels, tight } = computeLevels(sec.height, sec.levels, floor, pallet, beam.height, sec.beamElevations ?? config.beamElevations, ownBeams, config.levelClaws)
+    // carga manual: lo que se dibuja sobre cada estante es bajo (cajas, bultos), no una carga de pallet
+    if (manual) for (const lv of levels) lv.loadHeight = Math.round(Math.min(600, Math.max(150, lv.loadHeight * 0.55)))
     // cada plano con perfil propio también tiene que aguantar la carga del nivel
     // (se nombran como en la pantalla: Viga 1 es la más baja)
     levels.filter((lv) => lv.hasBeam).forEach((lv, k) => {
@@ -293,7 +307,7 @@ export function calculateRackStructure(
         message: `${label(index)}la viga ${k + 1} (${lv.beam.name}) soporta ${fmt(cap)} kg con ${metros(sec.width)} de luz y el nivel lleva ${fmt(planeLoads[k])} kg. Poné cuánto aguanta o elegí una viga mayor para ese nivel.`,
       })
     })
-    if (tight) warn({ code: 'clearance', level: 'warning', message: `${label(index)}la altura libre entre niveles es insuficiente para el pallet y la carga. Reducí la cantidad de niveles o aumentá la altura.` })
+    if (tight && !manual) warn({ code: 'clearance', level: 'warning', message: `${label(index)}la altura libre entre niveles es insuficiente para el pallet y la carga. Reducí la cantidad de niveles o aumentá la altura.` })
     if (!beamOk) {
       warn({
         code: `beam-${index}`, level: 'validation',
@@ -473,7 +487,7 @@ export function calculateRackStructure(
   const VALIDATION = 'La configuración ingresada requiere validación técnica.'
   const levelLoad = Math.max(...calcs.map((c) => c.levelLoad))
   const heaviest = Math.max(config.palletWeight, ...(config.levelWeights ?? []).map((w) => w ?? 0))
-  if (heaviest > OFFICIAL_REFERENCE.maxPalletWeight)
+  if (!manual && heaviest > OFFICIAL_REFERENCE.maxPalletWeight)
     warn({ code: 'pallet-weight', level: 'validation', message: `Peso por pallet de ${fmt(heaviest)} kg: supera la referencia publicada de ${fmt(OFFICIAL_REFERENCE.maxPalletWeight)} kg. ${VALIDATION}` })
   if (levelLoad > OFFICIAL_REFERENCE.maxLevelLoad)
     warn({ code: 'level-load', level: 'validation', message: `Carga por plano de ${fmt(levelLoad)} kg: supera la referencia publicada de ${fmt(OFFICIAL_REFERENCE.maxLevelLoad)} kg por plano. ${VALIDATION}` })
@@ -489,7 +503,8 @@ export function calculateRackStructure(
 
   const overhang = (pallet.deep - config.depth) / 2
   const beamDepth = Math.max(...calcs.flatMap((c) => [c.beam.depth, ...c.levels.map((l) => l.beam?.depth ?? 0)]))
-  if (pallet.deep < config.depth - 2 * beamDepth)
+  if (manual) { /* sin pallet no hay voladizo que revisar */ }
+  else if (pallet.deep < config.depth - 2 * beamDepth)
     warn({ code: 'depth', level: 'validation', message: `El pallet (${metros(pallet.deep)}) no llega a apoyar sobre las dos vigas con una profundidad de ${metros(config.depth)}.` })
   else if (overhang > R.palletOverhang.max)
     warn({ code: 'overhang', level: 'warning', message: `Voladizo del pallet de ${metros(overhang)} por lado. Se recomienda un pórtico más profundo.` })

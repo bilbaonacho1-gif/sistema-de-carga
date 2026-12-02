@@ -316,3 +316,29 @@ describe('medidas estándar', () => {
     expect(DEFAULT_CONFIGURATION.depth).toBe(1000)
   })
 })
+
+describe('estantería de carga manual (sin pallets)', () => {
+  it('un lugar por estante, siempre con piso, sin pallets en el piso y la carga por estante', async () => {
+    const { calculateRackStructure } = await import('./calculateRackStructure')
+    const base: RackConfiguration = { ...DEFAULT_CONFIGURATION, levels: 4, floorStorage: true, positions: 4, palletWeight: 400, loadKind: 'manual' }
+    const s = calculateRackStructure(base)
+    expect(s.config.loadKind).toBe('manual')
+    expect(s.config.floorStorage).toBe(false)
+    expect(s.palletsPerModule).toBe(1)
+    expect(s.modules[0].levels.every((l) => l.hasBeam)).toBe(true)
+    // la carga del nivel es la del estante (no por la cantidad de pallets)
+    expect(s.levelLoad).toBe(400)
+    expect(s.totalCapacity).toBe(s.positions.length * 400)
+    // piso de chapa en todos los estantes
+    expect(s.accessories.decking).toBe('steel')
+    expect(s.counts.deckSteel).toBe(s.modules.length * s.modules[0].levels.length)
+    expect(s.materials.some((l) => l.code === 'PISO-CHAPA')).toBe(true)
+    // sin avisos de pallet (voladizo, holguras, altura libre para el pallet)
+    expect(s.warnings.filter((w) => ['depth', 'overhang', 'clearance', 'pallet-weight'].includes(w.code) || w.code.startsWith('ppm') || w.code.startsWith('width'))).toEqual([])
+    // se puede elegir otro piso; y viaja con el módulo
+    expect(calculateRackStructure({ ...base, accessories: { ...base.accessories, decking: 'mesh' } }).counts.deckMesh).toBeGreaterThan(0)
+    expect(packModule(base).spec.loadKind).toBe('manual')
+    // para pallets, todo como antes
+    expect(calculateRackStructure({ ...base, loadKind: undefined }).config.loadKind).toBeUndefined()
+  })
+})

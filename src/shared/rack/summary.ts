@@ -23,7 +23,7 @@ export function rackSummaryText(s: RackStructure): string {
     'CONFIGURACIÓN DE RACK SELECTIVO', '',
     `${n(s.positionsRequested)} posiciones`, `${n(s.storageLevels)} niveles`, `${n(s.palletsPerLevel)} pallets por nivel`,
     `Altura: ${metros(s.config.height)}`, `Ancho: ${metros(s.totalWidth)}`, `Profundidad: ${metros(s.totalDepth)}`,
-    `Pallet: ${s.pallet.name} · ${n(s.config.palletWeight)} kg`, `Filas: ${n(s.config.layout.rows)}${s.config.layout.backToBack ? ' (espalda con espalda)' : ''}`,
+    s.config.loadKind === 'manual' ? `Carga manual: ${n(s.config.palletWeight)} kg por estante` : `Pallet: ${s.pallet.name} · ${n(s.config.palletWeight)} kg`, `Filas: ${n(s.config.layout.rows)}${s.config.layout.backToBack ? ' (espalda con espalda)' : ''}`,
     `Componentes: ${s.upright.name} · ${s.beam.name}`,
     ...tramos,
     ...materiales,

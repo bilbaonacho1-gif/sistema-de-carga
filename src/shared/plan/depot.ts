@@ -57,7 +57,7 @@ export function moduleSize(config: RackConfiguration): { size: RackModuleSize; s
   const list = moduleList(config)
   const types = list.length > 1 || config.moduleTypes?.length ? Object.fromEntries(list.map((m) => {
     // cada módulo con su pallet: cuántos entran y de qué medida (para dibujarlos en el plano)
-    const of = (cc: RackConfiguration, s: RackStructure) => ({ width: cc.width, depth: cc.depth, upright: s.upright.faceWidth, name: m.name, pallets: s.palletsPerModule, palletFront: s.pallet.front, palletDeep: s.pallet.deep })
+    const of = (cc: RackConfiguration, s: RackStructure) => ({ width: cc.width, depth: cc.depth, upright: s.upright.faceWidth, name: m.name, pallets: cc.loadKind === 'manual' ? 0 : s.palletsPerModule, palletFront: s.pallet.front, palletDeep: s.pallet.deep })
     if (m.id === activeModuleId(config)) return [m.id, of(c, sample)]
     const mc = sanitizeConfiguration({ ...configFor(config, m.id), sections: [], layout: c.layout })
     return [m.id, of(mc, calculateRackStructure({ ...mc, positions: 1 }))]
@@ -65,7 +65,7 @@ export function moduleSize(config: RackConfiguration): { size: RackModuleSize; s
   return { sample, size: { width: c.width, depth: c.depth, upright: sample.upright.faceWidth, backToBackGap: DESIGN_RULES.backToBackGap,
     uprightWidths: Object.fromEntries(profilesOf(c).uprights.map((u) => [u.id, u.faceWidth])),
     ...(types ? { types, defaultType: defaultModuleId(config) } : {}),
-    pallets: sample.palletsPerModule, palletFront: sample.pallet.front, palletDeep: sample.pallet.deep } }
+    pallets: c.loadKind === 'manual' ? 0 : sample.palletsPerModule, palletFront: sample.pallet.front, palletDeep: sample.pallet.deep } }
 }
 
 /**
@@ -187,7 +187,7 @@ export function depotSummaryText(plan: Plan, depot: Depot, options: LayoutOption
     '',
     'RACK',
     `Largo de viga ${metros(c.width)} · profundidad ${metros(c.depth)} · altura ${metros(c.height)} · ${n(c.levels)} niveles`,
-    `Pallet ${s.pallet.name} · ${n(c.palletWeight)} kg · ${s.upright.name} · ${s.beam.name}`,
+    `${c.loadKind === 'manual' ? `Carga manual · ${n(c.palletWeight)} kg por estante` : `Pallet ${s.pallet.name} · ${n(c.palletWeight)} kg`} · ${s.upright.name} · ${s.beam.name}`,
     '',
     'LISTA DE MATERIALES (todo el depósito)',
     ...depot.materials.map((l) => `${n(l.qty)} × ${l.name}${l.detail ? ` (${l.detail})` : ''}`),

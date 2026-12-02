@@ -343,7 +343,7 @@ function RackStep({ s }: { s: RackStructure }) {
     <div className="cot-fields">
       <ModuleTabs />
       <NumberStepper label="Largo de viga (ancho del módulo)" meters value={config.width} min={L.width.min} max={L.width.max} step={50} typedStep={10} slider onChange={(width) => update({ width })}
-        hint={`${plural(s.palletsPerModule, 'pallet', 'pallets')} por nivel en cada módulo`} />
+        hint={config.loadKind === 'manual' ? 'El largo de cada estante' : `${plural(s.palletsPerModule, 'pallet', 'pallets')} por nivel en cada módulo`} />
       <NumberStepper label="Profundidad del pórtico" meters value={config.depth} min={L.depth.min} max={L.depth.max} step={50} typedStep={10} slider onChange={(depth) => update({ depth })} />
       <NumberStepper label="Altura" meters value={config.height} min={L.height.min} max={L.height.max} step={100} typedStep={10} slider onChange={(height) => update({ height })}
         hint={config.height > OFFICIAL_REFERENCE.maxHeight ? <span className="late">Supera los {mm(OFFICIAL_REFERENCE.maxHeight)} publicados.</span> : undefined} />
@@ -352,9 +352,11 @@ function RackStep({ s }: { s: RackStructure }) {
           options={Array.from({ length: L.levels.max }, (_, i) => i + 1).filter((n) => n >= minLevels).map((n) => ({ value: String(n), label: String(n) }))} />
       )}</Field>
       {/* al sacar o poner el piso, las vigas quedan como están: sólo cambia si hay pallets abajo */}
-      <Switch label="Pallets en el piso" checked={config.floorStorage}
+      {config.loadKind === 'manual'
+        ? <p className="muted small">Estantería de carga manual: {plural(s.beamLevels, 'estante', 'estantes')} por módulo, cada uno con su piso. Se elige en "Pallet y carga".</p>
+        : <Switch label="Pallets en el piso" checked={config.floorStorage}
         onChange={(floorStorage) => update({ floorStorage, levels: floorStorage ? Math.min(L.levels.max, config.levels + 1) : Math.max(1, config.levels - 1) })}
-        hint={config.floorStorage ? `El piso es el primer nivel · ${plural(s.beamLevels, 'plano', 'planos')} de vigas arriba` : `Abajo queda libre · ${plural(s.beamLevels, 'plano', 'planos')} de vigas`} />
+        hint={config.floorStorage ? `El piso es el primer nivel · ${plural(s.beamLevels, 'plano', 'planos')} de vigas arriba` : `Abajo queda libre · ${plural(s.beamLevels, 'plano', 'planos')} de vigas`} />}
       <BeamHeights s={s} />
       <FrameDefaults s={s} />
       <Kits />
@@ -837,7 +839,7 @@ function SummaryStep({ depot }: { depot: Depot }) {
   const list = moduleList(config)
   const byModule: [string, string][] = list.length > 1 ? list.map((m) => {
     const mine = depot.layout.placements.filter((p) => typeOf(p, size) === m.id)
-    return [`Módulo ${m.name}`, `${fmt(mine.reduce((n, p) => n + p.modules * (p.pair ? 2 : 1), 0))} en ${plural(mine.reduce((n, p) => n + (p.pair ? 2 : 1), 0), 'fila', 'filas')} · ${kg(m.spec.palletWeight ?? config.palletWeight)} por pallet`]
+    return [`Módulo ${m.name}`, `${fmt(mine.reduce((n, p) => n + p.modules * (p.pair ? 2 : 1), 0))} en ${plural(mine.reduce((n, p) => n + (p.pair ? 2 : 1), 0), 'fila', 'filas')} · ${kg(m.spec.palletWeight ?? config.palletWeight)} por ${m.spec.loadKind === 'manual' ? 'estante (carga manual)' : 'pallet'}`]
   }) : []
   // el desglose de la obra entera: pórticos con sus columnas, bases y riendas, vigas, etc.
   const b = useMemo(() => depotBreakdown(depot.racks, (r) => {

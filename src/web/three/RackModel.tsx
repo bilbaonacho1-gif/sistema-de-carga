@@ -375,7 +375,8 @@ function PalletLoad({ structure, loadHeight: fullHeight }: { structure: RackStru
   const layers = stack ? Math.min(stack.layers, Math.floor(loadHeight / Math.max(1, load.boxH))) : 0
   return (
     <group>
-      <mesh geometry={palletGeometry(pallet)} material={MATERIALS.wood} castShadow />
+      {/* carga manual: los bultos van directo sobre el estante, sin pallet */}
+      {structure.config.loadKind !== 'manual' && <mesh geometry={palletGeometry(pallet)} material={MATERIALS.wood} castShadow />}
       {stack && layers > 0 && stack.perLayer > 0 && (
         <mesh geometry={boxesGeometry(pallet, stack, load.boxH, layers)} material={MATERIALS.cardboard} position={[0, m(pallet.height), 0]} castShadow />
       )}

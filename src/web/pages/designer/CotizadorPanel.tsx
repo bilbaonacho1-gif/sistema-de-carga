@@ -193,11 +193,37 @@ function Sections({ s }: { s: RackStructure }) {
 /* ------------------------------ 3. Pallet y carga ------------------------------ */
 
 export function LoadStep({ s }: { s: RackStructure }) {
-  const { config, update } = useDesigner()
+  const { config, update, updateAccessories } = useDesigner()
   const custom = config.palletTypeId === 'custom'
   const cp = config.customPallet ?? { front: 1000, deep: 1200, height: 144 }
+  const manual = config.loadKind === 'manual'
+  /** Para pallets o estantería de carga manual (sin pallets: cada nivel es un estante con piso). */
+  const setKind = (v: 'pallet' | 'manual') => {
+    if ((v === 'manual') === manual) return
+    if (v === 'manual') {
+      // sin pallets en el piso (los planos de vigas quedan como están) y con piso de chapa en los estantes
+      update({ loadKind: 'manual', floorStorage: false, levels: config.floorStorage ? Math.max(1, config.levels - 1) : config.levels })
+      if (config.accessories?.decking === undefined || config.accessories.decking === 'none') updateAccessories({ decking: 'steel' })
+    } else update({ loadKind: undefined })
+  }
+  const kind = (
+    <Field label="¿Qué guarda este módulo?" hint={manual ? 'Estantería: cada nivel es un estante con piso y se carga a mano. No lleva pallets.' : 'Rack selectivo: los pallets apoyan sobre las vigas.'}>{() => (
+      <Segmented label="Qué guarda este módulo" value={manual ? 'manual' : 'pallet'} onChange={setKind}
+        options={[{ value: 'pallet', label: 'Pallets' }, { value: 'manual', label: 'Carga manual (estantes)' }]} />
+    )}</Field>
+  )
+  if (manual) return (
+    <div className="cot-fields">
+      {kind}
+      <NumberStepper label={config.levelWeights?.some((w) => w) ? 'Carga por estante (los demás)' : 'Carga por estante'} unit="kg" value={config.palletWeight} min={L.palletWeight.min} max={L.palletWeight.max} step={50} onChange={(palletWeight) => update({ palletWeight })}
+        hint={`Lo que carga cada estante (cada nivel de un módulo). El par de vigas se revisa con esa carga · ${plural(s.beamLevels, 'estante', 'estantes')} por módulo.`} />
+      <LevelWeights s={s} />
+      <p className="muted small">Los estantes llevan <b>piso de {s.accessories.decking === 'wood' ? 'madera (entablillado)' : s.accessories.decking === 'mesh' ? 'malla' : 'chapa'}</b>. Se cambia, nivel por nivel si hace falta, en Accesorios → Pisos y niveles.</p>
+    </div>
+  )
   return (
     <div className="cot-fields">
+      {kind}
       <Field label="Tipo de pallet">{(id) => (
         <Select id={id} value={config.palletTypeId} onChange={(e) => update({ palletTypeId: e.target.value })}>
           {PALLET_TYPES.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -240,7 +266,7 @@ function LevelWeights({ s }: { s: RackStructure }) {
   return (
     <details className="plan-more level-weights" open={mixed}>
       <summary>Carga distinta en cada nivel{mixed ? ' (elegida)' : ''}</summary>
-      <p className="muted small">Cada nivel puede llevar su peso por pallet. Las vigas de cada nivel se revisan con su carga y los pórticos con la suma de todos.</p>
+      <p className="muted small">Cada nivel puede llevar su peso por {config.loadKind === 'manual' ? 'estante' : 'pallet'}. Las vigas de cada nivel se revisan con su carga y los pórticos con la suma de todos.</p>
       {[...planes].map((lv, k) => ({ lv, k })).reverse().map(({ lv, k }) => {
         const w = own[k] ?? config.palletWeight
         return (
