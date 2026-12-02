@@ -37,7 +37,7 @@ import { MultiRackEditor, PlanStage, RackEditor } from '../web/plan/PlanWorkspac
 import { StartProjectContext } from '../web/plan/startContext'
 import { useToast } from '../web/components/overlays'
 import { canEdit, clientLink, clientLinkCode, CloudError, deleteModule, listModules, saveModule, useAuth, type SavedModuleInfo } from './cloud'
-import { requestSave, saveAsNew, saveNow, useProject } from './projects'
+import { requestSave, resetWorkspace, saveAsNew, saveNow, useProject } from './projects'
 import { depotBreakdown } from '../shared/plan/breakdown'
 import { downloadReportCsv, openReport } from './report'
 import { metros, metrosNum } from '../shared/units'
@@ -139,6 +139,8 @@ export function DepotFlow() {
     onStart: () => {
       const name = projectName.trim()
       setProjectName('')
+      // proyecto nuevo: la vista arranca limpia (capas, imanes…), no como quedó en el anterior
+      resetWorkspace()
       saveAsNew(name).then(() => toast.ok(`Proyecto "${name}" creado. Los cambios se guardan solos.`))
         .catch((e) => toast.error(`${e instanceof CloudError ? e.message : 'No se pudo crear el proyecto.'} Podés guardarlo después con el botón Guardar.`))
     },

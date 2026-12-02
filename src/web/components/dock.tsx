@@ -34,6 +34,8 @@ interface DockStore {
   dockInto(id: string, side: 'left' | 'right', index: number, order: string[]): void
   /** Todos los módulos vuelven a la columna de la izquierda, abiertos y en su orden. */
   reset(): void
+  /** Abiertos y cerrados como al empezar (cada uno queda donde el usuario lo puso). */
+  resetCollapsed(): void
 }
 
 const safe = createJSONStorage(() => ({
@@ -60,6 +62,7 @@ export const useDock = create<DockStore>()(persist((set) => ({
     return { panels, hint: null }
   }),
   reset: () => set({ panels: {}, hint: null }),
+  resetCollapsed: () => set((s) => ({ panels: Object.fromEntries(Object.entries(s.panels).map(([id, v]) => { const { collapsed: _c, ...rest } = v; return [id, rest] }).filter(([, v]) => Object.keys(v as object).length)) })),
 }), {
   name: 'sdc-paneles', version: 2, storage: safe,
   partialize: (s) => ({ panels: s.panels, top: s.top, cols: s.cols }),

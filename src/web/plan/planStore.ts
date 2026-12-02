@@ -165,6 +165,8 @@ interface PlanState {
   requestFit(): void
   /** Vuelve a empezar: depósito inicial, primer paso y opciones de fábrica. */
   resetAll(): void
+  /** Deja la vista como recién abierta: todas las capas a la vista, imanes y cotas prendidos, sin nada elegido ni aislado. No toca el plano. */
+  resetView(): void
 }
 
 export const usePlan = create<PlanState>()(
@@ -250,6 +252,12 @@ export const usePlan = create<PlanState>()(
       fitTick: 0,
       requestFit: () => set((s) => ({ fitTick: s.fitTick + 1 })),
       resetAll: () => set({ plan: DEFAULT_PLAN, past: [], future: [], selection: null, draft: [], tool: 'select', flowStep: 'deposito', layout: DEFAULT_LAYOUT, view3d: false }),
+      resetView: () => set((s) => ({
+        hidden: {}, showCotas: true, snap: true, snapStep: 1000, osnap: true, lock3d: true, view3d: false,
+        tool: 'select', selection: null, draft: [], isolate: null, walk: null, piece: null, focusRack: null, multi: false,
+        rackType: null, areaType: null, rackDrawPair: true, placeObject: null, clipRacks: null, braceNote: null, notice: null,
+        fitTick: s.fitTick + 1,
+      })),
     }),
     {
       name: 'sdc-plan',

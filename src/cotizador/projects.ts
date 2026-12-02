@@ -3,6 +3,8 @@
  * en el servidor con un nombre, para dejarlo, empezar otro y después seguir con el mismo. Con un
  * proyecto abierto, los cambios se guardan solos a los pocos segundos.
  */
+import { useCalco } from '../web/plan/calco'
+import { useDock } from '../web/components/dock'
 import { useEffect } from 'react'
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
@@ -112,10 +114,25 @@ export async function saveAsNew(name: string): Promise<void> {
   useProject.setState({ current: { id: r.id, name: name.trim() }, shared: null, status: 'saved', error: null })
 }
 
+/**
+ * El programa como recién abierto: cada proyecto arranca con todas las capas a la vista, los imanes
+ * y las cotas prendidos, los paneles en su lugar de siempre, la vista del módulo con pallets y cajas,
+ * y sin el plano calcado del proyecto anterior. Lo que es de la persona y no del proyecto (dónde
+ * puso cada panel, sus piezas, sus módulos guardados) no se toca.
+ */
+export function resetWorkspace() {
+  usePlan.getState().resetView()
+  useDesigner.setState((s) => ({ showDimensions: true, view: 'iso', viewRequest: s.viewRequest + 1, pickedBeam: null }))
+  useCalco.getState().set(null)
+  // los paneles: abiertos y cerrados como al empezar (el lugar donde los puso cada uno se respeta)
+  useDock.getState().resetCollapsed()
+  try { for (const k of ['sdc-modulo-sin-pallets', 'sdc-modulo-sin-cajas', 'sdc-legend']) localStorage.removeItem(k) } catch { /* sin memoria */ }
+}
+
 /** Deja todo en blanco (plano y rack) sin tocar ningún proyecto guardado. */
 export function clearWork() {
   loading = true
-  try { useDesigner.getState().reset(); usePlan.getState().resetAll() } finally { loading = false }
+  try { useDesigner.getState().reset(); usePlan.getState().resetAll(); resetWorkspace() } finally { loading = false }
   lastSaved = ''
   useProject.setState({ current: null, shared: null, status: 'saved', error: null })
 }
@@ -200,7 +217,10 @@ export async function startNew(name: string): Promise<void> {
 /** Abre un proyecto propio. */
 export async function openProject(id: string): Promise<void> {
   const p = await getProject(id)
+  const other = useProject.getState().current?.id !== p.id
   if (!apply(p.data)) throw new CloudError('dato', 'Ese proyecto está dañado y no se puede abrir.')
+  // otro proyecto: la vista arranca limpia (capas, paneles…), no como quedó en el anterior
+  if (other) resetWorkspace()
   useProject.setState({ current: { id: p.id, name: p.name }, shared: null, status: 'saved', error: null })
 }
 
@@ -208,6 +228,7 @@ export async function openProject(id: string): Promise<void> {
 export async function openByCode(code: string): Promise<{ name: string; owner: string; mine: boolean }> {
   const p = await openShared(code)
   if (!apply(p.data)) throw new CloudError('dato', 'Ese proyecto está dañado y no se puede abrir.')
+  resetWorkspace()
   if (p.mine && p.id) useProject.setState({ current: { id: p.id, name: p.name }, shared: null, status: 'saved', error: null })
   else useProject.setState({ current: null, shared: { name: p.name, owner: p.owner }, status: 'saved', error: null })
   return { name: p.name, owner: p.owner, mine: p.mine }
