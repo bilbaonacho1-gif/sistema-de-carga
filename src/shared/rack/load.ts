@@ -5,8 +5,11 @@
 import type { PalletType, RackConfiguration } from './types'
 
 export interface LoadSpec {
-  /** 'block': la carga es un bloque (como hasta ahora). 'boxes': cajas apiladas. */
-  mode: 'block' | 'boxes'
+  /**
+   * 'block': la carga es un bloque. 'boxes': cajas apiladas sobre la tarima. 'manual' (sólo como carga
+   * propia de un nivel): ese nivel es un estante de carga manual, sin pallets.
+   */
+  mode: 'block' | 'boxes' | 'manual'
   boxW: number
   boxD: number
   boxH: number
@@ -14,6 +17,15 @@ export interface LoadSpec {
   boxKg: number
   /** Alto máximo de la carga sobre la tarima (mm). */
   maxHeight: number
+  /**
+   * Altura de la mercadería sobre la tarima (mm), con la carga en bloque. Sin valor, la carga llena lo
+   * que deja libre el nivel. Si se elige y no entra, se dibuja igual (en rojo) y se avisa.
+   */
+  height?: number
+  /** Cajas que se sacaron del pallet (número de caja: ver boxNumber). Las de arriba bajan a ocupar el lugar. */
+  removed?: number[]
+  /** Peso propio de algunas cajas (número de caja → kg). Las demás pesan boxKg. */
+  weights?: Record<string, number>
 }
 
 export const DEFAULT_LOAD: LoadSpec = { mode: 'block', boxW: 400, boxD: 300, boxH: 300, boxKg: 12, maxHeight: 1200 }
@@ -34,7 +46,13 @@ export interface Stack {
   /** Alto de la carga (mm) y su peso (kg, sin la tarima). */
   height: number
   weight: number
+  /** Las cajas que quedan, una por una: su número, su pila (a lo ancho y a lo fondo), a qué altura queda apoyada (0 = sobre la tarima) y cuánto pesa. */
+  boxes: StackBox[]
 }
+export interface StackBox { n: number; col: number; row: number; slot: number; kg: number }
+
+/** Número de una caja dentro del pallet: capa (0 = abajo), y su lugar a lo ancho y a lo fondo. */
+export const boxNumber = (s: { cols: number; rows: number }, layer: number, col: number, row: number) => layer * s.cols * s.rows + col * s.rows + row
 
 /** Cómo se apilan las cajas sobre la tarima (sin pasarse del borde ni del alto máximo). */
 export function stackBoxes(pallet: { front: number; deep: number }, load: LoadSpec): Stack {
@@ -44,15 +62,40 @@ export function stackBoxes(pallet: { front: number; deep: number }, load: LoadSp
   const f = rotated ? b : a
   const perLayer = Math.max(0, f.cols * f.rows)
   const layers = load.boxH > 0 ? Math.max(0, Math.floor(load.maxHeight / load.boxH)) : 0
-  const total = perLayer * layers
+  // caja por caja: las que se sacaron no están y las de arriba bajan; cada una con su peso
+  const gone = new Set(load.removed ?? [])
+  const boxes: StackBox[] = []
+  for (let col = 0; col < f.cols; col++) for (let row = 0; row < f.rows; row++) {
+    let slot = 0
+    for (let layer = 0; layer < layers; layer++) {
+      const n = boxNumber(f, layer, col, row)
+      if (gone.has(n)) continue
+      const own = load.weights?.[n]
+      boxes.push({ n, col, row, slot: slot++, kg: Number.isFinite(own) && (own as number) > 0 ? (own as number) : load.boxKg })
+    }
+  }
+  const tallest = boxes.reduce((m, b) => Math.max(m, b.slot + 1), 0)
   return {
-    cols: f.cols, rows: f.rows, rotated, perLayer, layers, total,
+    cols: f.cols, rows: f.rows, rotated, perLayer, layers, total: boxes.length,
     w: rotated ? load.boxD : load.boxW, d: rotated ? load.boxW : load.boxD,
-    height: layers * load.boxH, weight: Math.round(total * load.boxKg),
+    height: tallest * load.boxH, weight: Math.round(boxes.reduce((n, b) => n + b.kg, 0)),
+    boxes,
   }
 }
 
 /** La carga elegida en la configuración (o la de fábrica). */
 export const loadOf = (c: RackConfiguration): LoadSpec => ({ ...DEFAULT_LOAD, ...c.load })
 
+/**
+ * La carga de los pallets de un plano de vigas (0 = el de más abajo): la propia de ese nivel si la
+ * tiene, o la de todo el módulo. Los pallets del piso (plano -1) llevan la de todo el módulo.
+ */
+export const loadAt = (c: RackConfiguration, plane: number): LoadSpec => {
+  const own = plane >= 0 ? c.levelLoads?.[plane] : null
+  return own ? { ...DEFAULT_LOAD, ...c.load, ...own } : loadOf(c)
+}
+
 export type { PalletType }
+
+/** ¿Ese plano de vigas es un estante de carga manual (sin pallets)? Lo es todo el módulo, o sólo ese nivel. */
+export const manualAt = (c: RackConfiguration, plane: number): boolean => c.loadKind === 'manual' || (plane >= 0 && c.levelLoads?.[plane]?.mode === 'manual')

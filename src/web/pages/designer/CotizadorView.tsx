@@ -2,6 +2,8 @@
  * Piezas del cotizador que no dependen de la app de gestión: visor 3D con sus cotas,
  * placa "Tu configuración" y advertencias. Las usan la página de la app y el cotizador suelto.
  */
+import { useDock } from '../../components/dock'
+import { removePickedBox } from './boxEdit'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import type { DroneBridge } from '../../three/DroneControls'
@@ -25,6 +27,18 @@ const VIEWS: { id: CameraPreset; label: string }[] = [
 
 export function Viewport({ s }: { s: RackStructure }) {
   const { showDimensions, view, viewRequest, setView, releaseView, toggleDimensions } = useDesigner()
+  // las cajas de los pallets se tocan para elegirlas (se cambian o se sacan en "Pallet y carga")
+  const pickedBox = useDesigner((st) => st.pickedBox)
+  const boxPick = useMemo(() => ({
+    picked: pickedBox,
+    onPick: (b: { plane: number; n: number }) => {
+      const st = useDesigner.getState()
+      const same = st.pickedBox?.plane === b.plane && st.pickedBox.n === b.n
+      st.pickBox(same ? null : b)
+      // el panel de la carga se abre, en el nivel de esa caja si ese nivel tiene carga propia
+      if (!same) { st.setLoadLevel(b.plane >= 0 && st.config.levelLoads?.[b.plane] ? b.plane : null); useDesigner.getState().pickBox(b); useDock.getState().set('carga', { collapsed: false }) }
+    },
+  }), [pickedBox])
   const labels = useMemo(() => sceneLabels(s, showDimensions, view), [s, showDimensions, view])
   const delta = useStructureDelta(s)
   const isMobile = useIsMobile()
@@ -39,20 +53,25 @@ export function Viewport({ s }: { s: RackStructure }) {
   const shown = useMemo(() => (loads ? s : { ...s, pallets: [] }), [s, loads])
   // la viga elegida se suelta tocando el vacío del 3D, cualquier otro lado de la pantalla o con Esc
   const unpick = () => { const st = useDesigner.getState(); if (st.pickedBeam !== null) st.pickBeam(null) }
+  const unpickBox = () => { const st = useDesigner.getState(); if (st.pickedBox) st.pickBox(null) }
   useEffect(() => {
     const down = (e: PointerEvent) => {
       const t = e.target as Element | null
       if (t?.closest?.('.beam-heights, .designer__view canvas')) return
       unpick()
     }
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') unpick() }
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { unpick(); unpickBox() }
+      // Supr con una caja elegida: se saca del pallet
+      if ((e.key === 'Delete' || e.key === 'Backspace') && useDesigner.getState().pickedBox && !(e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable]')) { e.preventDefault(); removePickedBox() }
+    }
     document.addEventListener('pointerdown', down)
     window.addEventListener('keydown', key)
     return () => { document.removeEventListener('pointerdown', down); window.removeEventListener('keydown', key) }
   }, [])
   return (
     <section className="designer__view" aria-label="Vista 3D del rack">
-      <RackScene structure={shown} showDimensions={showDimensions} view={view} viewRequest={viewRequest} onUserControl={releaseView} drone={drone} showLoad={boxes} memoryKey="modulo" onPointerMissed={unpick} />
+      <RackScene structure={shown} showDimensions={showDimensions} view={view} viewRequest={viewRequest} onUserControl={releaseView} drone={drone} showLoad={boxes} memoryKey="modulo" onPointerMissed={() => { unpick(); unpickBox() }} boxPick={boxPick} />
       <span className="fly__aim" aria-hidden />
       <div className="fly" role="group" aria-label="Moverse por la vista">
         <DroneBtn bridge={drone} k="forward" label="Adelante: hacia donde estás mirando"><ArrowUp size={18} aria-hidden /> Adelante</DroneBtn>

@@ -47,6 +47,12 @@ interface DesignerState {
   /** Plano de vigas tocado en el 3D (0 = el de más abajo), para editar su altura. */
   pickedBeam: number | null
   pickBeam(i: number | null): void
+  /** La caja tocada en el 3D del módulo: en qué plano de vigas está su pallet (-1 = en el piso) y su número. */
+  pickedBox: { plane: number; n: number } | null
+  pickBox(b: { plane: number; n: number } | null): void
+  /** De qué nivel se está editando la carga en el panel (null = la de todos). */
+  loadLevel: number | null
+  setLoadLevel(k: number | null): void
 }
 
 const withSections = (c: RackConfiguration, fn: (s: RackSection[]) => RackSection[]): RackConfiguration =>
@@ -64,6 +70,10 @@ export const useDesigner = create<DesignerState>()(
       viewRequest: 0,
       pickedBeam: null,
       pickBeam: (pickedBeam) => set({ pickedBeam }),
+      pickedBox: null,
+      pickBox: (pickedBox) => set({ pickedBox }),
+      loadLevel: null,
+      setLoadLevel: (loadLevel) => set({ loadLevel, pickedBox: null }),
       update: (patch) => set((s) => ({ config: { ...(LOAD_KEYS.some((k) => k in patch) ? withOwnLoads(s.config) : s.config), ...patch } })),
       updateLayout: (patch) => set((s) => ({ config: { ...s.config, layout: { ...s.config.layout, ...patch } } })),
       updateAccessories: (patch) => set((s) => ({ config: { ...s.config, accessories: { ...DEFAULT_ACCESSORIES, ...s.config.accessories, ...patch } } })),

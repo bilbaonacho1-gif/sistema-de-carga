@@ -8,6 +8,7 @@
  * Una fila se arma tramo por tramo: cada tramo tiene su altura, largo de viga y niveles.
  * Los módulos vecinos comparten el pórtico del medio, que toma la altura mayor.
  */
+import { loadAt, manualAt, stackBoxes } from './load'
 import { levelBackMesh, levelDecking, levelSupports, meshByLevel, sanitizeLevels } from './levelAccessories'
 import { buildMaterials } from './bom'
 import {
@@ -132,6 +133,19 @@ export function sanitizeConfiguration(c: RackConfiguration): RackConfiguration {
     ...(customProfiles.uprights.length || customProfiles.beams.length || customProfiles.objects?.length ? { customProfiles } : { customProfiles: undefined }),
     accessories: manualDeck(sanitizeAccessories(c.accessories), manual),
     loadKind: manual ? 'manual' : undefined,
+    // carga propia de algunos niveles: sólo las que traen algo
+    levelLoads: !manual && Array.isArray(c.levelLoads) && c.levelLoads.some((l) => l && typeof l === 'object') ? c.levelLoads.slice(0, L.levels.max).map((l) => (l && typeof l === 'object' ? l : null)) : undefined,
+  }
+  // un nivel de carga manual siempre lleva piso: si no se le eligió ninguno, de chapa
+  if (out.levelLoads?.some((l) => l?.mode === 'manual')) {
+    const acc = out.accessories as AccessoryConfig
+    const n = Math.max(acc.levels?.length ?? 0, out.levelLoads.length)
+    const levels = Array.from({ length: n }, (_, k) => {
+      const own = { ...acc.levels?.[k] }
+      if (out.levelLoads?.[k]?.mode === 'manual' && (own.decking ?? acc.decking) === 'none') own.decking = 'steel'
+      return own
+    })
+    out.accessories = { ...acc, levels }
   }
   // con tramos, los valores generales describen el rack completo (los usan cotas y resumen)
   if (sections.length) {
@@ -159,6 +173,10 @@ function computeLevels(
   ownBeams?: (BeamProfile | undefined)[],
   /** Garra de cada plano de vigas (de abajo hacia arriba). */
   claws?: ('normal' | 'tope' | null)[],
+  /** Qué planos de vigas son estantes de carga manual (sin pallets). */
+  manualAtPlane: (plane: number) => boolean = () => false,
+  /** Altura de la mercadería elegida para los pallets de ese plano (-1 = el piso); sin valor, llena el nivel. */
+  wantedHeight: (plane: number) => number | undefined = () => undefined,
 ): { levels: LevelLayout[]; tight: boolean } {
   const bh = (i: number) => ownBeams?.[i]?.height ?? beamHeight
   const R = DESIGN_RULES
@@ -196,18 +214,33 @@ function computeLevels(
     const clearHeight = next !== undefined ? next - bh(plane + 1) - elevation : Infinity
     const own = elevation > 0 ? ownBeams?.[plane] : undefined
     const tope = elevation > 0 && claws?.[plane] === 'tope'
-    return { index, elevation, hasBeam: elevation > 0, clearHeight, loadHeight: 0, ...(own ? { beam: own } : {}), ...(tope ? { claw: 'tope' as const } : {}) }
+    const shelf = elevation > 0 && manualAtPlane(plane)
+    return { index, elevation, hasBeam: elevation > 0, clearHeight, loadHeight: 0, ...(own ? { beam: own } : {}), ...(tope ? { claw: 'tope' as const } : {}), ...(shelf ? { manual: true as const } : {}) }
   })
 
   let tight = false
   for (const lv of levels) {
+    // estante de carga manual: no hay pallet que tenga que entrar; se dibujan bultos bajos
+    if (lv.manual) {
+      const room = lv.clearHeight - R.minTopClearance
+      lv.loadHeight = Number.isFinite(room) ? Math.round(clamp(room * 0.55, 150, 600)) : 0
+      continue
+    }
     const usable = lv.clearHeight - pallet.height - R.minTopClearance
+    // mercadería de una altura elegida: va esa, entre o no (si no entra, queda marcada y se dibuja en rojo)
+    const wanted = wantedHeight(lv.hasBeam ? (floorStorage ? lv.index - 1 : lv.index) : -1)
+    if (wanted !== undefined && wanted > 0) {
+      lv.loadHeight = Math.round(wanted)
+      if (Number.isFinite(usable) && wanted > usable) lv.over = true
+      continue
+    }
     if (Number.isFinite(usable) && usable < R.minLoadHeight) tight = true
     lv.loadHeight = Number.isFinite(usable) ? clamp(usable, R.minLoadHeight, R.maxLoadHeight) : 0
   }
   // el nivel superior no tiene viga encima: copia la altura de carga del nivel de abajo
   const top = levels[levels.length - 1]
-  top.loadHeight = levels.length > 1 ? levels[levels.length - 2].loadHeight : R.maxLoadHeight * 0.8
+  if (wantedHeight(top.hasBeam ? (floorStorage ? top.index - 1 : top.index) : -1)) return { levels, tight }
+  top.loadHeight = top.manual ? 400 : levels.length > 1 && !levels[levels.length - 2].manual ? levels[levels.length - 2].loadHeight : R.maxLoadHeight * 0.8
   return { levels, tight }
 }
 
@@ -270,6 +303,13 @@ export function calculateRackStructure(
     sections = [{ modules, width: config.width, height: config.height, levels: config.levels }]
   }
 
+  /** Altura de la mercadería elegida para los pallets de un plano (-1 = el piso): la del bloque, o la de las cajas apiladas. */
+  const wantedAt = (plane: number): number | undefined => {
+    if (manual || manualAt(config, plane)) return undefined
+    const load = loadAt(config, plane)
+    if (load.mode === 'boxes') { const h = stackBoxes(pallet, load).height; return h > 0 ? h : undefined }
+    return load.height && load.height > 0 ? load.height : undefined
+  }
   /** Carga por pallet del plano de vigas k (contando desde abajo). */
   const weightAt = (k: number) => config.levelWeights?.[k] ?? config.palletWeight
   const calcs: SectionCalc[] = sections.map((sec, index) => {
@@ -279,7 +319,8 @@ export function calculateRackStructure(
     const floor = sec.floorStorage ?? config.floorStorage
     const nBeams = floor ? sec.levels - 1 : sec.levels
     // carga de cada plano de vigas (cada nivel puede llevar su peso); las vigas van con el más cargado
-    const planeLoads = Array.from({ length: Math.max(1, nBeams) }, (_, k) => ppm * weightAt(k))
+    // (un estante de carga manual lleva su carga entera, no por pallet)
+    const planeLoads = Array.from({ length: Math.max(1, nBeams) }, (_, k) => (manualAt(config, k) ? 1 : ppm) * weightAt(k))
     const levelLoad = Math.max(...planeLoads)
     const planesTotal = nBeams > 0 ? planeLoads.reduce((a, b) => a + b, 0) : 0
     let beam: BeamProfile, beamCapacity: number, beamOk: boolean
@@ -294,9 +335,7 @@ export function calculateRackStructure(
     const ownBeams = !sec.beamId && config.levelBeamIds
       ? config.levelBeamIds.map((id) => (id ? catalog.beams.find((b) => b.id === id) : undefined))
       : undefined
-    const { levels, tight } = computeLevels(sec.height, sec.levels, floor, pallet, beam.height, sec.beamElevations ?? config.beamElevations, ownBeams, config.levelClaws)
-    // carga manual: lo que se dibuja sobre cada estante es bajo (cajas, bultos), no una carga de pallet
-    if (manual) for (const lv of levels) lv.loadHeight = Math.round(Math.min(600, Math.max(150, lv.loadHeight * 0.55)))
+    const { levels, tight } = computeLevels(sec.height, sec.levels, floor, pallet, beam.height, sec.beamElevations ?? config.beamElevations, ownBeams, config.levelClaws, (k) => manualAt(config, k), wantedAt)
     // cada plano con perfil propio también tiene que aguantar la carga del nivel
     // (se nombran como en la pantalla: Viga 1 es la más baja)
     levels.filter((lv) => lv.hasBeam).forEach((lv, k) => {
@@ -307,7 +346,12 @@ export function calculateRackStructure(
         message: `${label(index)}la viga ${k + 1} (${lv.beam.name}) soporta ${fmt(cap)} kg con ${metros(sec.width)} de luz y el nivel lleva ${fmt(planeLoads[k])} kg. Poné cuánto aguanta o elegí una viga mayor para ese nivel.`,
       })
     })
-    if (tight && !manual) warn({ code: 'clearance', level: 'warning', message: `${label(index)}la altura libre entre niveles es insuficiente para el pallet y la carga. Reducí la cantidad de niveles o aumentá la altura.` })
+    // la mercadería que no entra no se saca: se avisa (y en el 3D se ve en rojo, atravesando la viga)
+    levels.filter((lv) => lv.over).forEach((lv) => warn({
+      code: `load-over-${index}-${lv.index}`, level: 'warning',
+      message: `${label(index)}la mercadería ${lv.hasBeam ? `del nivel de la viga a ${metros(lv.elevation)}` : 'de los pallets del piso'} mide ${metros(lv.loadHeight)} y hay ${metros(Math.max(0, lv.clearHeight - pallet.height - R.minTopClearance))} libres hasta la viga de arriba: no entra (se ve en rojo). Subí la viga de arriba o bajá la mercadería.`,
+    }))
+    if (tight) warn({ code: 'clearance', level: 'warning', message: `${label(index)}la altura libre entre niveles es insuficiente para el pallet y la carga. Reducí la cantidad de niveles o aumentá la altura.` })
     if (!beamOk) {
       warn({
         code: `beam-${index}`, level: 'validation',
@@ -414,10 +458,11 @@ export function calculateRackStructure(
       const mod = row.modules[m]
       const gap = (mod.width - mod.palletsPerModule * pallet.front) / (mod.palletsPerModule + 1)
       for (const lv of mod.levels)
-        for (let s = 0; s < mod.palletsPerModule; s++) {
+        // un estante de carga manual es un solo lugar, en el medio del módulo
+        for (let s = 0; s < (lv.manual ? 1 : mod.palletsPerModule); s++) {
           positions.push({
             id: `${mod.id}-l${lv.index}-s${s}`, order, row: row.index, module: m, level: lv.index, slot: s,
-            x: mod.xStart + gap + s * (pallet.front + gap) + pallet.front / 2,
+            x: lv.manual ? mod.xStart + mod.width / 2 : mod.xStart + gap + s * (pallet.front + gap) + pallet.front / 2,
             elevation: lv.elevation,
             // con tramos se dibuja el rack lleno; el uniforme se llena hasta las posiciones pedidas
             occupied: multi || order < config.positions,

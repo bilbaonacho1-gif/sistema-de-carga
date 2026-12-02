@@ -13,12 +13,12 @@ import { DESIGN_RULES, VISUAL } from '../../shared/rack/technicalSpecs'
 import type { FrameLayout, LevelLayout, ModuleLayout, PositionSlot, RackStructure, RowLayout } from '../../shared/rack/types'
 import { Animated, LightModel } from './Animated'
 import {
-  basePlateGeometry, beamGeometry, bracingGeometry, connectorGeometry, boxesGeometry, loadGeometry, palletGeometry, protectorGeometry,
+  basePlateGeometry, beamGeometry, bracingGeometry, connectorGeometry, boxCenter, boxesGeometry, loadGeometry, palletGeometry, protectorGeometry,
 } from './geometry/parts'
 import { lightUprightGeometry, slotTexture, uprightGeometry } from './geometry/upright'
-import { braceMaterial, MATERIALS, m, paintHex, paintMaterial, perforatedMaterial, PICK_BLUE, STEEL_DECK } from './materials'
+import { boxMaterial, braceMaterial, MATERIALS, m, paintHex, paintMaterial, perforatedMaterial, PICK_BLUE, STEEL_DECK } from './materials'
 import { useDesigner } from '../pages/designer/designerStore'
-import { loadOf, stackBoxes } from '../../shared/rack/load'
+import { loadAt, stackBoxes } from '../../shared/rack/load'
 
 interface PrevCounts { rows: number; modules: number; levels: number }
 
@@ -313,7 +313,8 @@ function Module({ mod, structure, pallets, slots, isNew, delay, prevLevels }: {
         const deckLift = lv.hasBeam && levelDecking(acc, plane) !== 'none' ? m(VISUAL.deck.thickness) : 0
         return (
           <Animated key={p.id} position={[m(p.x - mod.xStart), m(p.elevation) + deckLift, -D / 2]} appear="drop" delay={d} duration={0.45}>
-            <PalletLoad structure={structure} loadHeight={lv.loadHeight} />
+            <PalletLoad structure={structure} loadHeight={lv.loadHeight} plane={lv.hasBeam ? plane : -1} shelf={lv.manual ? { width: mod.width } : undefined}
+              free={lv.clearHeight - pallet.height - DESIGN_RULES.minTopClearance} />
           </Animated>
         )
       })}
@@ -366,22 +367,67 @@ function BeamLevel({ structure, mod, plane }: { structure: RackStructure; mod: M
 /** false = los pallets se dibujan vacíos (sin las cajas ni la carga encima). */
 export const ShowLoadContext = createContext(true)
 
-function PalletLoad({ structure, loadHeight: fullHeight }: { structure: RackStructure; loadHeight: number }) {
+/** Para tocar las cajas en el 3D del módulo: cuál está elegida y qué hacer al tocar una. Sin esto (el depósito), no se tocan. */
+export const BoxPickContext = createContext<{ picked: { plane: number; n: number } | null; onPick(b: { plane: number; n: number }): void } | null>(null)
+/** La mercadería que no entra en su nivel (choca con la viga de arriba): roja. */
+const LOAD_OVER = new THREE.MeshStandardMaterial({ color: '#d7263d', roughness: 0.8, emissive: '#7a0d1a', emissiveIntensity: 0.35 })
+const BOX_PICK = new THREE.MeshBasicMaterial({ color: '#f2c200', transparent: true, opacity: 0.45, depthTest: false })
+
+/**
+ * Lo que va en un lugar del rack: la tarima con su carga (un bloque, o cajas apiladas, cada una con
+ * su peso escrito), o los bultos de un estante de carga manual (sin tarima). `plane`: en qué plano de
+ * vigas está (-1 = en el piso), porque cada nivel puede llevar su propia carga.
+ */
+function PalletLoad({ structure, loadHeight: fullHeight, plane, shelf, free = Infinity }: {
+  structure: RackStructure; loadHeight: number; plane: number; shelf?: { width: number }
+  /** Cuánto hay libre arriba de la tarima hasta la viga de arriba: lo que pasa de ahí no entra y va en rojo. */
+  free?: number
+}) {
+  const c = structure.config
+  const show = useContext(ShowLoadContext)
+  const pick = useContext(BoxPickContext)
+  const loadHeight = show ? fullHeight : 0
+  // estante de carga manual: bultos directo sobre el piso del estante, sin pallet
+  if (shelf || c.loadKind === 'manual') {
+    const front = shelf ? Math.max(300, shelf.width - 150) : structure.pallet.front
+    const deep = Math.max(300, c.depth - 60)
+    const bulk = { id: `manual-${front}-${deep}`, name: 'Carga manual', front, deep, height: 0 }
+    return loadHeight > 0 ? <mesh geometry={loadGeometry(bulk, loadHeight)} material={MATERIALS.cardboard} castShadow /> : null
+  }
   const { pallet } = structure
-  const loadHeight = useContext(ShowLoadContext) ? fullHeight : 0
-  const load = loadOf(structure.config)
-  // con cajas: las capas que entran en el nivel (sin pasarse del alto libre)
+  const load = loadAt(c, plane)
+  // con cajas: las que entran en el nivel (sin pasarse del alto libre), agrupadas por peso (cada peso, su etiqueta)
   const stack = load.mode === 'boxes' ? stackBoxes(pallet, load) : null
-  const layers = stack ? Math.min(stack.layers, Math.floor(loadHeight / Math.max(1, load.boxH))) : 0
+  // (las que no entran no se sacan: van en rojo, atravesando la viga de arriba)
+  const drawn = stack && show ? stack.boxes : []
+  const fits = (b: { slot: number }) => (b.slot + 1) * load.boxH <= free
+  const groups = new Map<number, typeof drawn>()
+  for (const b of drawn) { const k = fits(b) ? b.kg : -1; (groups.get(k) ?? groups.set(k, []).get(k)!).push(b) }
+  // la caja elegida se marca en todos los pallets que llevan la misma carga
+  const sameLoad = !!pick?.picked && (c.levelLoads?.[plane] && plane >= 0 ? plane : -9) === (pick.picked.plane >= 0 && c.levelLoads?.[pick.picked.plane] ? pick.picked.plane : -9)
+  const marked = sameLoad ? drawn.find((b) => b.n === pick!.picked!.n) : undefined
   return (
     <group>
-      {/* carga manual: los bultos van directo sobre el estante, sin pallet */}
-      {structure.config.loadKind !== 'manual' && <mesh geometry={palletGeometry(pallet)} material={MATERIALS.wood} castShadow />}
-      {stack && layers > 0 && stack.perLayer > 0 && (
-        <mesh geometry={boxesGeometry(pallet, stack, load.boxH, layers)} material={MATERIALS.cardboard} position={[0, m(pallet.height), 0]} castShadow />
+      <mesh geometry={palletGeometry(pallet)} material={MATERIALS.wood} castShadow />
+      {stack && [...groups].map(([kg, list]) => {
+        const geo = boxesGeometry(pallet, stack, load.boxH, list)
+        return (
+          <mesh key={kg} geometry={geo} material={kg < 0 ? LOAD_OVER : boxMaterial(kg)} position={[0, m(pallet.height), 0]} castShadow
+            onClick={pick ? (e) => {
+              if (e.delta > 5 || e.faceIndex == null) return
+              e.stopPropagation()
+              const n = (geo.userData.numbers as number[])[Math.floor(e.faceIndex / (geo.userData.tris as number))]
+              if (n !== undefined) pick.onPick({ plane, n })
+            } : undefined} />
+        )
+      })}
+      {stack && marked && (
+        <mesh material={BOX_PICK} renderOrder={5} position={boxCenter(stack, load.boxH, marked).map((v, i) => (i === 1 ? v + m(pallet.height) : v)) as [number, number, number]} raycast={() => null}>
+          <boxGeometry args={[m(stack.w) + 0.012, m(load.boxH) + 0.012, m(stack.d) + 0.012]} />
+        </mesh>
       )}
       {!stack && loadHeight > 0 && (
-        <mesh geometry={loadGeometry(pallet, loadHeight)} material={MATERIALS.cardboard} position={[0, m(pallet.height), 0]} castShadow />
+        <mesh geometry={loadGeometry(pallet, loadHeight)} material={loadHeight > free ? LOAD_OVER : MATERIALS.cardboard} position={[0, m(pallet.height), 0]} castShadow />
       )}
     </group>
   )

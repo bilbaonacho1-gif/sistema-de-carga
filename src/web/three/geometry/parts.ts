@@ -172,17 +172,31 @@ export function loadGeometry(p: PalletType, heightMm: number) {
 }
 
 /* ---------- Carga armada con cajas apiladas sobre la tarima ---------- */
-export function boxesGeometry(p: PalletType, s: { cols: number; rows: number; w: number; d: number }, boxH: number, layers: number) {
-  return cached(store, `boxes-${p.id}-${p.front}-${p.deep}-${s.cols}x${s.rows}-${s.w}x${s.d}x${boxH}-${layers}`, () => {
+/**
+ * Las cajas que se le pasan (cada una en su pila y a su altura), fundidas en una sola malla. En
+ * userData quedan el número de cada caja, en orden, y cuántos triángulos lleva cada una: así, al
+ * tocar la malla, se sabe qué caja es.
+ */
+export function boxesGeometry(p: PalletType, s: { cols: number; rows: number; w: number; d: number }, boxH: number, boxes: { n: number; col: number; row: number; slot: number }[]) {
+  return cached(store, `boxes-${p.id}-${p.front}-${p.deep}-${s.cols}x${s.rows}-${s.w}x${s.d}x${boxH}-${boxes.map((b) => `${b.n}.${b.col}.${b.row}.${b.slot}`).join('_')}`, () => {
     const gap = 0.006
     const W = m(s.w), D = m(s.d), H = m(boxH)
     const parts: THREE.BufferGeometry[] = []
     const x0 = -(s.cols * W) / 2 + W / 2, z0 = -(s.rows * D) / 2 + D / 2
-    for (let l = 0; l < layers; l++) for (let i = 0; i < s.cols; i++) for (let j = 0; j < s.rows; j++) {
+    for (const b of boxes) {
       const g = new RoundedBoxGeometry(W - gap, H - gap, D - gap, 1, 0.006)
-      g.translate(x0 + i * W, l * H + H / 2, z0 + j * D)
+      g.translate(x0 + b.col * W, b.slot * H + H / 2, z0 + b.row * D)
       parts.push(g)
     }
-    return parts.length ? merge(parts) : new THREE.BufferGeometry()
-  }, 60)
+    const tris = parts.length ? (parts[0].index ? parts[0].index.count : parts[0].attributes.position.count) / 3 : 0
+    const out = parts.length ? merge(parts) : new THREE.BufferGeometry()
+    out.userData = { numbers: boxes.map((b) => b.n), tris }
+    return out
+  }, 120)
+}
+
+/** Dónde queda el centro de una caja (para marcarla cuando está elegida). */
+export function boxCenter(s: { cols: number; rows: number; w: number; d: number }, boxH: number, b: { col: number; row: number; slot: number }): [number, number, number] {
+  const W = m(s.w), D = m(s.d), H = m(boxH)
+  return [-(s.cols * W) / 2 + W / 2 + b.col * W, b.slot * H + H / 2, -(s.rows * D) / 2 + D / 2 + b.row * D]
 }

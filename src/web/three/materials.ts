@@ -63,3 +63,34 @@ export function perforatedMaterial(base: THREE.Material, holes: THREE.Texture): 
 export const STEEL_DECK = new THREE.MeshStandardMaterial({ color: '#8f969d', metalness: 0.55, roughness: 0.5 })
 /** Para marcar la pieza tocada cuando lo amarillo no se distingue (vigas amarillas). */
 export const PICK_BLUE = new THREE.MeshStandardMaterial({ color: '#2f8fff', metalness: 0.1, roughness: 0.45 })
+
+const boxMats = new Map<number, THREE.MeshStandardMaterial>()
+/** Cartón con una etiqueta que dice cuánto pesa la caja (se ve en cada cara). Sin navegador (pruebas), cartón liso. */
+export function boxMaterial(kg: number): THREE.MeshStandardMaterial {
+  const key = Math.round(kg * 10) / 10
+  const made = boxMats.get(key)
+  if (made) return made
+  if (typeof document === 'undefined') return MATERIALS.cardboard
+  const S = 256
+  const cv = document.createElement('canvas')
+  cv.width = S; cv.height = S
+  const g = cv.getContext('2d')
+  if (!g) return MATERIALS.cardboard
+  g.fillStyle = COLORS.cardboard; g.fillRect(0, 0, S, S)
+  // cinta de embalar y el borde de la caja
+  g.fillStyle = 'rgba(255, 240, 210, .38)'; g.fillRect(0, S * 0.44, S, S * 0.12)
+  g.strokeStyle = 'rgba(70, 45, 20, .55)'; g.lineWidth = 6; g.strokeRect(3, 3, S - 6, S - 6)
+  // la etiqueta con el peso
+  const text = `${String(key).replace('.', ',')} kg`
+  g.fillStyle = '#fff'; g.fillRect(S * 0.14, S * 0.6, S * 0.72, S * 0.27)
+  g.strokeStyle = '#24272b'; g.lineWidth = 3; g.strokeRect(S * 0.14, S * 0.6, S * 0.72, S * 0.27)
+  g.fillStyle = '#16181b'; g.textAlign = 'center'; g.textBaseline = 'middle'
+  g.font = `800 ${text.length > 6 ? 40 : 50}px Arial, sans-serif`
+  g.fillText(text, S / 2, S * 0.74)
+  const map = new THREE.CanvasTexture(cv)
+  map.colorSpace = THREE.SRGBColorSpace
+  map.anisotropy = 4
+  const mat = new THREE.MeshStandardMaterial({ map, roughness: 0.9 })
+  boxMats.set(key, mat)
+  return mat
+}

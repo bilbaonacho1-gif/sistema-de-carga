@@ -342,3 +342,67 @@ describe('estantería de carga manual (sin pallets)', () => {
     expect(calculateRackStructure({ ...base, loadKind: undefined }).config.loadKind).toBeUndefined()
   })
 })
+
+describe('carga distinta en cada nivel del módulo', () => {
+  it('abajo estantes de carga manual, arriba pallets', async () => {
+    const { calculateRackStructure } = await import('./calculateRackStructure')
+    const base: RackConfiguration = { ...DEFAULT_CONFIGURATION, levels: 4, floorStorage: false, positions: 4, palletWeight: 1000 }
+    const a = calculateRackStructure(base)
+    const ppm = a.palletsPerModule
+    // los dos niveles de abajo, de carga manual con 300 kg por estante
+    const s = calculateRackStructure({ ...base, levelLoads: [{ mode: 'manual' }, { mode: 'manual' }], levelWeights: [300, 300] })
+    const lv = s.modules[0].levels
+    expect(lv.map((l) => !!l.manual)).toEqual([true, true, false, false])
+    // un lugar por estante manual y los pallets de siempre arriba
+    const perLevel = (i: number) => s.positions.filter((p) => p.module === 0 && p.row === 0 && p.level === i).length
+    expect([perLevel(0), perLevel(1), perLevel(2), perLevel(3)]).toEqual([1, 1, ppm, ppm])
+    // la carga del estante es la del estante entero; arriba, por pallet
+    expect(s.levelLoad).toBe(ppm * 1000)
+    expect(s.totalCapacity).toBe(s.modules.length * (300 + 300 + 2 * ppm * 1000))
+    // los estantes manuales llevan piso aunque no se haya elegido
+    expect(s.accessories.levels?.[0]?.decking).toBe('steel')
+    expect(s.counts.deckSteel).toBeGreaterThan(0)
+  })
+  it('cajas: las sacadas no cuentan, las de arriba bajan y cada una puede pesar distinto', async () => {
+    const { stackBoxes, boxNumber, DEFAULT_LOAD, loadAt } = await import('./load')
+    const pallet = { front: 1000, deep: 1200 }
+    const spec = { ...DEFAULT_LOAD, mode: 'boxes' as const, boxW: 500, boxD: 400, boxH: 300, boxKg: 10, maxHeight: 900 }
+    const full = stackBoxes(pallet, spec)
+    expect(full.total).toBe(full.perLayer * 3)
+    expect(full.weight).toBe(full.total * 10)
+    const n0 = boxNumber(full, 0, 0, 0), n2 = boxNumber(full, 2, 0, 0)
+    const cut = stackBoxes(pallet, { ...spec, removed: [n0], weights: { [n2]: 25 } })
+    expect(cut.total).toBe(full.total - 1)
+    expect(cut.weight).toBe((full.total - 2) * 10 + 25)
+    // en esa pila quedan dos cajas, apoyadas abajo y encima
+    expect(cut.boxes.filter((b) => b.col === 0 && b.row === 0).map((b) => b.slot)).toEqual([0, 1])
+    // la carga propia de un nivel
+    const c: RackConfiguration = { ...DEFAULT_CONFIGURATION, load: { ...DEFAULT_LOAD }, levelLoads: [null, { ...spec }] }
+    expect(loadAt(c, 1).mode).toBe('boxes')
+    expect(loadAt(c, 0).mode).toBe('block')
+    expect(loadAt(c, -1).mode).toBe('block')
+  })
+})
+
+describe('altura de la mercadería', () => {
+  it('la elige el usuario; si no entra no se saca: queda marcada y se avisa', async () => {
+    const { calculateRackStructure } = await import('./calculateRackStructure')
+    const { DEFAULT_LOAD } = await import('./load')
+    const base: RackConfiguration = { ...DEFAULT_CONFIGURATION, height: 6000, levels: 4, floorStorage: true, positions: 4 }
+    const auto = calculateRackStructure(base)
+    expect(auto.modules[0].levels.some((l) => l.over)).toBe(false)
+    // una altura que entra
+    const ok = calculateRackStructure({ ...base, load: { ...DEFAULT_LOAD, height: 800 } })
+    expect(ok.modules[0].levels.map((l) => l.loadHeight)).toEqual([800, 800, 800, 800])
+    expect(ok.warnings.some((w) => w.code.startsWith('load-over'))).toBe(false)
+    // una que no entra: sigue ahí, con su altura, marcada
+    const big = calculateRackStructure({ ...base, load: { ...DEFAULT_LOAD, height: 2500 } })
+    expect(big.modules[0].levels.every((l) => l.loadHeight === 2500)).toBe(true)
+    expect(big.modules[0].levels.filter((l) => l.over).length).toBeGreaterThan(0)
+    expect(big.pallets.length).toBe(auto.pallets.length)
+    expect(big.warnings.some((w) => w.code.startsWith('load-over'))).toBe(true)
+    // sólo un nivel con otra altura
+    const one = calculateRackStructure({ ...base, levelLoads: [null, { ...DEFAULT_LOAD, height: 2500 }] })
+    expect(one.modules[0].levels.map((l) => !!l.over)).toEqual([false, false, true, false])
+  })
+})

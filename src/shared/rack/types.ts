@@ -35,6 +35,11 @@ export interface RackConfiguration {
    */
   levelWeights?: (number | null)[]
   /**
+   * Carga propia de los pallets de algunos planos de vigas (de abajo hacia arriba; null = la de todo
+   * el módulo): así en un mismo módulo un nivel lleva cajas y otro un bloque, o cajas de otra medida.
+   */
+  levelLoads?: (Partial<import('./load').LoadSpec> | null)[]
+  /**
    * Para qué es el rack. Sin valor: para pallets. 'manual': estantería de carga manual (sin pallets):
    * cada nivel es un estante con piso (de chapa, salvo que se elija otro) y la carga se da por estante.
    */
@@ -80,10 +85,10 @@ export interface RackConfiguration {
   moduleTypes?: { id: string; name: string; spec: Pick<RackConfiguration, 'width' | 'depth' | 'height' | 'levels' | 'floorStorage' | 'beamElevations' | 'uprightId' | 'beamId' | 'frameDefault' | 'accessories'>
     & Partial<Pick<RackConfiguration, 'levelBeamIds' | 'levelClaws' | 'beamLoads'>>
     // el pallet y la carga de ese módulo (los guardados antes de esto no los traen: usan los del que se edita)
-    & Partial<Pick<RackConfiguration, 'palletTypeId' | 'customPallet' | 'palletWeight' | 'palletsPerModule' | 'load' | 'levelWeights' | 'loadKind'>> }[]
+    & Partial<Pick<RackConfiguration, 'palletTypeId' | 'customPallet' | 'palletWeight' | 'palletsPerModule' | 'load' | 'levelWeights' | 'loadKind' | 'levelLoads'>> }[]
   moduleId?: string
   /** Cómo es la carga del pallet: un bloque, o cajas apiladas (ver shared/rack/load.ts). */
-  load?: { mode: 'block' | 'boxes'; boxW: number; boxD: number; boxH: number; boxKg: number; maxHeight: number }
+  load?: import('./load').LoadSpec
   /** Perfiles elegidos a mano. 'auto' = el motor elige el más liviano que alcanza. */
   uprightId?: string
   beamId?: string
@@ -280,6 +285,10 @@ export interface LevelLayout {
   beam?: BeamProfile
   /** Garra de las vigas de este nivel: sin esto, normal (baja desde la viga); "tope", sube desde la viga. */
   claw?: 'tope'
+  /** Estante de carga manual: sin pallets (un solo lugar que ocupa todo el estante). */
+  manual?: true
+  /** La mercadería elegida es más alta que lo que deja libre el nivel: se dibuja igual, en rojo. */
+  over?: true
   /** Altura de la carga dibujada sobre el pallet. */
   loadHeight: number
 }
