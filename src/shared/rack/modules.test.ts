@@ -310,3 +310,9 @@ describe('carga distinta en cada nivel', () => {
     expect(calculateRackStructure({ ...base, levelWeights: ['x' as unknown as number] }).config.levelWeights).toBeUndefined()
   })
 })
+
+describe('medidas estándar', () => {
+  it('un proyecto nuevo arranca con pórticos de 1 m de profundidad', () => {
+    expect(DEFAULT_CONFIGURATION.depth).toBe(1000)
+  })
+})

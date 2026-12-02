@@ -147,7 +147,8 @@ describe('depósito completo', () => {
     const { DEFAULT_CONFIGURATION } = await import('../rack/technicalSpecs')
     const plan = zoned(42_100, 41_788)
     const opt = { ...DEFAULT_LAYOUT, orientation: 'y' as const, aisle: 1800, wallGap: 0, endGap: 1000 }
-    const d = buildDepot(plan, { ...DEFAULT_CONFIGURATION, levels: 4 }, opt)
+    // (el depósito del plano de AutoCAD tiene pórticos de 1,1 m de fondo)
+    const d = buildDepot(plan, { ...DEFAULT_CONFIGURATION, depth: 1100, levels: 4 }, opt)
     // 20 filas × 14 módulos × 2 pallets × 4 niveles
     expect(d.positions).toBe(20 * 14 * 2 * 4)
     const columnas = d.materials.filter((l) => l.code.startsWith('COL-')).reduce((n, l) => n + l.qty, 0)

@@ -196,7 +196,7 @@ export const VISUAL = {
 
 export const DEFAULT_CONFIGURATION: RackConfiguration = {
   width: 2700,
-  depth: 1100,
+  depth: 1000,
   height: 6000,
   levels: 3,
   positions: 18,

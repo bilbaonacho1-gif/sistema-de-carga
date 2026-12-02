@@ -28,11 +28,11 @@ describe('arriostres sobre el pasillo', () => {
     expect(e.a.y).toBe(2000 + 1100)
     expect(e.b.y).toBe(2000 + 1100 + 3000)
     const plan: Plan = { ...rectanglePlan(40_000, 20_000), racks: [a, b], braces: [{ id: 'x', a: { rack: 'a', frame: 1 }, b: { rack: 'b', frame: 1 } }] }
-    const depot = buildDepot(plan, DEFAULT_CONFIGURATION, DEFAULT_LAYOUT)
+    const depot = buildDepot(plan, { ...DEFAULT_CONFIGURATION, depth: 1100 }, DEFAULT_LAYOUT)
     expect(depot.braces).toEqual([3000])
     expect(depot.materials.find((l) => l.code.startsWith('ARRIOSTRE-PASILLO'))?.qty).toBe(1)
     // si se borra un rack, el arriostre deja de contar
-    expect(buildDepot({ ...plan, racks: [a] }, DEFAULT_CONFIGURATION, DEFAULT_LAYOUT).braces).toEqual([])
+    expect(buildDepot({ ...plan, racks: [a] }, { ...DEFAULT_CONFIGURATION, depth: 1100 }, DEFAULT_LAYOUT).braces).toEqual([])
   })
 })
 
