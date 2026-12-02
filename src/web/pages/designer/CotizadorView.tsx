@@ -2,13 +2,14 @@
  * Piezas del cotizador que no dependen de la app de gestión: visor 3D con sus cotas,
  * placa "Tu configuración" y advertencias. Las usan la página de la app y el cotizador suelto.
  */
+import { redoDesigner, undoDesigner, useDesignerHistory } from './designerHistory'
 import { WHOLE_LOAD } from '../../../shared/rack/load'
 import { withSupportPositions } from '../../../shared/rack/levelAccessories'
 import { useDock } from '../../components/dock'
 import { removePicked } from './boxEdit'
 import { PickedBox } from './CotizadorPanel'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowDown, ArrowUp } from 'lucide-react'
+import { ArrowDown, ArrowUp, Redo2, Undo2 } from 'lucide-react'
 import type { DroneBridge } from '../../three/DroneControls'
 import type { RackStructure, RackWarning } from '../../../shared/rack/types'
 import { fmt, plural } from '../../lib/format'
@@ -32,6 +33,7 @@ export function Viewport({ s }: { s: RackStructure }) {
   const { showDimensions, view, viewRequest, setView, releaseView, toggleDimensions } = useDesigner()
   // las cajas de los pallets se tocan para elegirlas (se cambian o se sacan en "Pallet y carga")
   const pickedBox = useDesigner((st) => st.pickedBox)
+  const hist = useDesignerHistory()
   const boxPick = useMemo(() => ({
     picked: pickedBox,
     onPick: (b: { plane: number; n: number; slot?: number }, at?: import('three').Vector3) => {
@@ -68,6 +70,10 @@ export function Viewport({ s }: { s: RackStructure }) {
     }
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { unpick(); unpickBox() }
+      // Ctrl+Z deshace y Ctrl+Y (o Ctrl+Mayús+Z) rehace lo cambiado en el módulo (escribiendo en un campo, lo de ese campo)
+      const typing = !!(e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable]')
+      if ((e.ctrlKey || e.metaKey) && !typing && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redoDesigner(); else undoDesigner(); return }
+      if ((e.ctrlKey || e.metaKey) && !typing && e.key.toLowerCase() === 'y') { e.preventDefault(); redoDesigner(); return }
       // Supr con una caja elegida: se saca del pallet
       if ((e.key === 'Delete' || e.key === 'Backspace') && useDesigner.getState().pickedBox && !(e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable]')) { e.preventDefault(); removePicked() }
     }
@@ -137,6 +143,9 @@ export function Viewport({ s }: { s: RackStructure }) {
             Pallets
           </button>
           <button type="button" className="vp-btn" onClick={() => setView('iso')}>Reiniciar</button>
+          {/* deshacer y rehacer lo cambiado en el módulo (también Ctrl+Z y Ctrl+Y) */}
+          <button type="button" className="vp-btn vp-btn--icon" onClick={undoDesigner} disabled={!hist.undo} aria-label="Deshacer" title="Deshacer (Ctrl+Z)"><Undo2 size={15} aria-hidden /></button>
+          <button type="button" className="vp-btn vp-btn--icon" onClick={redoDesigner} disabled={!hist.redo} aria-label="Rehacer" title="Rehacer (Ctrl+Y)"><Redo2 size={15} aria-hidden /></button>
         </div>
       </div>
       {delta && (

@@ -870,3 +870,5 @@
 .beam-tip strong { display: flex; align-items: baseline; gap: 6px; font: 800 19px/1 var(--f-mono); color: #ffd23f; }
 .beam-tip strong small { font: 600 11px var(--f-body); color: #d5d8dc; }
 .beam-tip span { font: 600 12px/1.2 var(--f-mono); color: #e8eaed; }
+.vp-btn--icon { padding-left: 8px; padding-right: 8px; } .vp-btn:disabled { opacity: .4; cursor: not-allowed; }
+.picked-float:empty { display: none; }

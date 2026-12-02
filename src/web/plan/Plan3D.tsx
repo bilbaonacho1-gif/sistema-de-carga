@@ -280,8 +280,9 @@ function Note3D({ text, size, color, selected, handlers }: { text: string; size:
     <group>
       <mesh material={POLE} position={[0, up / 2, 0]} raycast={() => null}><cylinderGeometry args={[0.02, 0.02, up, 6]} /></mesh>
       <mesh material={POLE} position={[0, 0.01, 0]} rotation-x={-Math.PI / 2} raycast={() => null}><circleGeometry args={[0.09, 16]} /></mesh>
+      {/* el cartel se ve entero siempre (si no, una pared cercana lo cortaba al medio) */}
       <sprite position={[0, up + h / 2, 0]} scale={[h * aspect, h, 1]} renderOrder={9} {...handlers}>
-        <spriteMaterial map={tex} transparent depthWrite={false} />
+        <spriteMaterial map={tex} transparent depthWrite={false} depthTest={false} />
       </sprite>
     </group>
   )

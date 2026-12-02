@@ -3,6 +3,7 @@
  * en el servidor con un nombre, para dejarlo, empezar otro y después seguir con el mismo. Con un
  * proyecto abierto, los cambios se guardan solos a los pocos segundos.
  */
+import { clearDesignerHistory } from '../web/pages/designer/designerHistory'
 import { useCalco } from '../web/plan/calco'
 import { useDock } from '../web/components/dock'
 import { useEffect } from 'react'
@@ -70,6 +71,7 @@ function apply(data: unknown): boolean {
     // las piezas propias de este navegador no se pierden: se suman a las que trae el proyecto
     const pieces = d.config?.customProfiles ? mergeProfiles(mine, { uprights: d.config.customProfiles.uprights ?? [], beams: d.config.customProfiles.beams ?? [], objects: d.config.customProfiles.objects }).profiles : mine
     useDesigner.setState({ config: { ...DEFAULT_CONFIGURATION, ...d.config, customProfiles: pieces } })
+    clearDesignerHistory()
     const st = usePlan.getState()
     usePlan.setState({
       plan, layout: { ...DEFAULT_LAYOUT, ...d.layout }, past: [], future: [], selection: null, draft: [], tool: 'select',
@@ -121,6 +123,8 @@ export async function saveAsNew(name: string): Promise<void> {
  * puso cada panel, sus piezas, sus módulos guardados) no se toca.
  */
 export function resetWorkspace() {
+  // lo que se cambió en el módulo de otro proyecto ya no se puede deshacer (también después de cargar lo nuevo)
+  clearDesignerHistory(); window.setTimeout(clearDesignerHistory, 0)
   usePlan.getState().resetView()
   useDesigner.setState((s) => ({ showDimensions: true, view: 'iso', viewRequest: s.viewRequest + 1, pickedBeam: null }))
   useCalco.getState().set(null)
@@ -169,6 +173,7 @@ function unstash(userId: string) {
   loading = true
   try {
     useDesigner.setState({ config: { ...DEFAULT_CONFIGURATION, ...d.config } })
+    clearDesignerHistory()
     usePlan.setState({ plan: d.plan, layout: { ...DEFAULT_LAYOUT, ...d.layout }, past: [], future: [], selection: null, draft: [], tool: 'select', isolate: null, walk: null, piece: null,
       // (el paso "carga" ahora está dentro de Módulos)
       flowStep: d.flowStep === 'carga' ? 'rack' : (FLOW as readonly string[]).includes(d.flowStep) ? (d.flowStep as FlowStep) : 'deposito' })

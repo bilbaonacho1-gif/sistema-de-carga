@@ -13,7 +13,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { buildDepot, moduleSize, type Depot } from '../shared/plan/depot'
 import { planArea } from '../shared/plan/geometry'
 import { placementRect } from '../shared/plan/layout'
-import { addRack, freezeRacks, rackSelection } from '../shared/plan/racks'
+import { addRack, freezeRacks, rackSelection, moduleTypeAt } from '../shared/plan/racks'
 import { calculateRackStructure } from '../shared/rack/calculateRackStructure'
 import { beamCapacityForSpan } from '../shared/rack/rules'
 import { CONTACT, DESIGN_RULES, OFFICIAL_REFERENCE } from '../shared/rack/technicalSpecs'
@@ -425,7 +425,8 @@ function ModuleTabs() {
   const setConfig = (next: typeof config) => useDesigner.setState({ config: next })
   // cuántos racks del plano están armados con cada módulo
   const racks = usePlan((st) => st.plan.racks)
-  const usedBy = (id: string) => (racks ?? []).filter((r) => (r.type ?? defaultModuleId(config)) === id).length
+  // (también cuentan los racks que tienen ALGÚN módulo armado con ese, aunque la fila sea de otro)
+  const usedBy = (id: string) => (racks ?? []).filter((r) => (r.type ?? defaultModuleId(config)) === id || Object.values(r.mods ?? {}).some((o) => o.type === id)).length
   const remove = () => {
     const n = usedBy(active), first = list.find((m) => m.id !== active)!
     if (!window.confirm(`¿Borrar el módulo ${current.name}?${n ? ` Hay ${n === 1 ? '1 rack armado' : `${n} racks armados`} con él: ${n === 1 ? 'pasa' : 'pasan'} a ser del módulo ${first.name}.` : ''}`)) return
@@ -839,8 +840,15 @@ function SummaryStep({ depot }: { depot: Depot }) {
   const size = useMemo(() => moduleSize(config).size, [config])
   const list = moduleList(config)
   const byModule: [string, string][] = list.length > 1 ? list.map((m) => {
-    const mine = depot.layout.placements.filter((p) => typeOf(p, size) === m.id)
-    return [`Módulo ${m.name}`, `${fmt(mine.reduce((n, p) => n + p.modules * (p.pair ? 2 : 1), 0))} en ${plural(mine.reduce((n, p) => n + (p.pair ? 2 : 1), 0), 'fila', 'filas')} · ${kg(m.spec.palletWeight ?? config.palletWeight)} por ${m.spec.loadKind === 'manual' ? 'estante (carga manual)' : 'pallet'}`]
+    // módulo por módulo: en una fila puede haber módulos armados con otro que el de la fila
+    let mods = 0, rows = 0
+    for (const p of depot.layout.placements) {
+      const k = (p.pair ? 2 : 1)
+      const n = Array.from({ length: p.modules }, (_, i) => moduleTypeAt(p, i, size)).filter((t) => t === m.id).length
+      mods += n * k
+      if (n) rows += k
+    }
+    return [`Módulo ${m.name}`, `${fmt(mods)} en ${plural(rows, 'fila', 'filas')} · ${kg(m.spec.palletWeight ?? config.palletWeight)} por ${m.spec.loadKind === 'manual' ? 'estante (carga manual)' : 'pallet'}`]
   }) : []
   // el desglose de la obra entera: pórticos con sus columnas, bases y riendas, vigas, etc.
   const b = useMemo(() => depotBreakdown(depot.racks, (r) => {

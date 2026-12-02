@@ -54,7 +54,7 @@ export function LayersPanel() {
         <div className="layers__size" role="group" aria-label="Tamaño de las cotas en el 3D">
           <span>Tamaño de las cotas en 3D</span>
           <div className="layers__size-b">
-            {([[0.6, 'Chico'], [1, 'Medio'], [1.6, 'Grande']] as const).map(([v, label]) => (
+            {([[0.75, 'Chico'], [1, 'Medio'], [1.6, 'Grande']] as const).map(([v, label]) => (
               <button key={v} type="button" className={(dimScale || 1) === v ? 'is-on' : ''} aria-pressed={(dimScale || 1) === v} onClick={() => setDimScale(v)}>{label}</button>
             ))}
           </div>
