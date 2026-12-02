@@ -6,7 +6,7 @@
 import { AlertTriangle, ChevronLeft, ChevronRight, Trash2 } from 'lucide-react'
 import { braceEnds, braceTargets, frameTop, loadTopOf } from '../../shared/plan/braces'
 import type { PlacedRack } from '../../shared/plan/depot'
-import { dropBraces, setFrameHeight } from '../../shared/plan/edit'
+import { dropBraces, setColumnHeight, setFrameHeight } from '../../shared/plan/edit'
 import { freezeRacks } from '../../shared/plan/racks'
 import type { Plan, PlanBrace } from '../../shared/plan/types'
 import { DESIGN_RULES } from '../../shared/rack/technicalSpecs'
@@ -47,6 +47,15 @@ export function BraceEditor({ id, rackLayer, racks }: { id: string; rackLayer: P
     const base = freezeRacks(p, rackLayer.racks)
     return { ...base, racks: (base.racks ?? []).map((q) => (q.id === br.a.rack ? setFrameHeight(q, br.a.frame, h) : q.id === br.b.rack ? setFrameHeight(q, br.b.frame, h) : q)) }
   })
+  /** Una sola columna de uno de los dos pórticos (una puede quedar más baja y la otra más alta). */
+  const setColumn = (rack: string, frame: number, side: 'front' | 'back', h: number) => commit((p) => {
+    const base = freezeRacks(p, rackLayer.racks)
+    return { ...base, racks: (base.racks ?? []).map((q) => (q.id === rack ? setColumnHeight(q, frame, side, h) : q)) }
+  })
+  /** Las dos columnas de un pórtico, como están ahora: [la de adelante, la de atrás]. */
+  const columnsOf = (r: PlacedRack, frame: number): [number, number] => r.structure.frames.find((f) => f.key === frame)?.columns ?? [height, height]
+  const ends2 = [{ r: ra, frame: br.a.frame, rack: br.a.rack }, { r: rb, frame: br.b.frame, rack: br.b.rack }]
+  const uneven = ends2.some((e) => { const c = columnsOf(e.r, e.frame); return c[0] !== c[1] }) || frameTop(ra, br.a.frame) !== frameTop(rb, br.b.frame)
   /** Correr el arriostre un pórtico para un lado: las columnas de los pórticos nuevos suben y las de los viejos vuelven a ser como el resto. */
   const target = (step: number) => {
     const f = br.a.frame + step
@@ -75,7 +84,24 @@ export function BraceEditor({ id, rackLayer, racks }: { id: string; rackLayer: P
       <h2 className="section-label">Arriostre sobre el pasillo</h2>
       <p className="muted small">Del pórtico {br.a.frame + 1} de {fila(br.a.rack)} al pórtico {br.b.frame + 1} de {fila(br.b.rack)} · {metros(ends.length)} de largo</p>
       <NumberStepper label="Altura" meters value={height} min={L.height.min} max={L.height.max + 4000} step={100} typedStep={10}
-        onChange={setHeight} hint="Va arriba de todo: las columnas de los dos pórticos quedan a esta altura." />
+        onChange={setHeight} hint="Va arriba de todo: las columnas de los dos pórticos quedan a esta altura. Abajo podés dejar cada columna a su alto." />
+      {/* cada columna por separado: por ejemplo, alta la que sostiene el arriostre y más baja la otra */}
+      <details className="plan-more brace-editor__cols" open={uneven}>
+        <summary>Alto de cada columna por separado</summary>
+        <p className="muted small">Una puede quedar más baja y otra más alta. El arriostre apoya en la más alta de cada pórtico; nunca quedan por debajo de las vigas que sostienen.</p>
+        {ends2.map((e, i) => {
+          const c = columnsOf(e.r, e.frame)
+          return (
+            <div key={i} className="brace-editor__frame">
+              <strong>Pórtico {e.frame + 1} de {fila(e.rack)}</strong>
+              <div className="plan-xy">
+                <NumberStepper label="Columna de adelante" meters value={c[0]} min={L.height.min} max={L.height.max} step={100} typedStep={10} onChange={(v) => setColumn(e.rack, e.frame, 'front', v)} />
+                <NumberStepper label="Columna de atrás" meters value={c[1]} min={L.height.min} max={L.height.max} step={100} typedStep={10} onChange={(v) => setColumn(e.rack, e.frame, 'back', v)} />
+              </div>
+            </div>
+          )
+        })}
+      </details>
       {height <= loadTop && <p className="rack-editor__issue"><AlertTriangle size={14} aria-hidden /> La carga de arriba llega a {metros(Math.round(loadTop / 10) * 10)}: así el arriostre queda metido entre la carga. Subilo.</p>}
       <div className="brace-editor__move">
         <button type="button" className="vp-btn" disabled={!target(-1)} onClick={() => move(-1)}><ChevronLeft size={14} aria-hidden /> Pórtico anterior</button>

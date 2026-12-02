@@ -821,3 +821,6 @@
 .deck-levels__slats { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 600; color: var(--ink-2); cursor: default; }
 .deck-levels__slats input { width: 64px; height: 30px; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; background: #fff; font: 700 13px var(--f-mono); text-align: center; color: var(--ink); }
 .deck-levels__slats small { flex: 1; font: 500 11.5px var(--f-body); color: var(--ink-2); text-align: right; }
+/* arriostre: el alto de cada columna por separado */
+.brace-editor__frame { display: grid; gap: 4px; margin-top: 8px; }
+.brace-editor__frame strong { font-size: 12.5px; color: var(--ink); }

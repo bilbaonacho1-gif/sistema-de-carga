@@ -211,6 +211,12 @@ export function setFrameHeight(q: RackPlacement, f: number, h: number | undefine
   return { ...q, frameHeights: Object.keys(fh).length ? fh : undefined, frameParts: Object.keys(fp).length ? fp : undefined }
 }
 
+/** Una sola columna de un pórtico a `h` (la de adelante o la de atrás); la otra queda como estaba. */
+export function setColumnHeight(q: RackPlacement, f: number, side: 'front' | 'back', h: number): RackPlacement {
+  const parts = { ...q.frameParts?.[f], [side === 'front' ? 'frontHeight' : 'backHeight']: Math.round(h) }
+  return { ...q, frameParts: { ...q.frameParts, [f]: parts } }
+}
+
 /**
  * Saca arriostres. Las columnas que se habían subido para ellos vuelven a ser como el resto del rack
  * (salvo las que usa otro arriostre que queda).
