@@ -6,8 +6,9 @@
  * únicamente las piezas nuevas (que entran animadas) y las existentes se reubican.
  * Cada bastidor usa su propia altura y cada módulo su largo de viga, niveles y viga.
  */
-import { levelBackMesh, levelDecking, levelSupports, meshByLevel } from '../../shared/rack/levelAccessories'
-import { createContext, useContext, useEffect, useMemo, useRef } from 'react'
+import { levelBackMesh, levelDecking, levelSlats, levelSupportCount, levelSupports, meshByLevel, supportPositions } from '../../shared/rack/levelAccessories'
+import { pieceDrag } from './pieceDrag'
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { DESIGN_RULES, VISUAL } from '../../shared/rack/technicalSpecs'
 import type { FrameLayout, LevelLayout, ModuleLayout, PositionSlot, RackStructure, RowLayout } from '../../shared/rack/types'
@@ -16,7 +17,8 @@ import {
   basePlateGeometry, beamGeometry, bracingGeometry, connectorGeometry, boxCenter, boxesGeometry, loadGeometry, palletGeometry, protectorGeometry,
 } from './geometry/parts'
 import { lightUprightGeometry, slotTexture, uprightGeometry } from './geometry/upright'
-import { boxMaterial, braceMaterial, MATERIALS, m, paintHex, paintMaterial, perforatedMaterial, PICK_BLUE, STEEL_DECK } from './materials'
+import { boxMaterial, braceMaterial, MATERIALS, m, paintHex, paintMaterial, perforatedMaterial, PICK_BLUE, STEEL_DECK, wireMeshMaterial } from './materials'
+import type { ThreeEvent } from '@react-three/fiber'
 import { useDesigner } from '../pages/designer/designerStore'
 import { loadAt, stackBoxes } from '../../shared/rack/load'
 
@@ -258,17 +260,33 @@ function Module({ mod, structure: whole, pallets, slots, isNew, delay, prevLevel
           <Animated key={lv.index} position={[0, m(lv.elevation), 0]} appear={mounting ? 'none' : 'drop'} delay={levelDelay(lv)}>
             <BeamLevel structure={structure} mod={mod} plane={plane} />
             {/* el piso y los travesaños de este nivel (cada nivel puede llevar lo suyo) */}
-            {levelDecking(acc, plane) !== 'none' && (
-              <mesh material={levelDecking(acc, plane) === 'wood' ? MATERIALS.wood : levelDecking(acc, plane) === 'steel' ? STEEL_DECK : MATERIALS.mesh} position={[W / 2, m(VISUAL.deck.thickness) / 2, -D / 2]} receiveShadow>
-                <boxGeometry args={[W - 0.02, m(VISUAL.deck.thickness), D - 0.02]} />
-              </mesh>
-            )}
-            {levelSupports(acc, plane) && slots.filter((p) => p.level === lv.index).flatMap((p) =>
-              [-1, 1].map((k) => (
-                <mesh key={`${p.id}-${k}`} material={MATERIALS.galvanized} position={[m(p.x - mod.xStart) + k * m(pallet.front) / 3, 0.015, -D / 2]}>
-                  <boxGeometry args={[0.04, 0.03, D]} />
-                </mesh>
-              )))}
+            {levelDecking(acc, plane) !== 'none' && (() => {
+              const t = m(VISUAL.deck.thickness), n = levelSlats(acc, plane)
+              // el piso de malla es la misma malla de alambre que la de fondo: cuadraditos de 5 × 5 cm
+              if (levelDecking(acc, plane) === 'mesh') {
+                const pieces = Math.max(1, n), pitch = (W - 0.02) / pieces, gap = pieces > 1 ? Math.min(0.03, pitch * 0.12) : 0
+                return Array.from({ length: pieces }, (_, i) => (
+                  <mesh key={i} material={wireMeshMaterial(pitch - gap, D - 0.02)} position={[0.01 + pitch * (i + 0.5), t / 2, -D / 2]} rotation-x={-Math.PI / 2} renderOrder={2}>
+                    <planeGeometry args={[pitch - gap, D - 0.02]} />
+                  </mesh>
+                ))
+              }
+              const mat = levelDecking(acc, plane) === 'wood' ? MATERIALS.wood : STEEL_DECK
+              // una sola pieza de punta a punta o, si se eligió la cantidad, esa cantidad de piezas una al lado de la otra
+              if (n < 2) return <mesh material={mat} position={[W / 2, t / 2, -D / 2]} receiveShadow><boxGeometry args={[W - 0.02, t, D - 0.02]} /></mesh>
+              // separadas: cada tablilla se ve por su lado (también mirando de arriba)
+              const pitch = (W - 0.02) / n, gap = Math.max(0.02, Math.min(0.06, pitch * 0.22))
+              return Array.from({ length: n }, (_, i) => (
+                <mesh key={i} material={mat} position={[0.01 + pitch * (i + 0.5), t / 2, -D / 2]} receiveShadow castShadow><boxGeometry args={[pitch - gap, t, D - 0.02]} /></mesh>
+              ))
+            })()}
+            {levelSupports(acc, plane) && (() => {
+              // los que se eligieron para el nivel (donde se los ubicó, o repartidos); si no, dos por pallet
+              const n = levelSupportCount(acc, plane)
+              const xs = n > 0 ? supportPositions(acc, plane, n).map((f) => f * W)
+                : slots.filter((p) => p.level === lv.index).flatMap((p) => [-1, 1].map((k) => m(p.x - mod.xStart) + k * m(pallet.front) / 3))
+              return <Supports xs={xs} W={W} D={D} plane={plane} movable={!mod.own} />
+            })()}
           </Animated>
         ))}
       </Animated>
@@ -277,8 +295,8 @@ function Module({ mod, structure: whole, pallets, slots, isNew, delay, prevLevel
       {!meshByLevel(acc) && acc.backMesh && beamLevels.length > 0 && (() => {
         const y0 = m(beamLevels[0].elevation), h = Math.max(0.3, H - y0 - 0.1)
         return (
-          <mesh material={MATERIALS.mesh} position={[W / 2, y0 + h / 2, -D - 0.015]}>
-            <planeGeometry args={[W - 0.04, h, Math.max(4, Math.round(W / 0.15)), Math.max(4, Math.round(h / 0.15))]} />
+          <mesh material={wireMeshMaterial(W - 0.04, h)} position={[W / 2, y0 + h / 2, -D - 0.015]} renderOrder={2}>
+            <planeGeometry args={[W - 0.04, h]} />
           </mesh>
         )
       })()}
@@ -287,8 +305,8 @@ function Module({ mod, structure: whole, pallets, slots, isNew, delay, prevLevel
         const y0 = m(lv.elevation), y1 = plane + 1 < beamLevels.length ? m(beamLevels[plane + 1].elevation) - 0.02 : Math.max(H - 0.1, y0 + m(lv.loadHeight) + 0.25)
         const h = Math.max(0.2, y1 - y0)
         return (
-          <mesh key={`malla${plane}`} material={MATERIALS.mesh} position={[W / 2, y0 + h / 2, -D - 0.015]}>
-            <planeGeometry args={[W - 0.04, h, Math.max(4, Math.round(W / 0.15)), Math.max(3, Math.round(h / 0.15))]} />
+          <mesh key={`malla${plane}`} material={wireMeshMaterial(W - 0.04, h)} position={[W / 2, y0 + h / 2, -D - 0.015]} renderOrder={2}>
+            <planeGeometry args={[W - 0.04, h]} />
           </mesh>
         )
       })}
@@ -321,6 +339,60 @@ function Module({ mod, structure: whole, pallets, slots, isNew, delay, prevLevel
         )
       })}
     </Animated>
+  )
+}
+
+/**
+ * Para ubicar los travesaños con el mouse en el 3D del módulo: recibe, para un nivel, dónde quedó cada
+ * uno a lo largo de la viga (0 a 1). Sin esto (el depósito), no se arrastran.
+ */
+export const SupportDragContext = createContext<{ onMove(plane: number, positions: number[]): void } | null>(null)
+const SUPPORT_PICK = new THREE.MeshStandardMaterial({ color: '#f2c200', metalness: 0.2, roughness: 0.5 })
+
+/** Los travesaños de apoyo de un nivel (de viga a viga). En el módulo se arrastran a lo largo de la viga. */
+function Supports({ xs, W, D, plane, movable }: { xs: number[]; W: number; D: number; plane: number; movable: boolean }) {
+  const ctx = useContext(SupportDragContext)
+  const drag = useRef<number | null>(null)
+  const [hot, setHot] = useState<number | null>(null)
+  const can = !!ctx && movable
+  const stop = (e: ThreeEvent<PointerEvent>) => {
+    if (drag.current === null) return
+    drag.current = null; pieceDrag.active = false; setHot(null); document.body.style.cursor = ''
+    ;(e.target as Element | null)?.releasePointerCapture?.(e.pointerId)
+  }
+  return (
+    <>
+      {xs.map((x, i) => (
+        <mesh key={i} material={hot === i ? SUPPORT_PICK : MATERIALS.galvanized} position={[x, 0.015, -D / 2]}
+          {...(can ? {
+            onPointerOver: (e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); if (drag.current === null) { setHot(i); document.body.style.cursor = 'ew-resize' } },
+            onPointerOut: () => { if (drag.current === null) { setHot(null); document.body.style.cursor = '' } },
+            onPointerDown: (e: ThreeEvent<PointerEvent>) => {
+              e.stopPropagation()
+              drag.current = i; pieceDrag.active = true; setHot(i)
+              ;(e.target as Element | null)?.setPointerCapture?.(e.pointerId)
+            },
+            onPointerMove: (e: ThreeEvent<PointerEvent>) => {
+              if (drag.current !== i) return
+              e.stopPropagation()
+              // dónde apunta el mouse sobre el plano del nivel (o, mirando de frente, sobre la cara del rack)
+              const parent = e.eventObject.parent!
+              const at = e.eventObject.getWorldPosition(new THREE.Vector3())
+              const flat = Math.abs(e.ray.direction.y) > 0.35
+              const pl = new THREE.Plane().setFromNormalAndCoplanarPoint(flat ? new THREE.Vector3(0, 1, 0) : parent.getWorldDirection(new THREE.Vector3()), at)
+              const hit = e.ray.intersectPlane(pl, new THREE.Vector3())
+              if (!hit) return
+              const f = Math.max(0.02, Math.min(0.98, parent.worldToLocal(hit).x / W))
+              ctx!.onMove(plane, xs.map((v, k) => (k === i ? Math.round(f * 1000) / 1000 : Math.round((v / W) * 1000) / 1000)))
+            },
+            onPointerUp: stop, onPointerCancel: stop,
+            // (que el clic con el que termina no elija la viga de atrás)
+            onClick: (e: ThreeEvent<MouseEvent>) => e.stopPropagation(),
+          } : {})}>
+          <boxGeometry args={[0.04, 0.03, D]} />
+        </mesh>
+      ))}
+    </>
   )
 }
 

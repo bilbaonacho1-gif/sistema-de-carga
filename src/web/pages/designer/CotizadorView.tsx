@@ -69,9 +69,19 @@ export function Viewport({ s }: { s: RackStructure }) {
     window.addEventListener('keydown', key)
     return () => { document.removeEventListener('pointerdown', down); window.removeEventListener('keydown', key) }
   }, [])
+  // arrastrar un travesaño en el 3D: ese nivel queda con esa cantidad y cada uno donde se lo dejó
+  const supportDrag = useMemo(() => ({
+    onMove(plane: number, positions: number[]) {
+      const st = useDesigner.getState()
+      const cur = st.config.accessories?.levels ?? []
+      const levels = Array.from({ length: Math.max(cur.length, plane + 1) }, (_, i) => ({ ...cur[i] }))
+      levels[plane] = { ...levels[plane], supports: positions.length, supportPos: positions }
+      st.updateAccessories({ levels })
+    },
+  }), [])
   return (
     <section className="designer__view" aria-label="Vista 3D del rack">
-      <RackScene structure={shown} showDimensions={showDimensions} view={view} viewRequest={viewRequest} onUserControl={releaseView} drone={drone} showLoad={boxes} memoryKey="modulo" onPointerMissed={() => { unpick(); unpickBox() }} boxPick={boxPick} />
+      <RackScene structure={shown} showDimensions={showDimensions} view={view} viewRequest={viewRequest} onUserControl={releaseView} drone={drone} showLoad={boxes} memoryKey="modulo" onPointerMissed={() => { unpick(); unpickBox() }} boxPick={boxPick} supportDrag={supportDrag} />
       <span className="fly__aim" aria-hidden />
       <div className="fly" role="group" aria-label="Moverse por la vista">
         <DroneBtn bridge={drone} k="forward" label="Adelante: hacia donde estás mirando"><ArrowUp size={18} aria-hidden /> Adelante</DroneBtn>

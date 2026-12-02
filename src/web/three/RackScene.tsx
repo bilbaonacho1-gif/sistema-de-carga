@@ -8,7 +8,7 @@ import { CameraRig, structureBounds } from './CameraRig'
 import { Dimensions } from './Dimensions'
 import { LabelProjector, sceneLabels } from './labels'
 import { m } from './materials'
-import { BoxPickContext, RackModel, ShowLoadContext } from './RackModel'
+import { BoxPickContext, RackModel, ShowLoadContext, SupportDragContext } from './RackModel'
 import { DroneControls, type DroneBridge } from './DroneControls'
 
 const BG = '#f2f3f5'
@@ -32,9 +32,11 @@ interface Props {
   onPointerMissed?: () => void
   /** Con esto, las cajas de los pallets se pueden tocar (para elegir una y cambiarla o sacarla). */
   boxPick?: { picked: { plane: number; n: number } | null; onPick(b: { plane: number; n: number }): void }
+  /** Para ubicar los travesaños arrastrándolos con el mouse (el 3D del módulo). */
+  supportDrag?: { onMove(plane: number, positions: number[]): void }
 }
 
-export function RackScene({ structure, showDimensions = false, view = 'iso', viewRequest = 0, interactive = true, onUserControl, drone, showLoad = true, memoryKey, onPointerMissed, boxPick }: Props) {
+export function RackScene({ structure, showDimensions = false, view = 'iso', viewRequest = 0, interactive = true, onUserControl, drone, showLoad = true, memoryKey, onPointerMissed, boxPick, supportDrag }: Props) {
   const labels = useMemo(() => sceneLabels(structure, showDimensions, view), [structure, showDimensions, view])
   const bounds = useMemo(() => structureBounds(structure), [structure])
   return (
@@ -58,7 +60,7 @@ export function RackScene({ structure, showDimensions = false, view = 'iso', vie
 
       <Floor />
       <WarehouseOutline structure={structure} />
-      <ShowLoadContext.Provider value={showLoad}><BoxPickContext.Provider value={boxPick ?? null}><RackModel structure={structure} /></BoxPickContext.Provider></ShowLoadContext.Provider>
+      <ShowLoadContext.Provider value={showLoad}><BoxPickContext.Provider value={boxPick ?? null}><SupportDragContext.Provider value={supportDrag ?? null}><RackModel structure={structure} /></SupportDragContext.Provider></BoxPickContext.Provider></ShowLoadContext.Provider>
       {showDimensions && <Dimensions structure={structure} view={view} />}
       <LabelProjector labels={labels} />
 

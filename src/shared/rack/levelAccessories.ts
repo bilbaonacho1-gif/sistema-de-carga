@@ -7,6 +7,21 @@ import type { AccessoryConfig, LevelAccessories } from './types'
 export const levelDecking = (acc: AccessoryConfig, plane: number): AccessoryConfig['decking'] => acc.levels?.[plane]?.decking ?? acc.decking
 export const levelSupports = (acc: AccessoryConfig, plane: number): boolean => acc.levels?.[plane]?.palletSupports ?? acc.palletSupports
 export const levelBackMesh = (acc: AccessoryConfig, plane: number): boolean => acc.levels?.[plane]?.backMesh ?? acc.backMesh
+/** En cuántas piezas va el piso de un nivel en cada módulo (0 = no se eligió: una por pallet). */
+export const levelSlats = (acc: AccessoryConfig, plane: number): number => acc.levels?.[plane]?.slats ?? acc.deckSlats ?? 0
+export const MAX_SLATS = 40
+export const MAX_SUPPORTS = 30
+/** Cuántos travesaños se eligieron para un nivel, en cada módulo (0 = no se eligió: dos por pallet). */
+export const levelSupportCount = (acc: AccessoryConfig, plane: number): number => acc.levels?.[plane]?.supports ?? acc.supportCount ?? 0
+/**
+ * Dónde va cada uno de los `n` travesaños de un nivel a lo largo de la viga (0 a 1): donde se los
+ * ubicó a mano o, si no, repartidos parejo.
+ */
+export function supportPositions(acc: AccessoryConfig, plane: number, n: number): number[] {
+  const own = acc.levels?.[plane]?.supportPos
+  if (own && own.length === n) return own
+  return Array.from({ length: n }, (_, i) => (i + 0.5) / n)
+}
 /** ¿Algún nivel tiene su propia malla de fondo? (si no, va una malla entera por módulo, como siempre) */
 export const meshByLevel = (acc: AccessoryConfig) => !!acc.levels?.some((l) => l && typeof l.backMesh === 'boolean')
 
@@ -19,6 +34,10 @@ export function sanitizeLevels(v: unknown): LevelAccessories[] | undefined {
       ...(['none', 'wood', 'mesh', 'steel'].includes(o.decking as string) ? { decking: o.decking } : {}),
       ...(typeof o.palletSupports === 'boolean' ? { palletSupports: o.palletSupports } : {}),
       ...(typeof o.backMesh === 'boolean' ? { backMesh: o.backMesh } : {}),
+      ...(Number.isFinite(o.slats) ? { slats: Math.max(0, Math.min(MAX_SLATS, Math.round(o.slats as number))) } : {}),
+      ...(Number.isFinite(o.supports) ? { supports: Math.max(0, Math.min(MAX_SUPPORTS, Math.round(o.supports as number))) } : {}),
+      ...(Array.isArray(o.supportPos) && o.supportPos.length <= MAX_SUPPORTS && o.supportPos.every((v) => Number.isFinite(v))
+        ? { supportPos: o.supportPos.map((v) => Math.max(0, Math.min(1, Math.round(v * 1000) / 1000))) } : {}),
     }
   })
   return out.some((l) => Object.keys(l).length) ? out : undefined

@@ -94,3 +94,38 @@ export function boxMaterial(kg: number): THREE.MeshStandardMaterial {
   boxMats.set(key, mat)
   return mat
 }
+
+/* ---------- Malla de alambre (piso de malla y malla de fondo): cuadraditos de 5 × 5 cm ---------- */
+
+/** Lado del cuadradito de la malla (m). */
+export const WIRE_CELL = 0.05
+let wireTile: THREE.CanvasTexture | null = null
+const wireCache = new Map<string, THREE.Material>()
+/**
+ * La malla de alambre de un paño de `w` × `h` metros: siempre cuadraditos de 5 × 5 cm, sea el piso de
+ * un nivel o la malla de fondo. (El paño es un plano; lo que queda entre los alambres es transparente.)
+ */
+export function wireMeshMaterial(w: number, h: number): THREE.Material {
+  const cols = Math.max(1, Math.round(w / WIRE_CELL)), rows = Math.max(1, Math.round(h / WIRE_CELL))
+  const key = `${cols}x${rows}`
+  let mat = wireCache.get(key)
+  if (mat) return mat
+  if (!wireTile) {
+    const c = document.createElement('canvas'); c.width = c.height = 64
+    const g = c.getContext('2d')!
+    g.clearRect(0, 0, 64, 64)
+    // un alambre a lo largo de cada borde del cuadradito (unos 4 mm de los 50)
+    g.fillStyle = '#aeb5bc'
+    g.fillRect(0, 0, 64, 5); g.fillRect(0, 0, 5, 64)
+    wireTile = new THREE.CanvasTexture(c)
+    wireTile.colorSpace = THREE.SRGBColorSpace
+  }
+  const map = wireTile.clone()
+  map.wrapS = map.wrapT = THREE.RepeatWrapping
+  map.repeat.set(cols, rows)
+  map.anisotropy = 8
+  map.needsUpdate = true
+  mat = new THREE.MeshStandardMaterial({ map, transparent: true, depthWrite: false, side: THREE.DoubleSide, metalness: 0.5, roughness: 0.5 })
+  wireCache.set(key, mat)
+  return mat
+}

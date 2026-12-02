@@ -301,6 +301,26 @@ describe('garra de cada viga', () => {
 })
 
 describe('accesorios nivel por nivel', () => {
+  it('el entablillado puede ir en la cantidad de tablillas que se elija, distinta en cada nivel', async () => {
+    const { calculateRackStructure } = await import('./calculateRackStructure')
+    const base: RackConfiguration = { ...DEFAULT_CONFIGURATION, levels: 3, floorStorage: true, positions: 4 }
+    const plain = calculateRackStructure({ ...base, accessories: { ...base.accessories, decking: 'wood' } })
+    const planes = plain.modules[0].levels.filter((l) => l.hasBeam).length, mods = plain.modules.length
+    expect(planes).toBe(2)
+    // sin elegir cantidad: una pieza por pallet, como siempre
+    expect(plain.counts.deckWood).toBe(planes * mods * plain.modules[0].palletsPerModule)
+    // 8 tablillas por nivel en todos; y después el de arriba con 5
+    const eight = calculateRackStructure({ ...base, accessories: { ...base.accessories, decking: 'wood', deckSlats: 8 } })
+    expect(eight.accessories.deckSlats).toBe(8)
+    expect(eight.counts.deckWood).toBe(8 * planes * mods)
+    const mixed = calculateRackStructure({ ...base, accessories: { ...base.accessories, decking: 'wood', deckSlats: 8, levels: [{}, { slats: 5 }] } })
+    expect(mixed.counts.deckWood).toBe((8 + 5) * mods)
+    // valores raros no rompen: negativos o enormes quedan en rango
+    const odd = calculateRackStructure({ ...base, accessories: { ...base.accessories, decking: 'wood', deckSlats: -3, levels: [{ slats: 999 }, {}] } })
+    expect(odd.accessories.deckSlats).toBeUndefined()
+    expect(odd.accessories.levels?.[0].slats).toBe(40)
+  })
+
   it('cada nivel elige su piso, travesaños y malla de fondo', async () => {
     const { calculateRackStructure } = await import('./calculateRackStructure')
     const base: RackConfiguration = { ...DEFAULT_CONFIGURATION, levels: 3, floorStorage: true, positions: 4 }

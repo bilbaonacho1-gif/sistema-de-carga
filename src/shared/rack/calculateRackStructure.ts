@@ -9,7 +9,7 @@
  * Los módulos vecinos comparten el pórtico del medio, que toma la altura mayor.
  */
 import { loadAt, manualAt, stackBoxes } from './load'
-import { levelBackMesh, levelDecking, levelSupports, meshByLevel, sanitizeLevels } from './levelAccessories'
+import { levelBackMesh, levelDecking, levelSlats, levelSupportCount, levelSupports, MAX_SLATS, MAX_SUPPORTS, meshByLevel, sanitizeLevels } from './levelAccessories'
 import { buildMaterials } from './bom'
 import {
   BEAM_PROFILES, DEFAULT_ACCESSORIES, DESIGN_RULES, OFFICIAL_REFERENCE, PAINT_COLORS, PALLET_TYPES, UPRIGHT_PROFILES,
@@ -56,6 +56,8 @@ function sanitizeAccessories(a: Partial<AccessoryConfig> | undefined): Accessory
     guardrailType: ['baranda', 'arco'].includes(x.guardrailType) ? x.guardrailType : DEFAULT_ACCESSORIES.guardrailType,
     backMesh: !!x.backMesh,
     levels: sanitizeLevels(x.levels),
+    ...(Number.isFinite(x.deckSlats) && (x.deckSlats as number) >= 1 ? { deckSlats: Math.min(MAX_SLATS, Math.round(x.deckSlats as number)) } : {}),
+    ...(Number.isFinite(x.supportCount) && (x.supportCount as number) >= 1 ? { supportCount: Math.min(MAX_SUPPORTS, Math.round(x.supportCount as number)) } : {}),
     rowSigns: !!x.rowSigns,
     floorGuide: !!x.floorGuide,
     beamColor: paint(x.beamColor, DEFAULT_ACCESSORIES.beamColor),
@@ -520,8 +522,10 @@ export function calculateRackStructure(
       // cada módulo con sus accesorios (los de la fila, o los de su módulo del proyecto)
       const acc = mod.own?.accessories ?? rowAcc
       const d = levelDecking(acc, plane)
-      if (d !== 'none') byLevel[d] += mod.palletsPerModule
-      if (levelSupports(acc, plane)) byLevel.supports += mod.palletsPerModule
+      // el piso va en las piezas que se eligieron para el nivel; si no, una por pallet
+      if (d !== 'none') byLevel[d] += levelSlats(acc, plane) || mod.palletsPerModule
+      // travesaños: los que se eligieron para el nivel; si no, dos por pallet
+      if (levelSupports(acc, plane)) byLevel.supports += levelSupportCount(acc, plane) || mod.palletsPerModule * R.supportsPerPallet
       if (levelBackMesh(acc, plane)) byLevel.meshPanels++
     })
   const rowBlocks = layout.backToBack ? Math.ceil(layout.rows / 2) : layout.rows
@@ -547,7 +551,7 @@ export function calculateRackStructure(
     // piso y travesaños: nivel por nivel (cada nivel puede tener lo suyo)
     deckPanels: byLevel.wood + byLevel.mesh + byLevel.steel,
     deckWood: byLevel.wood, deckMesh: byLevel.mesh, deckSteel: byLevel.steel,
-    palletSupports: byLevel.supports * R.supportsPerPallet,
+    palletSupports: byLevel.supports,
     // una malla por módulo y por fila, en la cara de atrás; o, si se eligió nivel por nivel, una por nivel
     backMesh: !meshByLevel(acc) && acc.backMesh ? layout.rows * totalModules : 0,
     backMeshLevels: meshByLevel(acc) ? byLevel.meshPanels : 0,

@@ -146,6 +146,13 @@ export interface AccessoryConfig {
    * para un nivel, es como el resto (los valores de arriba).
    */
   levels?: LevelAccessories[]
+  /**
+   * En cuántas piezas (tablillas o paneles) va el piso de cada nivel, en cada módulo: con 8 en una viga
+   * de 2 m son 8 piezas de 25 cm. Sin esto, una pieza por pallet. Cada nivel puede tener su cantidad.
+   */
+  deckSlats?: number
+  /** Cuántos travesaños de apoyo lleva cada nivel, en cada módulo. Sin esto, dos por pallet. Cada nivel puede tener su cantidad. */
+  supportCount?: number
   /** Carteles de fila en las cabeceras (la letra o el número de cada fila). */
   rowSigns: boolean
   /** Guía en el piso a lo largo de cada fila, para el autoelevador. */
@@ -345,6 +352,12 @@ export interface RackWarning {
 /** Piso, travesaños y malla de fondo de un nivel de vigas (sin valor: como el resto). */
 export interface LevelAccessories {
   decking?: 'none' | 'wood' | 'mesh' | 'steel'
+  /** En cuántas piezas (tablillas o paneles) va el piso de este nivel en cada módulo. 0 = una por pallet. */
+  slats?: number
+  /** Cuántos travesaños de apoyo lleva este nivel en cada módulo. 0 = dos por pallet. */
+  supports?: number
+  /** Dónde va cada travesaño de este nivel, a lo largo de la viga (0 = una punta, 1 = la otra). Si no, repartidos. */
+  supportPos?: number[]
   palletSupports?: boolean
   backMesh?: boolean
 }

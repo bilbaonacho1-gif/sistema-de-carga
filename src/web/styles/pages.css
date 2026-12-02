@@ -817,3 +817,7 @@
 .mod-kind__b.is-on { background: var(--mk); color: #fff; }
 .mod-chip--kind { height: 36px; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; border-bottom: 3px solid var(--mk); }
 .mod-chip--kind small { font: 700 9.5px var(--f-body); color: var(--mk); }
+/* cantidad de tablillas de un nivel */
+.deck-levels__slats { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 600; color: var(--ink-2); cursor: default; }
+.deck-levels__slats input { width: 64px; height: 30px; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; background: #fff; font: 700 13px var(--f-mono); text-align: center; color: var(--ink); }
+.deck-levels__slats small { flex: 1; font: 500 11.5px var(--f-body); color: var(--ink-2); text-align: right; }

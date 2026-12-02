@@ -8,6 +8,7 @@
  * OrbitControls (que acá queda sin manejar el mouse). Cuando el dron se mueve, avisa con un "start"
  * para que esa animación se corte, como cuando el usuario toma el control.
  */
+import { pieceDrag } from './pieceDrag'
 import { useThree } from '@react-three/fiber'
 import { useEffect, type MutableRefObject } from 'react'
 import * as THREE from 'three'
@@ -81,6 +82,8 @@ export function DroneControls({ bounds, bridge }: { bounds: THREE.Box3; bridge?:
     let drag: { x: number; y: number } | null = null
     const down = (e: PointerEvent) => { if (e.button === 0) drag = { x: e.clientX, y: e.clientY } }
     const move = (e: PointerEvent) => {
+      // si se está arrastrando una pieza, ese movimiento no es para apuntar la cámara
+      if (pieceDrag.active) { drag = null; return }
       if (!drag) return
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y
       if (!dx && !dy) return

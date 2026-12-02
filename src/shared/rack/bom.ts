@@ -66,10 +66,12 @@ export function buildMaterials(s: RackStructure): MaterialLine[] {
   add({ code: 'CRUZ-ARR', group: 'Accesorios', qty: counts.crossBraces, name: 'Cruz de arriostramiento posterior', detail: `Una cada ${DESIGN_RULES.modulesPerCrossBrace} módulos` })
   add({ code: 'CART-CAP', group: 'Accesorios', qty: counts.capacitySigns, name: 'Cartel de capacidad', detail: `Hasta ${fmt(s.levelLoad)} kg por nivel` })
   // pisos: una línea por tipo (cada nivel puede llevar el suyo)
-  add({ code: 'PISO-MAD', group: 'Accesorios', qty: counts.deckWood, name: 'Entablillado de madera para nivel', detail: 'Uno por posición sobre vigas' })
-  add({ code: 'PISO-MALLA', group: 'Accesorios', qty: counts.deckMesh, name: 'Piso de malla para nivel', detail: 'Uno por posición sobre vigas' })
-  add({ code: 'PISO-CHAPA', group: 'Accesorios', qty: counts.deckSteel, name: 'Piso de chapa para nivel', detail: 'Uno por posición sobre vigas' })
-  add({ code: 'TRAV-APOYO', group: 'Accesorios', qty: counts.palletSupports, name: 'Travesaño de apoyo de pallet', detail: `${DESIGN_RULES.supportsPerPallet} por posición, de viga a viga` })
+  const bySlats = !!acc.deckSlats || !!acc.levels?.some((l) => l?.slats)
+  const deckDetail = bySlats ? 'Las piezas elegidas para cada nivel, en cada módulo' : 'Uno por posición sobre vigas'
+  add({ code: 'PISO-MAD', group: 'Accesorios', qty: counts.deckWood, name: 'Entablillado de madera para nivel', detail: deckDetail })
+  add({ code: 'PISO-MALLA', group: 'Accesorios', qty: counts.deckMesh, name: 'Piso de malla para nivel', detail: deckDetail })
+  add({ code: 'PISO-CHAPA', group: 'Accesorios', qty: counts.deckSteel, name: 'Piso de chapa para nivel', detail: deckDetail })
+  add({ code: 'TRAV-APOYO', group: 'Accesorios', qty: counts.palletSupports, name: 'Travesaño de apoyo de pallet', detail: acc.supportCount || acc.levels?.some((l) => l?.supports) ? 'Los elegidos para cada nivel, de viga a viga' : `${DESIGN_RULES.supportsPerPallet} por posición, de viga a viga` })
   return lines
 }
 
