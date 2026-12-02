@@ -860,3 +860,13 @@
 .beam-stack__floor small { font: 500 11.5px var(--f-body); color: var(--ink-2); }
 .beam-stack__floor .beam-card__x { background: rgba(255, 255, 255, .6); color: var(--ink); }
 .beam-stack .beam-heights__nofloor { margin: 0 -14px; border-radius: 0; text-align: center; }
+/* lo elegido en el 3D del módulo (un pallet o una caja): su tarjeta, flotando a la derecha */
+.picked-float { position: absolute; top: 56px; right: 12px; z-index: 5; width: min(300px, calc(100% - 24px)); max-height: calc(100% - 140px); overflow: auto; border: 1px solid var(--red); border-top: 4px solid var(--red); border-radius: 10px; background: #fff; box-shadow: 0 10px 28px rgba(20, 24, 30, .22); }
+.picked-float .plan-sel { display: grid; gap: 10px; padding: 12px; }
+.picked-float .section-label { margin: 0; color: var(--red); }
+.picked-float .plan-sel, .picked-float .picked-box { background: #fff; border: 0; margin: 0; }
+/* mientras se arrastra una viga: su altura y lo que queda libre arriba y abajo */
+.beam-tip { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 7px 12px; border-radius: 10px; background: #16181b; color: #fff; white-space: nowrap; box-shadow: 0 8px 22px rgba(0, 0, 0, .35); transform: translateY(-46px); }
+.beam-tip strong { display: flex; align-items: baseline; gap: 6px; font: 800 19px/1 var(--f-mono); color: #ffd23f; }
+.beam-tip strong small { font: 600 11px var(--f-body); color: #d5d8dc; }
+.beam-tip span { font: 600 12px/1.2 var(--f-mono); color: #e8eaed; }

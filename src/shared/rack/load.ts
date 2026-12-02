@@ -107,8 +107,11 @@ export const manualAt = (c: RackConfiguration, plane: number): boolean => c.load
 
 /** La clave de un pallet en `palletLoads`: su plano de vigas (-1 = el piso) y su lugar en el nivel. */
 export const palletKey = (plane: number, slot: number) => `${plane}:${slot}`
-/** Lo que pesa UN pallet: lo propio de ese pallet, o lo de su nivel, o lo del módulo. */
+/** ¿Ese pallet se sacó? (su lugar queda vacío) */
+export const palletOff = (c: Pick<RackConfiguration, 'palletLoads'>, plane: number, slot: number): boolean => !!c.palletLoads?.[palletKey(plane, slot)]?.off
+/** Lo que pesa UN pallet: lo propio de ese pallet, o lo de su nivel, o lo del módulo. Si se sacó, nada. */
 export function palletKg(c: Pick<RackConfiguration, 'palletLoads' | 'levelWeights' | 'palletWeight'>, plane: number, slot: number): number {
+  if (palletOff(c, plane, slot)) return 0
   const own = c.palletLoads?.[palletKey(plane, slot)]?.kg
   if (Number.isFinite(own) && (own as number) > 0) return own as number
   return plane >= 0 ? c.levelWeights?.[plane] ?? c.palletWeight : c.palletWeight

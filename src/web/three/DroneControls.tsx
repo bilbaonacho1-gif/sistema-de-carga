@@ -18,6 +18,8 @@ export interface DroneBridge {
   hold(key: 'forward' | 'back', on: boolean): void
   /** Un empujón hacia donde se mira (1) o para atrás (-1). */
   nudge(sign: number): void
+  /** Acercarse a un punto (por ejemplo, el pallet elegido) y quedar mirándolo, a `dist` metros. */
+  goTo?(to: THREE.Vector3, dist?: number): void
 }
 
 interface Controls extends THREE.EventDispatcher<{ start: object; change: object; end: object }> {
@@ -76,7 +78,7 @@ export function DroneControls({ bounds, bridge }: { bounds: THREE.Box3; bridge?:
       if (on && !raf) { last = performance.now(); raf = requestAnimationFrame(tick) }
     }
     const nudge = (sign: number) => { took(); const d = view(); camera.position.addScaledVector(d, sign * speed(d) * 0.5); keep(); syncTarget(); invalidate() }
-    if (bridge) bridge.current = { hold, nudge }
+    if (bridge) bridge.current = { hold, nudge, goTo: (to, dist = 3) => glide(to.clone(), dist) }
 
     // arrastrar: apuntar
     let drag: { x: number; y: number } | null = null
@@ -106,9 +108,13 @@ export function DroneControls({ bounds, bridge }: { bounds: THREE.Box3; bridge?:
       ray.setFromCamera(ndc(e), camera)
       const hit = ray.intersectObjects(scene.children, true).find((h) => h.object.visible && (h.object as THREE.Mesh).isMesh)
       if (!hit) return
+      glide(hit.point.clone(), Math.max(1.5, span * 0.25))
+    }
+    /** Va hasta `to` (queda a `reach` metros como mucho, desde donde está mirando) y lo mira. */
+    const glide = (to: THREE.Vector3, reach: number) => {
       took()
-      const to = hit.point.clone(), from = camera.position.clone()
-      const back = from.clone().sub(to); back.setLength(Math.min(back.length(), Math.max(1.5, span * 0.25)))
+      const from = camera.position.clone()
+      const back = from.clone().sub(to); back.setLength(Math.min(back.length(), reach))
       const dest = to.clone().add(back)
       const t0 = performance.now()
       const step = (now: number) => {

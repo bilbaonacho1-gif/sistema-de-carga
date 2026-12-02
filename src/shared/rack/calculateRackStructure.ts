@@ -8,7 +8,7 @@
  * Una fila se arma tramo por tramo: cada tramo tiene su altura, largo de viga y niveles.
  * Los módulos vecinos comparten el pórtico del medio, que toma la altura mayor.
  */
-import { loadAt, manualAt, palletKg, stackBoxes } from './load'
+import { loadAt, manualAt, palletKg, palletOff, stackBoxes } from './load'
 import { levelBackMesh, levelDecking, levelSlats, levelSupportCount, levelSupports, MAX_SLATS, MAX_SUPPORTS, meshByLevel, sanitizeLevels } from './levelAccessories'
 import { buildMaterials } from './bom'
 import {
@@ -46,11 +46,12 @@ const paint = <T extends string>(v: unknown, fallback: T): PaintColor | T => (PA
 function sanitizePalletLoads(v: unknown): RackConfiguration['palletLoads'] {
   if (!v || typeof v !== 'object') return undefined
   const out: NonNullable<RackConfiguration['palletLoads']> = {}
-  for (const [k, raw] of Object.entries(v as Record<string, { kg?: unknown; note?: unknown }>).slice(0, 200)) {
+  for (const [k, raw] of Object.entries(v as Record<string, { kg?: unknown; note?: unknown; off?: unknown }>).slice(0, 200)) {
     if (!/^-?\d+:\d+$/.test(k) || !raw || typeof raw !== 'object') continue
     const kg = Number.isFinite(raw.kg) && (raw.kg as number) > 0 ? Math.min(DESIGN_RULES.limits.palletWeight.max, Math.round(raw.kg as number)) : undefined
     const note = typeof raw.note === 'string' && raw.note.trim() ? raw.note.trim().slice(0, 80) : undefined
-    if (kg !== undefined || note !== undefined) out[k] = { ...(kg !== undefined ? { kg } : {}), ...(note !== undefined ? { note } : {}) }
+    const off = raw.off === true
+    if (kg !== undefined || note !== undefined || off) out[k] = { ...(kg !== undefined ? { kg } : {}), ...(note !== undefined ? { note } : {}), ...(off ? { off } : {}) }
   }
   return Object.keys(out).length ? out : undefined
 }
@@ -507,7 +508,8 @@ export function calculateRackStructure(
             x: lv.manual ? mod.xStart + mod.width / 2 : mod.xStart + gap + s * (pallet.front + gap) + pallet.front / 2,
             elevation: lv.elevation,
             // con tramos se dibuja el rack lleno; el uniforme se llena hasta las posiciones pedidas
-            occupied: multi || order < config.positions,
+            // (un pallet que se sacó deja su lugar vacío)
+            occupied: (multi || order < config.positions) && !palletOff(mod.own?.config ?? config, lv.hasBeam ? mod.levels.slice(0, lv.index).filter((l) => l.hasBeam).length : -1, s),
           })
           order++
         }

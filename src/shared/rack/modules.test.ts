@@ -384,6 +384,13 @@ describe('cada pallet con lo suyo', () => {
     expect(s.totalCapacity).toBe(6000 - 600 + 500)
     // el plano más cargado sigue siendo el de 2 × 1000 (el de arriba lleva 1400)
     expect(s.levelLoad).toBe(2000)
+    // un pallet que se sacó deja su lugar vacío: no se dibuja ni pesa (la posición sigue existiendo)
+    const full = calculateRackStructure({ ...base, positions: 6 })
+    const off = calculateRackStructure({ ...base, positions: 6, palletLoads: { '0:1': { off: true } } })
+    expect(full.pallets).toHaveLength(6)
+    expect(off.pallets).toHaveLength(5)
+    expect(off.positionsAvailable).toBe(plain.positionsAvailable)
+    expect(off.totalCapacity).toBe(5000)
     // y vuelve a ser como los demás al sacarle lo propio
     expect(calculateRackStructure({ ...base, palletLoads: {} }).config.palletLoads).toBeUndefined()
   })

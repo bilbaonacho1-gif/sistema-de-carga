@@ -31,7 +31,7 @@ interface Props {
   /** Un clic en el vacío (ni viga ni nada que se pueda elegir): para soltar lo elegido. */
   onPointerMissed?: () => void
   /** Con esto, las cajas de los pallets se pueden tocar (para elegir una y cambiarla o sacarla). */
-  boxPick?: { picked: { plane: number; n: number; slot?: number } | null; onPick(b: { plane: number; n: number; slot?: number }): void }
+  boxPick?: { picked: { plane: number; n: number; slot?: number } | null; onPick(b: { plane: number; n: number; slot?: number }, at?: import('three').Vector3): void }
   /** Para ubicar los travesaños arrastrándolos con el mouse (el 3D del módulo). */
   supportDrag?: { onMove(plane: number, positions: number[]): void }
   /** Para subir o bajar una viga arrastrándola (el 3D del módulo). */

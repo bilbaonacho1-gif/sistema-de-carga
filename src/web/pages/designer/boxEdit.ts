@@ -73,12 +73,28 @@ export function setPickedBoxKg(kg: number | null) {
 }
 
 /** Lo propio de UN pallet (su peso, su comentario): lo que se pasa vacío vuelve a ser como los demás. */
-export function setPalletOwn(plane: number, slot: number, patch: { kg?: number; note?: string }) {
+export function setPalletOwn(plane: number, slot: number, patch: { kg?: number; note?: string; off?: boolean }) {
   const st = useDesigner.getState()
   const all = { ...st.config.palletLoads }
   const key = palletKey(plane, slot)
   const next = { ...all[key], ...patch }
-  for (const k of Object.keys(next) as (keyof typeof next)[]) if (next[k] === undefined || next[k] === '') delete next[k]
+  for (const k of Object.keys(next) as (keyof typeof next)[]) if (next[k] === undefined || next[k] === '' || next[k] === false) delete next[k]
   if (Object.keys(next).length) all[key] = next; else delete all[key]
+  st.update({ palletLoads: Object.keys(all).length ? all : undefined })
+}
+
+/** Saca lo elegido: una caja de su pallet, o el pallet entero (su lugar queda vacío). */
+export function removePicked() {
+  const st = useDesigner.getState(), b = st.pickedBox
+  if (!b) return
+  if (b.n !== WHOLE_LOAD) { removePickedBox(); return }
+  setPalletOwn(b.plane, b.slot ?? 0, { off: true })
+  useDesigner.getState().pickBox(null)
+}
+
+/** Vuelven todos los pallets que se sacaron (lo demás de cada pallet, su peso y su comentario, queda). */
+export function restorePallets() {
+  const st = useDesigner.getState()
+  const all = Object.fromEntries(Object.entries(st.config.palletLoads ?? {}).map(([k, v]) => { const { off: _off, ...rest } = v; return [k, rest] as const }).filter(([, v]) => Object.keys(v).length))
   st.update({ palletLoads: Object.keys(all).length ? all : undefined })
 }

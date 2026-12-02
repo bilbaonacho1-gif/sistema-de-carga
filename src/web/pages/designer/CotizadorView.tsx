@@ -5,7 +5,8 @@
 import { WHOLE_LOAD } from '../../../shared/rack/load'
 import { withSupportPositions } from '../../../shared/rack/levelAccessories'
 import { useDock } from '../../components/dock'
-import { removePickedBox } from './boxEdit'
+import { removePicked } from './boxEdit'
+import { PickedBox } from './CotizadorPanel'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import type { DroneBridge } from '../../three/DroneControls'
@@ -33,13 +34,15 @@ export function Viewport({ s }: { s: RackStructure }) {
   const pickedBox = useDesigner((st) => st.pickedBox)
   const boxPick = useMemo(() => ({
     picked: pickedBox,
-    onPick: (b: { plane: number; n: number; slot?: number }) => {
+    onPick: (b: { plane: number; n: number; slot?: number }, at?: import('three').Vector3) => {
       const st = useDesigner.getState()
       const same = st.pickedBox?.plane === b.plane && st.pickedBox.n === b.n && (st.pickedBox.slot ?? 0) === (b.slot ?? 0)
       st.pickBox(same ? null : b)
       // el panel de la carga se abre, en el nivel de esa caja si ese nivel tiene carga propia
       // (la carga entera de un nivel abre ese nivel, tenga o no carga propia)
-      if (!same) { st.setLoadLevel(b.plane >= 0 && (b.n === WHOLE_LOAD || st.config.levelLoads?.[b.plane]) ? b.plane : null); useDesigner.getState().pickBox(b); useDock.getState().set('carga', { collapsed: false }) }
+      if (!same) { st.setLoadLevel(b.plane >= 0 && (b.n === WHOLE_LOAD || st.config.levelLoads?.[b.plane]) ? b.plane : null); useDesigner.getState().pickBox(b); useDock.getState().set('carga', { collapsed: false })
+        // la cámara se acerca a lo elegido (un pallet, de más lejos que una caja)
+        if (at) drone.current?.goTo?.(at, b.n === WHOLE_LOAD ? 5.5 : 3) }
     },
   }), [pickedBox])
   const labels = useMemo(() => sceneLabels(s, showDimensions, view), [s, showDimensions, view])
@@ -66,7 +69,7 @@ export function Viewport({ s }: { s: RackStructure }) {
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { unpick(); unpickBox() }
       // Supr con una caja elegida: se saca del pallet
-      if ((e.key === 'Delete' || e.key === 'Backspace') && useDesigner.getState().pickedBox && !(e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable]')) { e.preventDefault(); removePickedBox() }
+      if ((e.key === 'Delete' || e.key === 'Backspace') && useDesigner.getState().pickedBox && !(e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable]')) { e.preventDefault(); removePicked() }
     }
     document.addEventListener('pointerdown', down)
     window.addEventListener('keydown', key)
@@ -95,6 +98,8 @@ export function Viewport({ s }: { s: RackStructure }) {
   return (
     <section className="designer__view" aria-label="Vista 3D del rack">
       <RackScene structure={shown} showDimensions={showDimensions} view={view} viewRequest={viewRequest} onUserControl={releaseView} drone={drone} showLoad={boxes} memoryKey="modulo" onPointerMissed={() => { unpick(); unpickBox() }} boxPick={boxPick} supportDrag={supportDrag} beamDrag={beamDrag} />
+      {/* lo elegido (un pallet o una caja): su tarjeta flota a la derecha, sobre la vista */}
+      {pickedBox && <aside className="picked-float" aria-label="Lo elegido" onPointerDown={(e) => e.stopPropagation()}><PickedBox s={s} /></aside>}
       <span className="fly__aim" aria-hidden />
       <div className="fly" role="group" aria-label="Moverse por la vista">
         <DroneBtn bridge={drone} k="forward" label="Adelante: hacia donde estás mirando"><ArrowUp size={18} aria-hidden /> Adelante</DroneBtn>

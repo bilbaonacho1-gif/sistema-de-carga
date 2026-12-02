@@ -43,7 +43,7 @@ export interface RackConfiguration {
    * Lo propio de un pallet solo: su peso y su comentario. La clave es "plano:lugar" (plano -1 = el piso;
    * lugar 0 = el primero de izquierda a derecha). Lo que no está es como los demás de su nivel.
    */
-  palletLoads?: Record<string, { kg?: number; note?: string }>
+  palletLoads?: Record<string, { kg?: number; note?: string; /** Ese pallet se sacó: el lugar queda vacío. */ off?: boolean }>
   /**
    * Para qué es el rack. Sin valor: para pallets. 'manual': estantería de carga manual (sin pallets):
    * cada nivel es un estante con piso (de chapa, salvo que se elija otro) y la carga se da por estante.

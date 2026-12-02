@@ -21,7 +21,7 @@ import { STEPS, useDesigner, type StepId } from './designerStore'
 import { metros } from '../../../shared/units'
 import { PIECE_LIMITS, profilesOf, tableCapacity } from '../../../shared/rack/profiles'
 import { loadAt, loadOf, PALLET_TARE, stackBoxes, WHOLE_LOAD, palletKey } from '../../../shared/rack/load'
-import { patchLoad, pickedScope, removePickedBox, setOwnLoad, setPickedBoxKg, setPalletOwn } from './boxEdit'
+import { patchLoad, pickedScope, removePickedBox, setOwnLoad, setPickedBoxKg, setPalletOwn, removePicked, restorePallets } from './boxEdit'
 
 const L = DESIGN_RULES.limits
 const mm = metros
@@ -241,7 +241,10 @@ export function LoadStep({ s }: { s: RackStructure }) {
         <NumberStepper label="Fondo" meters value={cp.deep} min={L.palletDeep.min} max={L.palletDeep.max} step={10} onChange={(deep) => update({ customPallet: { ...cp, deep } })} />
         <NumberStepper label="Alto del pallet" meters value={cp.height} min={L.palletHeight.min} max={L.palletHeight.max} step={5} onChange={(height) => update({ customPallet: { ...cp, height } })} />
       </div>}
-      <PickedBox s={s} />
+      {/* lo elegido en el 3D (un pallet o una caja) se edita en su tarjeta, a la derecha de la vista */}
+      {Object.values(config.palletLoads ?? {}).some((v) => v.off) && (
+        <p className="note note--amber">Sacaste {plural(Object.values(config.palletLoads ?? {}).filter((v) => v.off).length, 'pallet', 'pallets')} de este módulo. <button type="button" className="link-btn" onClick={restorePallets}>Volver a ponerlos</button></p>
+      )}
       {planes.length > 0 && (
         <Field label="¿De qué nivel es la carga?" hint={scope === null ? 'La carga de todos los niveles. Tocá un nivel para darle una distinta (cajas en uno, bloque en otro, carga manual abajo…).' : undefined}>{() => (
           <Segmented label="De qué nivel es la carga" value={scope === null ? 'todos' : String(scope)} onChange={(v) => setLoadLevel(v === 'todos' ? null : Number(v))}
@@ -507,7 +510,7 @@ function LoadHeight({ s, plane }: { s: RackStructure; plane: number | null }) {
 }
 
 /** La caja tocada en el 3D: su peso (sólo el de esa caja) y sacarla del pallet. */
-function PickedBox({ s }: { s: RackStructure }) {
+export function PickedBox({ s }: { s: RackStructure }) {
   const { config, pickedBox, pickBox } = useDesigner()
   if (!pickedBox) return null
   const scope = pickedScope(config, pickedBox.plane)
@@ -530,7 +533,8 @@ function PickedBox({ s }: { s: RackStructure }) {
             onBlur={(e) => { const v = e.target.value.trim(); if (v !== (own?.note ?? '')) setPalletOwn(p, slot, { note: v || undefined }) }}
             onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
         )}</Field>
-        <p className="muted small">La altura de la mercadería y el tipo de carga (bloque, cajas o manual) son de todo el nivel: están acá abajo.</p>
+        <p className="muted small">La altura de la mercadería y el tipo de carga (bloque, cajas o manual) son de todo el nivel: están en «Pallet y carga».</p>
+        <Button size="sm" icon={Trash2} onClick={removePicked}>Sacar este pallet (o Supr)</Button>
         <button type="button" className="link-btn" onClick={() => pickBox(null)}>Listo (soltar el pallet)</button>
       </div>
     )
