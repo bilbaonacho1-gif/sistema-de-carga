@@ -872,3 +872,7 @@
 .beam-tip span { font: 600 12px/1.2 var(--f-mono); color: #e8eaed; }
 .vp-btn--icon { padding-left: 8px; padding-right: 8px; } .vp-btn:disabled { opacity: .4; cursor: not-allowed; }
 .picked-float:empty { display: none; }
+/* la viga elegida: lo libre arriba y abajo, y agregar otra */
+.picked-beam__free { display: flex; flex-direction: column; gap: 3px; padding: 7px 10px; border-radius: 8px; background: #f3f4f6; font: 600 12.5px var(--f-mono); color: var(--ink); }
+.picked-beam__free span { display: flex; align-items: center; gap: 6px; }
+.picked-beam__add { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }

@@ -2,6 +2,8 @@
  * Piezas del cotizador que no dependen de la app de gestión: visor 3D con sus cotas,
  * placa "Tu configuración" y advertencias. Las usan la página de la app y el cotizador suelto.
  */
+import { removeBeam, setBeamElevation } from './beamEdit'
+import { PickedBeamCard } from './PickedBeamCard'
 import { redoDesigner, undoDesigner, useDesignerHistory } from './designerHistory'
 import { WHOLE_LOAD } from '../../../shared/rack/load'
 import { withSupportPositions } from '../../../shared/rack/levelAccessories'
@@ -33,6 +35,7 @@ export function Viewport({ s }: { s: RackStructure }) {
   const { showDimensions, view, viewRequest, setView, releaseView, toggleDimensions } = useDesigner()
   // las cajas de los pallets se tocan para elegirlas (se cambian o se sacan en "Pallet y carga")
   const pickedBox = useDesigner((st) => st.pickedBox)
+  const pickedBeam = useDesigner((st) => st.pickedBeam)
   const hist = useDesignerHistory()
   const boxPick = useMemo(() => ({
     picked: pickedBox,
@@ -60,12 +63,16 @@ export function Viewport({ s }: { s: RackStructure }) {
   const toggleBoxes = () => setBoxes((v) => { try { localStorage.setItem('sdc-modulo-sin-cajas', v ? '1' : '0') } catch { /* sin memoria */ } return !v })
   const shown = useMemo(() => (loads ? s : { ...s, pallets: [] }), [s, loads])
   // la viga elegida se suelta tocando el vacío del 3D, cualquier otro lado de la pantalla o con Esc
+  // (la estructura al día, para el atajo de teclado)
+  const sRef = useRef(s); sRef.current = s
+  const typing0 = (e: KeyboardEvent) => !!(e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable]')
   const unpick = () => { const st = useDesigner.getState(); if (st.pickedBeam !== null) st.pickBeam(null) }
   const unpickBox = () => { const st = useDesigner.getState(); if (st.pickedBox) st.pickBox(null) }
   useEffect(() => {
     const down = (e: PointerEvent) => {
       const t = e.target as Element | null
-      if (t?.closest?.('.beam-heights, .designer__view canvas')) return
+      // (tocar la tarjeta de la viga elegida, o la vista, no la suelta)
+      if (t?.closest?.('.beam-heights, .designer__view canvas, .picked-float')) return
       unpick()
     }
     const key = (e: KeyboardEvent) => {
@@ -76,6 +83,8 @@ export function Viewport({ s }: { s: RackStructure }) {
       if ((e.ctrlKey || e.metaKey) && !typing && e.key.toLowerCase() === 'y') { e.preventDefault(); redoDesigner(); return }
       // Supr con una caja elegida: se saca del pallet
       if ((e.key === 'Delete' || e.key === 'Backspace') && useDesigner.getState().pickedBox && !(e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable]')) { e.preventDefault(); removePicked() }
+      // Supr con una viga elegida (y ningún pallet): se saca esa viga
+      else if ((e.key === 'Delete' || e.key === 'Backspace') && useDesigner.getState().pickedBeam !== null && !useDesigner.getState().pickedBox && !typing0(e)) { e.preventDefault(); removeBeam(sRef.current, useDesigner.getState().pickedBeam!) }
     }
     document.addEventListener('pointerdown', down)
     window.addEventListener('keydown', key)
@@ -90,22 +99,15 @@ export function Viewport({ s }: { s: RackStructure }) {
   }), [])
   // arrastrar una viga en el 3D: queda a esa altura (las vecinas se corren lo justo para no pisarse)
   const beamDrag = useMemo(() => ({
-    onMove(plane: number, elevation: number) {
-      const arr = (s.rows[0]?.modules[0]?.levels ?? []).filter((l) => l.hasBeam).map((l) => l.elevation)
-      if (plane < 0 || plane >= arr.length) return
-      arr[plane] = elevation
-      for (let k = plane + 1; k < arr.length; k++) arr[k] = Math.max(arr[k], arr[k - 1] + 200)
-      for (let k = plane - 1; k >= 0; k--) arr[k] = Math.min(arr[k], arr[k + 1] - 200)
-      if (arr[0] < 100) return
-      const st = useDesigner.getState()
-      st.update({ beamElevations: arr }); st.pickBeam(plane)
-    },
+    onMove(plane: number, elevation: number) { setBeamElevation(s, plane, elevation); useDesigner.getState().pickBeam(plane) },
   }), [s])
   return (
     <section className="designer__view" aria-label="Vista 3D del rack">
       <RackScene structure={shown} showDimensions={showDimensions} view={view} viewRequest={viewRequest} onUserControl={releaseView} drone={drone} showLoad={boxes} memoryKey="modulo" onPointerMissed={() => { unpick(); unpickBox() }} boxPick={boxPick} supportDrag={supportDrag} beamDrag={beamDrag} />
       {/* lo elegido (un pallet o una caja): su tarjeta flota a la derecha, sobre la vista */}
-      {pickedBox && <aside className="picked-float" aria-label="Lo elegido" onPointerDown={(e) => e.stopPropagation()}><PickedBox s={s} /></aside>}
+      {pickedBox
+        ? <aside className="picked-float" aria-label="Lo elegido" onPointerDown={(e) => e.stopPropagation()}><PickedBox s={s} /></aside>
+        : pickedBeam !== null && <aside className="picked-float" aria-label="La viga elegida" onPointerDown={(e) => e.stopPropagation()}><PickedBeamCard s={s} /></aside>}
       <span className="fly__aim" aria-hidden />
       <div className="fly" role="group" aria-label="Moverse por la vista">
         <DroneBtn bridge={drone} k="forward" label="Adelante: hacia donde estás mirando"><ArrowUp size={18} aria-hidden /> Adelante</DroneBtn>
@@ -183,7 +185,6 @@ function useStructureDelta(s: RackStructure) {
     const diffs: [number, string, string][] = [
       [s.modules.length - p.modules.length, 'módulo', 'módulos'],
       [s.counts.frames - p.counts.frames, 'pórtico', 'pórticos'],
-      [s.beamLevels - p.beamLevels, 'viga', 'vigas'],
       [s.counts.beams - p.counts.beams, 'viga', 'vigas'],
       [s.positionsAvailable - p.positionsAvailable, 'posición', 'posiciones'],
     ]

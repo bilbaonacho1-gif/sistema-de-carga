@@ -5,6 +5,7 @@
  * cuántos racks entran en ESE depósito (filas, pasillos, columnas y zonas) y todo lo demás
  * (materiales, presupuesto) sale del depósito completo.
  */
+import { useDesignerHistory } from '../web/pages/designer/designerHistory'
 import { wholeDepotArea } from '../shared/plan/edit'
 import { BraceEditor } from '../web/plan/BraceEditor'
 import { loadTopOf } from '../shared/plan/braces'
@@ -16,7 +17,7 @@ import { placementRect } from '../shared/plan/layout'
 import { addRack, freezeRacks, rackSelection, moduleTypeAt } from '../shared/plan/racks'
 import { calculateRackStructure } from '../shared/rack/calculateRackStructure'
 import { beamCapacityForSpan } from '../shared/rack/rules'
-import { CONTACT, DESIGN_RULES, OFFICIAL_REFERENCE } from '../shared/rack/technicalSpecs'
+import { CONTACT, DEFAULT_CONFIGURATION, DESIGN_RULES, OFFICIAL_REFERENCE } from '../shared/rack/technicalSpecs'
 import { moduleKits } from '../shared/rack/kits'
 import { activeModuleId, addModule, addSavedModule, defaultModuleId, MAX_MODULES, moduleColor, moduleList, packModule, readSavedModule, removeModule, renameModule, selectModule, beamLevelsOf, levelsLabel } from '../shared/rack/modules'
 import { typeOf } from '../shared/plan/racks'
@@ -139,7 +140,10 @@ export function DepotFlow() {
     onStart: () => {
       const name = projectName.trim()
       setProjectName('')
-      // proyecto nuevo: la vista arranca limpia (capas, imanes…), no como quedó en el anterior
+      // proyecto nuevo: el módulo arranca con las medidas estándar (2,30 m de viga, 1 m de fondo…), no con las
+      // que habían quedado en este navegador de otro trabajo. Si se armó recién, antes de crear el proyecto, se respeta.
+      if (!useDesignerHistory.getState().undo) useDesigner.getState().reset()
+      // y la vista arranca limpia (capas, imanes…), no como quedó en el anterior
       resetWorkspace()
       saveAsNew(name).then(() => toast.ok(`Proyecto "${name}" creado. Los cambios se guardan solos.`))
         .catch((e) => toast.error(`${e instanceof CloudError ? e.message : 'No se pudo crear el proyecto.'} Podés guardarlo después con el botón Guardar.`))
@@ -343,8 +347,10 @@ function RackStep({ s }: { s: RackStructure }) {
     <div className="cot-fields">
       <ModuleTabs />
       <NumberStepper label="Largo de viga (ancho del módulo)" meters value={config.width} min={L.width.min} max={L.width.max} step={50} typedStep={10} slider onChange={(width) => update({ width })}
-        hint={config.loadKind === 'manual' ? 'El largo de cada estante' : `${plural(s.palletsPerModule, 'pallet', 'pallets')} por nivel en cada módulo`} />
-      <NumberStepper label="Profundidad del pórtico" meters value={config.depth} min={L.depth.min} max={L.depth.max} step={50} typedStep={10} slider onChange={(depth) => update({ depth })} />
+        hint={<>{config.loadKind === 'manual' ? 'El largo de cada estante' : `${plural(s.palletsPerModule, 'pallet', 'pallets')} por nivel en cada módulo`}{config.width !== DEFAULT_CONFIGURATION.width && <> · <button type="button" className="link-btn" onClick={() => update({ width: DEFAULT_CONFIGURATION.width })}>Poner el estándar ({mm(DEFAULT_CONFIGURATION.width)})</button></>}</>} />
+      {/* el fondo estándar es 1 m: si este módulo tiene otro, se avisa y se vuelve con un toque */}
+      <NumberStepper label="Profundidad del pórtico" meters value={config.depth} min={L.depth.min} max={L.depth.max} step={50} typedStep={10} slider onChange={(depth) => update({ depth })}
+        hint={config.depth === DEFAULT_CONFIGURATION.depth ? `Estándar: ${mm(DEFAULT_CONFIGURATION.depth)}` : <><span className="late">No es el estándar ({mm(DEFAULT_CONFIGURATION.depth)}).</span> <button type="button" className="link-btn" onClick={() => update({ depth: DEFAULT_CONFIGURATION.depth })}>Poner {mm(DEFAULT_CONFIGURATION.depth)}</button></>} />
       <NumberStepper label="Altura" meters value={config.height} min={L.height.min} max={L.height.max} step={100} typedStep={10} slider onChange={(height) => update({ height })}
         hint={config.height > OFFICIAL_REFERENCE.maxHeight ? <span className="late">Supera los {mm(OFFICIAL_REFERENCE.maxHeight)} publicados.</span> : undefined} />
       {/* los niveles son los planos de vigas: el piso no cuenta (se dice "piso + 2 niveles") */}
