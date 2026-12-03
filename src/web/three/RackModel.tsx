@@ -16,6 +16,7 @@ import { Animated, LightModel, StillModel } from './Animated'
 import {
   basePlateGeometry, beamGeometry, bracingGeometry, connectorGeometry, boxCenter, boxesGeometry, loadGeometry, palletGeometry, protectorGeometry,
 } from './geometry/parts'
+import { detailedBaseGeometry, detailedUprightGeometry, useDetailedParts } from './geometry/detailed'
 import { lightUprightGeometry, slotTexture, uprightGeometry } from './geometry/upright'
 import { boxMaterial, braceMaterial, loadCard, MATERIALS, m, paintHex, paintMaterial, perforatedMaterial, PICK_BLUE, STEEL_DECK, wireMeshMaterial } from './materials'
 import { useThree, type ThreeEvent } from '@react-three/fiber'
@@ -132,10 +133,13 @@ function Frame({ frame, row, structure, isNew, delay }: {
   // con muchos racks juntos, el parante va liviano: los agujeros son una imagen, no miles de caras
   const light = useContext(LightModel) && !upright.shape
   // cada columna con su alto (una puede ser más alta que la otra)
-  const upGeo = light ? null : uprightGeometry(upright, frame.columns[0])
-  const upGeoBack = light ? null : frame.columns[1] === frame.columns[0] ? upGeo : uprightGeometry(upright, frame.columns[1])
+  // en el módulo, la columna y la base modeladas con detalle (cuando terminan de bajar)
+  const det = useDetailedParts(upright, !light)
+  const colGeo = (h: number) => (det ? detailedUprightGeometry(det, upright, h) : uprightGeometry(upright, h))
+  const upGeo = light ? null : colGeo(frame.columns[0])
+  const upGeoBack = light ? null : frame.columns[1] === frame.columns[0] ? upGeo : colGeo(frame.columns[1])
   const braceGeo = bracingGeometry(upright, frame.height, config.depth, frame.diagonals, frame.horizontals)
-  const plateGeo = basePlateGeometry(upright)
+  const plateGeo = det ? detailedBaseGeometry(det, upright) : basePlateGeometry(upright)
   const last = row.frames.length - 1
   const isEnd = frame.index === 0 || frame.index === last
   const hasProtector = acc.protectors === 'all' || (acc.protectors === 'ends' && isEnd)
