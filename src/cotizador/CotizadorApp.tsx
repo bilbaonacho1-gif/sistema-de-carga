@@ -99,7 +99,7 @@ function Inside() {
         <Logo size={44} />
         <div className="cz-top__title">
           <span className="cz-top__eyebrow">Sistemas de Carga S.A.</span>
-          <h1>Sistema<span className="cz-long"> de depósitos</span></h1>
+          <h1>SICSA<span className="cz-long"> Projects</span></h1>
         </div>
         <nav className="cz-tabs" aria-label="Secciones">
           {tab('deposito', 'Depósito', Warehouse)}
