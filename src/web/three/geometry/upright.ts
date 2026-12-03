@@ -1,152 +1,216 @@
 /**
- * Parante perforado — misma construcción que rack_selectivo.py (Blender):
- * perfil C con pliegue central en la cara frontal, 2 columnas de ranuras
- * cuadrado-círculo-cuadrado en el frente y 1 columna en cada costado.
- *
- * Ejes locales (metros): cara frontal en z = 0 mirando a +Z, el perfil se mete hacia -Z,
- * x = 0 en el eje del parante, y = 0 en el piso.
+ * COLUMNA (parante) de Sistemas de Carga, según los planos «PATAS 90 - 110 - 130»: columnas T-90,
+ * T-110 y T-130 de 64 mm de fondo. El corte es una C abierta hacia atrás:
+ *  - cara frontal (la del pasillo) con un pliegue central de 10 mm hacia adentro y, a cada lado,
+ *    una columna de ranuras troqueladas («matrizado»: 12 mm de ancho con un abultamiento de 16 mm,
+ *    30 mm de alto) a 18,5 mm del borde, cada 75 mm;
+ *  - costados con un escalón hacia adentro y agujeros de Ø10 a 15,2 mm del frente, cada 75 mm;
+ *  - atrás, una pestaña doblada hacia adentro en cada lado.
+ * Ejes locales (metros): cara frontal en z = 0 mirando a +Z, el perfil se mete hacia -Z, x = 0 en el
+ * eje del parante, y = 0 en el piso.
  */
 import * as THREE from 'three'
 import { VISUAL } from '../../../shared/rack/technicalSpecs'
 import type { UprightProfile } from '../../../shared/rack/types'
 import { m } from '../materials'
 import { customUprightGeometry } from './custom'
-import { box, cached, merge } from './utils'
+import { cached, merge } from './utils'
+
+const H = VISUAL.holes
+
+/* ------------------------------ El corte ------------------------------ */
+
+type P = [number, number]
+/** Un tramo recto del corte (mm, en x–z): de `a` a `b`; `slot` = la columna de ranuras, `round` = la de agujeros redondos (a cuántos mm de `a`). */
+interface Seg { a: P; b: P; slot?: number; round?: number }
 
 /**
- * Silueta de UNA ranura: cuadrado arriba + círculo al medio + cuadrado abajo,
- * unidos en una sola figura. (cx, cy) = centro del círculo, en metros.
+ * Los tramos del corte de la columna (mm), mirada desde arriba. Medidas de los planos: ancho de la
+ * cara frontal `faceWidth`, fondo `depth`, pliegue central de 26 mm de base y 10 de profundidad,
+ * escalón en los costados a 20,4 mm del frente, atrás 10 mm más angosta, y pestañas de 10 mm.
  */
+export function columnSection(profile: UprightProfile): Seg[] {
+  const w = profile.faceWidth / 2, d = profile.depth
+  const g = H.grooveHalfBase, gt = H.grooveHalfTop, gd = H.grooveDepth
+  const back = w - 5, lip = w - 15, lipDepth = 10
+  const step = 20.4
+  const col = w - H.frontColumnFromEdge
+  const half: Seg[] = [
+    { a: [w, 0], b: [g, 0], slot: w - col },                       // cara frontal, de la punta al pliegue
+    { a: [g, 0], b: [gt, -gd] },                                      // pared del pliegue
+    { a: [gt, -gd], b: [0, -gd] },                                    // fondo del pliegue
+    { a: [w, -step], b: [w, 0], round: step - H.sideHoleFromFront }, // costado, tramo del frente (con los agujeros)
+    { a: [back, -step - 6], b: [w, -step] },                          // el escalón
+    { a: [back, -d], b: [back, -step - 6] },                          // costado, tramo de atrás
+    { a: [lip, -d], b: [back, -d] },                                  // la vuelta de atrás
+    { a: [lip, -d + lipDepth], b: [lip, -d] },                        // pestaña
+  ]
+  // el otro lado, espejado (los tramos se recorren al revés para que el espesor quede hacia adentro)
+  const mirror = half.map((s): Seg => ({ a: [-s.b[0], s.b[1]], b: [-s.a[0], s.a[1]], ...(s.slot !== undefined ? { slot: segLen(s) - s.slot } : {}), ...(s.round !== undefined ? { round: segLen(s) - s.round } : {}) }))
+  return [...half, ...mirror]
+}
+const segLen = (s: Seg) => Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1])
+
+/* ------------------------------ Agujeros ------------------------------ */
+
+/** La ranura troquelada: 12 mm de ancho, con un abultamiento redondo de 16 mm en el medio, 30 mm de alto. (cx, cy) en metros. */
 export function slotOutline(cx: number, cy: number): THREE.Vector2[] {
-  const a = m(VISUAL.holes.squareSide) / 2
-  const R = m(VISUAL.holes.circleRadius)
-  const s = m(VISUAL.holes.squareOffset)
-  const yb = s - a                       // borde interno de cada cuadrado
-  const yt = s + a                       // borde externo
-  const xi = Math.sqrt(R * R - yb * yb)  // donde el cuadrado corta al círculo
-  const th = Math.atan2(yb, xi)
-  const n = 8
-  const pts: [number, number][] = [[-a, yt], [a, yt], [a, yb], [xi, yb]]
+  const a = m(H.slotHalfWidth), R = m(H.bulgeRadius), top = m(H.slotHalfHeight)
+  const yb = Math.sqrt(Math.max(0, R * R - a * a))   // donde la recta corta al círculo
+  const th = Math.atan2(yb, a)
+  const n = 10
+  const pts: [number, number][] = [[-a, top], [a, top], [a, yb]]
   for (let k = 1; k < n; k++) { const t = th - (2 * th * k) / n; pts.push([R * Math.cos(t), R * Math.sin(t)]) }
-  pts.push([xi, -yb], [a, -yb], [a, -yt], [-a, -yt], [-a, -yb], [-xi, -yb])
+  pts.push([a, -yb], [a, -top], [-a, -top], [-a, -yb])
   for (let k = 1; k < n; k++) { const t = Math.PI + th - (2 * th * k) / n; pts.push([R * Math.cos(t), R * Math.sin(t)]) }
-  pts.push([-xi, yb], [-a, yb])
+  pts.push([-a, yb])
   return pts.map(([x, y]) => new THREE.Vector2(cx + x, cy + y))
 }
 
-/** Alturas (m) de cada ranura a lo largo del parante. */
-function slotRows(height: number): number[] {
-  const { pitch, startAt, endMargin } = VISUAL.holes
+/** El agujero redondo de los costados (Ø10). */
+function roundOutline(cx: number, cy: number): THREE.Vector2[] {
+  const r = m(H.sideHoleRadius)
+  return Array.from({ length: 14 }, (_, k) => { const t = (k / 14) * Math.PI * 2; return new THREE.Vector2(cx + r * Math.cos(t), cy + r * Math.sin(t)) })
+}
+
+/** Alturas (m) de cada fila de agujeros a lo largo de la columna. */
+function holeRows(heightMm: number): number[] {
   const rows: number[] = []
-  for (let y = startAt; y <= height - endMargin; y += pitch) rows.push(m(y))
+  for (let y = H.startAt; y <= heightMm - H.endMargin; y += H.pitch) rows.push(m(y))
   return rows
 }
 
-/** Chapa plana (u0..u1 × 0..h) con una columna de ranuras en `holeU`, extruida `t`. */
-function perforatedPlate(u0: number, u1: number, h: number, t: number, holeU: number, rows: number[]) {
-  const shape = new THREE.Shape([
-    new THREE.Vector2(u0, 0), new THREE.Vector2(u1, 0), new THREE.Vector2(u1, h), new THREE.Vector2(u0, h),
-  ])
-  for (const y of rows) shape.holes.push(new THREE.Path(slotOutline(holeU, y)))
-  return new THREE.ExtrudeGeometry(shape, { depth: t, bevelEnabled: false, curveSegments: 1 })
+/* ------------------------------ Las chapas ------------------------------ */
+
+/**
+ * Lleva una chapa armada en el plano local (u a lo largo del tramo, y arriba, espesor en +Z) a su
+ * lugar en la columna: u corre de `a` a `b` y el espesor va hacia adentro del corte.
+ */
+function place(g: THREE.BufferGeometry, s: Seg) {
+  const ax = m(s.a[0]), az = m(s.a[1]), bx = m(s.b[0]), bz = m(s.b[1])
+  const L = Math.hypot(bx - ax, bz - az) || 1e-6
+  const ux = (bx - ax) / L, uz = (bz - az) / L
+  // normal hacia adentro del corte: u girado 90°
+  const nx = -uz, nz = ux
+  const mtx = new THREE.Matrix4().set(
+    ux, 0, nx, ax,
+    0, 1, 0, 0,
+    uz, 0, nz, az,
+    0, 0, 0, 1,
+  )
+  g.applyMatrix4(mtx)
+  return g
+}
+
+/** Una chapa de un tramo, con sus agujeros si los tiene. */
+function plateGeometry(s: Seg, Hm: number, t: number, rows: number[]): THREE.BufferGeometry {
+  const L = m(segLen(s))
+  const shape = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(L, 0), new THREE.Vector2(L, Hm), new THREE.Vector2(0, Hm)])
+  if (s.slot !== undefined) for (const y of rows) shape.holes.push(new THREE.Path(slotOutline(m(s.slot), y)))
+  if (s.round !== undefined) for (const y of rows) shape.holes.push(new THREE.Path(roundOutline(m(s.round), y)))
+  const g = new THREE.ExtrudeGeometry(shape, { depth: t, bevelEnabled: false, curveSegments: 1 })
+  return place(g, s)
 }
 
 const store = new Map<string, THREE.BufferGeometry>()
+const keyOf = (p: UprightProfile, h: number) => `${p.id}:${p.faceWidth}x${p.depth}x${p.thickness}-${h}`
 
-/* ------------------------------ Parante liviano ------------------------------ */
+export function uprightGeometry(profile: UprightProfile, heightMm: number): THREE.BufferGeometry {
+  if (profile.shape) return customUprightGeometry(profile.shape, heightMm)
+  return cached(store, keyOf(profile, heightMm), () => {
+    const Hm = m(heightMm), t = m(profile.thickness), rows = holeRows(heightMm)
+    return merge(columnSection(profile).map((s) => plateGeometry(s, Hm, t, rows)))
+  }, 8)
+}
 
-/** Ancho (mm) de la franja de chapa que cubre la imagen de la ranura, centrada en la columna de agujeros. */
+/* ------------------------------ Columna liviana ------------------------------ */
+
+/** Ancho (mm) de la franja que lleva la imagen del agujero, centrada en cada columna de agujeros. */
 const STRIP = 25
-let slotTex: THREE.CanvasTexture | null = null
+let holeTex: THREE.CanvasTexture | null = null
 /**
- * La ranura como imagen: blanco = chapa, negro = agujero. Un mosaico de un paso de alto, que se repite
- * hacia arriba. Se usa como recorte (alphaMap) para no modelar cada agujero.
+ * Los agujeros como imagen (blanco = chapa, negro = agujero), un paso de alto que se repite hacia
+ * arriba: la mitad izquierda, la ranura troquelada del frente; la derecha, el agujero redondo de los
+ * costados. Se usa como recorte (alphaMap) para no modelar cada agujero cuando hay muchos racks.
  */
 export function slotTexture(): THREE.CanvasTexture {
-  if (slotTex) return slotTex
-  const W = 64, H = 128
+  if (holeTex) return holeTex
+  const W = 128, Ht = 128
   const c = document.createElement('canvas')
-  c.width = W; c.height = H
+  c.width = W; c.height = Ht
   const ctx = c.getContext('2d')!
   ctx.fillStyle = '#fff'
-  ctx.fillRect(0, 0, W, H)
+  ctx.fillRect(0, 0, W, Ht)
   ctx.fillStyle = '#000'
-  ctx.beginPath()
-  slotOutline(0, 0).forEach((p, i) => {
-    const x = W / 2 + (p.x * 1000 / STRIP) * W, y = H / 2 - (p.y * 1000 / VISUAL.holes.pitch) * H
-    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y)
-  })
-  ctx.closePath()
-  ctx.fill()
-  slotTex = new THREE.CanvasTexture(c)
-  slotTex.wrapS = THREE.ClampToEdgeWrapping
-  slotTex.wrapT = THREE.RepeatWrapping
-  slotTex.anisotropy = 8
-  return slotTex
+  const draw = (pts: THREE.Vector2[], cx: number) => {
+    ctx.beginPath()
+    pts.forEach((p, i) => {
+      const x = cx + (p.x * 1000 / STRIP) * (W / 2), y = Ht / 2 - (p.y * 1000 / H.pitch) * Ht
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y)
+    })
+    ctx.closePath(); ctx.fill()
+  }
+  draw(slotOutline(0, 0), W / 4)
+  draw(roundOutline(0, 0), (3 * W) / 4)
+  holeTex = new THREE.CanvasTexture(c)
+  holeTex.wrapS = THREE.ClampToEdgeWrapping
+  holeTex.wrapT = THREE.RepeatWrapping
+  holeTex.anisotropy = 8
+  return holeTex
 }
 
 const lightStore = new Map<string, { body: THREE.BufferGeometry; plates: THREE.BufferGeometry }>()
 /**
- * El mismo parante, liviano: las cuatro chapas perforadas son planos (con la ranura como imagen) y
- * el resto (pliegue y pestañas) son las mismas cajas. Unas 100 caras en vez de decenas de miles.
- * `plates` va con el material perforado (ver perforatedMaterial) y `body` con el material común.
+ * La misma columna, liviana: las chapas con agujeros son planos con el agujero como imagen y el resto
+ * son chapas lisas. Unas 100 caras en vez de decenas de miles. `plates` va con el material perforado
+ * (ver perforatedMaterial) y `body` con el material común.
  */
 export function lightUprightGeometry(profile: UprightProfile, heightMm: number): { body: THREE.BufferGeometry; plates: THREE.BufferGeometry } {
-  const key = `${profile.id}:${profile.faceWidth}x${profile.depth}x${profile.thickness}-${heightMm}`
+  const key = keyOf(profile, heightMm)
   const hit = lightStore.get(key)
   if (hit) return hit
-  const H = m(heightMm)
-  const w = m(profile.faceWidth) / 2
-  const d = m(profile.depth)
-  const t = m(profile.thickness)
-  const r = m(VISUAL.groove.halfWidth)
-  const rd = m(VISUAL.groove.depth)
-  const lip = m(profile.faceWidth * VISUAL.lipRatio)
-  const col = m(profile.faceWidth * VISUAL.holes.columnOffsetRatio)
-  const rows = slotRows(heightMm)
-  const { pitch, startAt } = VISUAL.holes
-  // de dónde a dónde hay ranuras (medio paso antes de la primera y después de la última)
-  const yA = Math.min(H, m(startAt - pitch / 2)), yB = rows.length ? Math.min(H, rows[rows.length - 1] + m(pitch / 2)) : yA
-
+  const Hm = m(heightMm), t = m(profile.thickness), rows = holeRows(heightMm)
+  // de dónde a dónde hay agujeros (medio paso antes de la primera fila y después de la última)
+  const yA = Math.min(Hm, m(H.startAt - H.pitch / 2)), yB = rows.length ? Math.min(Hm, rows[rows.length - 1] + m(H.pitch / 2)) : yA
   const pos: number[] = [], nor: number[] = [], uv: number[] = []
-  /** Una chapa: u de u0 a u1 (m), con la columna de ranuras en holeU; `at` la ubica en el espacio. */
-  const plate = (u0: number, u1: number, holeU: number, at: (u: number, y: number) => [number, number, number], normal: [number, number, number], flip: boolean) => {
-    const U = (u: number) => ((u - holeU) * 1000) / STRIP + 0.5
-    const quad = (y0: number, y1: number, holes: boolean) => {
-      if (y1 - y0 < 1e-6) return
-      const V = (y: number) => ((y - yA) * 1000) / pitch
-      const c: [number, number, number, number][] = [[u0, y0, 0, 0], [u1, y0, 0, 0], [u1, y1, 0, 0], [u0, y1, 0, 0]]
-      const order = flip ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3]
-      for (const i of order) {
-        const [u, y] = c[i]
-        pos.push(...at(u, y)); nor.push(...normal)
-        // sin ranuras: todo el plano toma el borde de la imagen, que es chapa
-        uv.push(holes ? U(u) : 0, holes ? V(y) : 0)
+  const body: THREE.BufferGeometry[] = []
+  const WHITE = 0.002
+  for (const s of columnSection(profile)) {
+    const hole = s.slot ?? s.round
+    if (hole === undefined) { body.push(plateGeometry(s, Hm, t, [])); continue }
+    const L = segLen(s), half = s.slot !== undefined ? 0.25 : 0.75
+    // a lo largo del tramo: antes de la franja, la franja con el agujero, y después (las dos puntas, chapa lisa)
+    const cuts = [0, Math.max(0, hole - STRIP / 2), Math.min(L, hole + STRIP / 2), L]
+    const U = (u: number, inStrip: boolean) => (inStrip ? half + ((u - hole) / STRIP) * 0.5 : WHITE)
+    const ax = s.a[0], az = s.a[1], ux = (s.b[0] - s.a[0]) / L, uz = (s.b[1] - s.a[1]) / L
+    const nx = -uz, nz = ux
+    for (const k of [0, profile.thickness]) {
+      const at = (u: number, y: number): [number, number, number] => [m(ax + ux * u + nx * k), y, m(az + uz * u + nz * k)]
+      const normal: [number, number, number] = k === 0 ? [-nx, 0, -nz] : [nx, 0, nz]
+      for (let b = 0; b < 3; b++) {
+        const u0 = cuts[b], u1 = cuts[b + 1]
+        if (u1 - u0 < 1e-6) continue
+        const strip = b === 1
+        for (const [y0, y1, holes] of [[0, yA, false], [yA, yB, true], [yB, Hm, false]] as [number, number, boolean][]) {
+          if (y1 - y0 < 1e-6) continue
+          const V = (y: number) => ((y - yA) * 1000) / H.pitch
+          const c: [number, number][] = [[u0, y0], [u1, y0], [u1, y1], [u0, y1]]
+          const order = k === 0 ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3]
+          for (const i of order) {
+            const [u, y] = c[i]
+            pos.push(...at(u, y)); nor.push(...normal)
+            uv.push(strip && holes ? U(u, true) : WHITE, holes ? V(y) : 0)
+          }
+        }
       }
     }
-    quad(0, yA, false); quad(yA, yB, true); quad(yB, H, false)
-  }
-  // cada chapa son dos planos, la cara de afuera y la de adentro, separados por el espesor: así, mirada
-  // de costado, la ranura se va cerrando como en la chapa de verdad
-  for (const k of [0, t]) {
-    plate(r, w, col, (u, y) => [u, y, -k], [0, 0, 1], false)            // frente, a la derecha del pliegue
-    plate(-w, -r, -col, (u, y) => [u, y, -k], [0, 0, 1], false)         // frente, a la izquierda
-    plate(0, d, d / 2, (u, y) => [w - k, y, -u], [1, 0, 0], false)      // costado derecho
-    plate(0, d, d / 2, (u, y) => [-w + k, y, -u], [-1, 0, 0], true)     // costado izquierdo
   }
   const plates = new THREE.BufferGeometry()
   plates.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
   plates.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3))
   plates.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
   plates.computeBoundingSphere()
-
-  const parts: THREE.BufferGeometry[] = []
-  for (const side of [-1, 1]) {
-    parts.push(box([side * (r + t / 2), H / 2, -(rd + t) / 2], [t, H, rd + t]))                  // paredes del pliegue
-    parts.push(box([side * (w - (lip + t) / 2), H / 2, -d + t / 2], [lip - t, H, t]))           // pestaña del fondo de la C
-  }
-  parts.push(box([0, H / 2, -(rd + t / 2)], [2 * (r + t), H, t]))                                // fondo del pliegue
-  const out = { body: merge(parts), plates }
+  const out = { body: merge(body), plates }
   lightStore.set(key, out)
   if (lightStore.size > 40) {
     const [oldKey, old] = lightStore.entries().next().value as [string, typeof out]
@@ -154,45 +218,4 @@ export function lightUprightGeometry(profile: UprightProfile, heightMm: number):
     old.body.dispose(); old.plates.dispose()
   }
   return out
-}
-
-export function uprightGeometry(profile: UprightProfile, heightMm: number): THREE.BufferGeometry {
-  if (profile.shape) return customUprightGeometry(profile.shape, heightMm)
-  return cached(store, `${profile.id}:${profile.faceWidth}x${profile.depth}x${profile.thickness}-${heightMm}`, () => {
-    const H = m(heightMm)
-    const w = m(profile.faceWidth) / 2
-    const d = m(profile.depth)
-    const t = m(profile.thickness)
-    const r = m(VISUAL.groove.halfWidth)
-    const rd = m(VISUAL.groove.depth)
-    const lip = m(profile.faceWidth * VISUAL.lipRatio)
-    const col = m(profile.faceWidth * VISUAL.holes.columnOffsetRatio)
-    const rows = slotRows(heightMm)
-
-    const parts: THREE.BufferGeometry[] = []
-
-    // cara frontal: dos chapas perforadas a los lados del pliegue central
-    for (const side of [-1, 1]) {
-      const plate = side > 0
-        ? perforatedPlate(r, w, H, t, col, rows)
-        : perforatedPlate(-w, -r, H, t, -col, rows)
-      plate.translate(0, 0, -t)
-      parts.push(plate)
-      // paredes del pliegue
-      parts.push(box([side * (r + t / 2), H / 2, -(rd + t) / 2], [t, H, rd + t]))
-    }
-    parts.push(box([0, H / 2, -(rd + t / 2)], [2 * (r + t), H, t]))      // fondo del pliegue
-
-    // costados perforados (una columna de ranuras centrada en la profundidad)
-    for (const side of [-1, 1]) {
-      const plate = perforatedPlate(0, d, H, t, d / 2, rows)
-      plate.rotateY(Math.PI / 2)                     // u → -Z, espesor → +X
-      plate.translate(side > 0 ? w - t : -w, 0, 0)
-      parts.push(plate)
-      // pestaña del fondo de la C
-      parts.push(box([side * (w - (lip + t) / 2), H / 2, -d + t / 2], [lip - t, H, t]))
-    }
-
-    return merge(parts)
-  }, 8)
 }

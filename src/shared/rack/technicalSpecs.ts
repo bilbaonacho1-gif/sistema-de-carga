@@ -41,9 +41,11 @@ export const PALLET_TYPES: PalletType[] = [
 
 /** Parantes, de menor a mayor. El motor elige el primero que soporta la carga. */
 export const UPRIGHT_PROFILES: UprightProfile[] = [
-  { id: 'P80', name: 'Parante 80 × 70', faceWidth: 80, depth: 70, thickness: 2.5, maxFrameLoad: 9_000 },
-  { id: 'P100', name: 'Parante 100 × 85', faceWidth: 100, depth: 85, thickness: 2.5, maxFrameLoad: 16_000 },
-  { id: 'P120', name: 'Parante 120 × 95', faceWidth: 120, depth: 95, thickness: 3, maxFrameLoad: 24_000 },
+  // las columnas de Sistemas de Carga (planos «PATAS 90 - 110 - 130»): todas de 64 mm de fondo
+  // (los ids quedan como estaban, así los proyectos guardados siguen eligiendo la misma columna)
+  { id: 'P80', name: 'Columna T-90', faceWidth: 90, depth: 64, thickness: 2, maxFrameLoad: 9_000 },
+  { id: 'P100', name: 'Columna T-110', faceWidth: 110, depth: 64, thickness: 2, maxFrameLoad: 16_000 },
+  { id: 'P120', name: 'Columna T-130', faceWidth: 130.6, depth: 64, thickness: 2.5, maxFrameLoad: 24_000 },
 ]
 
 /** Vigas caja, de menor a mayor. Capacidad por PAR de vigas (un plano de carga). */
@@ -167,21 +169,29 @@ export const PRICE_LIST: Record<string, number> = {}
 /* ------------------------------------------------------------------------ */
 
 export const VISUAL = {
+  /** Agujeros y pliegue de las columnas (planos «PATAS 90 - 110 - 130»), en mm. */
   holes: {
-    pitch: 50,
-    squareSide: 9,
-    circleRadius: 6.5,
-    /** Distancia del centro del círculo al centro de cada cuadrado. */
-    squareOffset: 10,
-    /** Distancia del eje del parante a cada columna de la cara frontal. */
-    columnOffsetRatio: 0.28,
+    /** Cada cuánto se repiten las ranuras y los agujeros (30 de ranura + 45 de chapa). */
+    pitch: 75,
+    /** La ranura troquelada: 12 de ancho, abultada a 16 en el medio, 30 de alto. */
+    slotHalfWidth: 6,
+    bulgeRadius: 8,
+    slotHalfHeight: 15,
+    /** Del borde de la cara frontal al centro de cada columna de ranuras (18,5 + 6). */
+    frontColumnFromEdge: 24.5,
+    /** Agujero redondo de los costados: Ø10, a 15,2 del frente. */
+    sideHoleRadius: 5,
+    sideHoleFromFront: 15.2,
+    /** El pliegue central de la cara frontal: 26 de base, 10 de profundidad. */
+    grooveHalfBase: 13,
+    grooveHalfTop: 5,
+    grooveDepth: 10,
     startAt: 150,
     endMargin: 50,
   },
-  groove: { halfWidth: 5, depth: 4 },
-  lipRatio: 0.2,
   connectorHeight: 240,
-  basePlate: { width: 150, depth: 130, thickness: 8 },
+  /** Base de la columna: chapa de 4 mm (el resto de las medidas sale del ancho de la columna). */
+  basePlate: { width: 150, depth: 95, thickness: 4 },
   protector: { height: 400, thickness: 5 },
   brace: { width: 50, thickness: 30 },
   guardrail: { height: 400, railHeight: 120, offset: 250 },

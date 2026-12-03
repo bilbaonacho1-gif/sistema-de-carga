@@ -45,22 +45,54 @@ export function bracingGeometry(profile: UprightProfile, heightMm: number, depth
   })
 }
 
-/* ---------- Placa base roja con 4 bulones ---------- */
+/* ---------- Base de la columna (planos «BASES 90 - 110 - 130» y «UNION BASE PATA») ---------- */
+/**
+ * Una chapa en L: la placa del piso (60 mm más ancha que la columna × 95 de fondo, con dos agujeros
+ * de Ø18 para las brocas, a 20 del costado y 41 del fondo) y, adelante, la pestaña trapezoidal de 60 mm
+ * de alto (abajo, el ancho de la placa; arriba, el de la columna) con dos ranuras de 10 × 20 por donde
+ * se abulona la columna (2 bulones de 3/8" × 3/4"). La columna apoya en la placa con su cara frontal
+ * contra la pestaña.
+ */
 export function basePlateGeometry(profile: UprightProfile) {
-  return cached(store, `plate-${profile.id}:${profile.faceWidth}x${profile.depth}x${profile.thickness}`, () => {
-    const { width, depth, thickness } = VISUAL.basePlate
-    const k = profile.faceWidth / 80
-    const W = m(width) * k
-    const Dp = m(depth) * k
-    const T = m(thickness)
-    const zc = -m(profile.depth) / 2
-    const parts = [paint(box([0, T / 2, zc], [W, T, Dp]), COLORS.red)]
-    for (const sx of [-1, 1])
-      for (const sz of [-1, 1]) {
-        const p: [number, number, number] = [sx * (W / 2 - 0.017), T + 0.004, zc + sz * (Dp / 2 - 0.023)]
-        parts.push(paint(hexNut(p, 0.009, 0.008), COLORS.galvanized))
-        parts.push(paint(hexNut([p[0], p[1] + 0.006, p[2]], 0.0045, 0.012), COLORS.galvanized))
-      }
+  return cached(store, `plate2-${profile.id}:${profile.faceWidth}x${profile.depth}x${profile.thickness}`, () => {
+    const W = profile.faceWidth, Wb = W + 60, t = VISUAL.basePlate.thickness
+    const deep = 95, flangeH = 60, slotGap = W - 49
+    const mm = (v: number) => m(v)
+    const parts: THREE.BufferGeometry[] = []
+    // placa del piso (con los dos agujeros de las brocas)
+    const floor = new THREE.Shape([new THREE.Vector2(-Wb / 2, -(deep - t)), new THREE.Vector2(Wb / 2, -(deep - t)), new THREE.Vector2(Wb / 2, t), new THREE.Vector2(-Wb / 2, t)].map((p) => new THREE.Vector2(mm(p.x), mm(p.y))))
+    const anchorZ = -(deep - t) + 41
+    for (const sx of [-1, 1]) floor.holes.push(new THREE.Path(Array.from({ length: 16 }, (_, k) => { const a = (k / 16) * Math.PI * 2; return new THREE.Vector2(mm(sx * (Wb / 2 - 20) + 9 * Math.cos(a)), mm(anchorZ + 9 * Math.sin(a))) })))
+    const fg = new THREE.ExtrudeGeometry(floor, { depth: mm(t), bevelEnabled: false, curveSegments: 1 })
+    // la forma se armó en x–z: se acuesta (el y de la forma queda como z, y el espesor hacia abajo; se sube t)
+    fg.rotateX(Math.PI / 2); fg.translate(0, mm(t), 0)
+    parts.push(paint(fg, COLORS.red))
+    // pestaña de adelante: trapecio con las dos ranuras de los bulones
+    const tz = new THREE.Shape([new THREE.Vector2(-Wb / 2, 0), new THREE.Vector2(Wb / 2, 0), new THREE.Vector2(W / 2, flangeH), new THREE.Vector2(-W / 2, flangeH)].map((p) => new THREE.Vector2(mm(p.x), mm(p.y))))
+    for (const sx of [-1, 1]) {
+      const cx = sx * slotGap / 2, r = 5, y0 = flangeH - 10 - 20 + r, y1 = flangeH - 10 - r
+      const pts: THREE.Vector2[] = []
+      for (let k = 0; k <= 8; k++) { const a = Math.PI + (k / 8) * Math.PI; pts.push(new THREE.Vector2(mm(cx + r * Math.cos(a)), mm(y0 + r * Math.sin(a)))) }
+      for (let k = 0; k <= 8; k++) { const a = (k / 8) * Math.PI; pts.push(new THREE.Vector2(mm(cx + r * Math.cos(a)), mm(y1 + r * Math.sin(a)))) }
+      tz.holes.push(new THREE.Path(pts))
+    }
+    const fl = new THREE.ExtrudeGeometry(tz, { depth: mm(t), bevelEnabled: false, curveSegments: 1 })
+    parts.push(paint(fl, COLORS.red))
+    // los dos bulones que toman la columna (cabeza adelante, en las ranuras)
+    for (const sx of [-1, 1]) {
+      const p: [number, number, number] = [mm(sx * slotGap / 2), mm(flangeH - 10 - 10), mm(t + 3)]
+      // adelante, arandela plana de 3/8" y la cabeza del bulón (la arandela cuadrada va del lado de adentro)
+      const washer = new THREE.CylinderGeometry(mm(10), mm(10), mm(1.5), 16); washer.rotateX(Math.PI / 2); washer.translate(p[0], p[1], mm(t + 0.75))
+      parts.push(paint(washer, COLORS.galvanized))
+      parts.push(paint(hexNut(p, mm(8), mm(6), 'z'), COLORS.galvanized))
+      parts.push(paint(box([p[0], p[1], -mm(profile.thickness) - mm(0.8)], [mm(18), mm(18), mm(1.6)]), COLORS.galvanized))
+    }
+    // las brocas al piso: arandela y cabeza
+    for (const sx of [-1, 1]) {
+      const p: [number, number, number] = [mm(sx * (Wb / 2 - 20)), mm(t + 4), mm(anchorZ)]
+      parts.push(paint(hexNut([p[0], mm(t + 0.8), p[2]], mm(14), mm(1.6)), COLORS.galvanized))
+      parts.push(paint(hexNut(p, mm(9), mm(7)), COLORS.galvanized))
+    }
     return merge(parts)
   })
 }
@@ -127,13 +159,13 @@ export function connectorGeometry(side: 1 | -1, profile: UprightProfile, beam: B
     // garra normal: baja desde arriba de la viga; tope: sube desde abajo de la viga
     const y0 = claw === 'tope' ? -m(beam.height) - 0.02 : 0.02 - H
     const top = y0 + H
-    const width = m(profile.faceWidth) / 2 - m(VISUAL.groove.halfWidth) - 0.002 + e
+    const width = m(profile.faceWidth) / 2 - m(VISUAL.holes.grooveHalfBase) - 0.002 + e
     const bd = m(beam.depth)
     const parts = [
       paint(box([side * (width / 2 - e), y0 + H / 2, e / 2], [width, H, e]), color),
       paint(box([-side * e / 2, y0 + H / 2, -(bd - e) / 2 + e / 2], [e, H, bd]), color),
     ]
-    const xc = side * (m(profile.faceWidth) / 2 - m(profile.faceWidth * VISUAL.holes.columnOffsetRatio))
+    const xc = side * (m(profile.faceWidth) / 2 - m(VISUAL.holes.frontColumnFromEdge))
     for (const dy of [0.05, 0.13, 0.21])
       parts.push(paint(box([xc, top - dy, e + 0.0004], [0.013, 0.011, 0.001]), COLORS.dark))
     parts.push(paint(hexNut([xc, top - 0.095, e + 0.003], 0.007, 0.006, 'z'), COLORS.galvanized))
