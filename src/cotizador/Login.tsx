@@ -45,7 +45,7 @@ export function LoginScreen() {
       <aside className="acc__side">
         <div className="acc__side-in">
           <div className="acc__brand"><Logo size={56} /><span>Sistemas de Carga S.A.</span></div>
-          <h1>SICSA Projects</h1>
+          <h1>Sicsa Project</h1>
           <p>Dibujá el depósito, mirá cuántos racks entran en 3D y llevate la lista de materiales.</p>
           <RackDrawing />
           <ul className="acc__points">
@@ -58,7 +58,7 @@ export function LoginScreen() {
 
       <main className="acc__main">
         <div className="acc__box">
-          <div className="acc__mobile"><Logo size={48} /><span>SICSA Projects</span></div>
+          <div className="acc__mobile"><Logo size={48} /><span>Sicsa Project</span></div>
 
           {state === 'checking' && <p className="acc__wait">Entrando…</p>}
 
