@@ -509,6 +509,33 @@ function LoadHeight({ s, plane }: { s: RackStructure; plane: number | null }) {
   )
 }
 
+/**
+ * La altura de la mercadería, desde la tarjeta del pallet elegido. Vale para los pallets de su viga:
+ * si esa viga llevaba la carga de todas, pasa a tener la suya (las demás no cambian). En el piso, es
+ * la carga del módulo. Si no entra hasta la viga de arriba, se avisa y se ve en rojo.
+ */
+function PickedLoadHeight({ s, plane }: { s: RackStructure; plane: number }) {
+  const { config } = useDesigner()
+  const load = plane >= 0 ? loadAt(config, plane) : loadOf(config)
+  const levels = s.rows[0]?.modules[0]?.levels ?? []
+  const lv = plane >= 0 ? levels.filter((l) => l.hasBeam)[plane] : levels.find((l) => !l.hasBeam)
+  if (!lv || load.mode === 'manual') return null
+  if (load.mode === 'boxes') return <p className="muted small">Con cajas, la altura de la carga sale de las cajas apiladas (en «Pallet y carga»).</p>
+  const free = Math.max(0, Math.round(lv.clearHeight - s.pallet.height - DESIGN_RULES.minTopClearance))
+  const set = (height: number) => {
+    const st = useDesigner.getState(), picked = st.pickedBox
+    if (plane >= 0 && !st.config.levelLoads?.[plane]) setOwnLoad(plane, true)
+    patchLoad(plane >= 0 ? plane : null, { height })
+    if (picked) useDesigner.getState().pickBox(picked)
+  }
+  return (
+    <NumberStepper label={plane >= 0 ? `Altura de la carga (viga ${plane + 1})` : 'Altura de la carga (piso)'} meters value={load.height ?? lv.loadHeight} min={100} max={3000} step={50} typedStep={10}
+      onChange={set}
+      hint={<>{!Number.isFinite(lv.clearHeight) ? 'Es la viga de arriba: no tiene otra encima. ' : lv.over ? <span className="late">No entra: hay {metros(free)} libres hasta la viga de arriba (se ve en rojo). </span> : `Libre hasta la viga de arriba: ${metros(free)}. `}
+        {plane >= 0 ? 'Vale para los pallets de esta viga.' : 'Vale para el piso y las vigas que no tienen carga propia.'}</>} />
+  )
+}
+
 /** La caja tocada en el 3D: su peso (sólo el de esa caja) y sacarla del pallet. */
 export function PickedBox({ s }: { s: RackStructure }) {
   const { config, pickedBox, pickBox } = useDesigner()
@@ -533,7 +560,7 @@ export function PickedBox({ s }: { s: RackStructure }) {
             onBlur={(e) => { const v = e.target.value.trim(); if (v !== (own?.note ?? '')) setPalletOwn(p, slot, { note: v || undefined }) }}
             onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
         )}</Field>
-        <p className="muted small">La altura de la mercadería y el tipo de carga (bloque, cajas o manual) son de todo el nivel: están en «Pallet y carga».</p>
+        <PickedLoadHeight s={s} plane={p} />
         <Button size="sm" icon={Trash2} onClick={removePicked}>Sacar este pallet (o Supr)</Button>
         <button type="button" className="link-btn" onClick={() => pickBox(null)}>Listo (soltar el pallet)</button>
       </div>
