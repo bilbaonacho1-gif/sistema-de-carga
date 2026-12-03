@@ -69,6 +69,7 @@ function sanitizeAccessories(a: Partial<AccessoryConfig> | undefined): Accessory
     protectorType: ['angulo', 'u', 'poste', 'bajo'].includes(x.protectorType) ? x.protectorType : DEFAULT_ACCESSORIES.protectorType,
     guardrailType: ['baranda', 'arco'].includes(x.guardrailType) ? x.guardrailType : DEFAULT_ACCESSORIES.guardrailType,
     backMesh: !!x.backMesh,
+    ...(Number.isFinite(x.meshCell) && x.meshCell !== 50 ? { meshCell: Math.max(20, Math.min(200, Math.round(x.meshCell as number))) } : {}),
     levels: sanitizeLevels(x.levels),
     ...(Number.isFinite(x.deckSlats) && (x.deckSlats as number) >= 1 ? { deckSlats: Math.min(MAX_SLATS, Math.round(x.deckSlats as number)) } : {}),
     ...(Number.isFinite(x.supportCount) && (x.supportCount as number) >= 1 ? { supportCount: Math.min(MAX_SUPPORTS, Math.round(x.supportCount as number)) } : {}),

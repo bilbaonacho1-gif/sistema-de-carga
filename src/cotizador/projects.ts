@@ -130,7 +130,7 @@ export function resetWorkspace() {
   useCalco.getState().set(null)
   // los paneles: abiertos y cerrados como al empezar (el lugar donde los puso cada uno se respeta)
   useDock.getState().resetCollapsed()
-  try { for (const k of ['sdc-modulo-sin-pallets', 'sdc-modulo-sin-cajas', 'sdc-legend']) localStorage.removeItem(k) } catch { /* sin memoria */ }
+  try { for (const k of ['sdc-modulo-sin-pallets', 'sdc-modulo-sin-cajas', 'sdc-modulo-sin-pesos', 'sdc-legend']) localStorage.removeItem(k) } catch { /* sin memoria */ }
 }
 
 /** Deja todo en blanco (plano y rack) sin tocar ningún proyecto guardado. */

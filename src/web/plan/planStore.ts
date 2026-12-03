@@ -85,6 +85,9 @@ interface PlanState {
   dimScale: number
   /** En el 3D, todas las cotas de los racks: largo, alto y fondo de cada fila y lo libre en cada punta. */
   allDims: boolean
+  /** Los carteles de peso de cada pallet en el 3D del depósito. */
+  showWeights: boolean
+  setShowWeights(v: boolean): void
   setAllDims(v: boolean): void
   setDimScale(v: number): void
   view3d: boolean
@@ -193,6 +196,8 @@ export const usePlan = create<PlanState>()(
       showCotas: true,
       dimScale: 1,
       allDims: false,
+      showWeights: true,
+      setShowWeights: (showWeights) => set({ showWeights }),
       setAllDims: (allDims) => set(allDims ? { allDims, showCotas: true } : { allDims }),
       setDimScale: (dimScale) => set({ dimScale }),
       view3d: false,
@@ -281,7 +286,7 @@ export const usePlan = create<PlanState>()(
         return out as PlanState
       },
       storage: createJSONStorage(() => safeStorage),
-      partialize: (s) => ({ plan: s.plan, lock3d: s.lock3d, snap: s.snap, snapStep: s.snapStep, osnap: s.osnap, hidden: s.hidden, showCotas: s.showCotas, dimScale: s.dimScale, allDims: s.allDims, workspace: s.workspace, view3d: s.view3d, flowStep: s.flowStep, layout: s.layout }),
+      partialize: (s) => ({ plan: s.plan, lock3d: s.lock3d, snap: s.snap, snapStep: s.snapStep, osnap: s.osnap, hidden: s.hidden, showCotas: s.showCotas, dimScale: s.dimScale, allDims: s.allDims, showWeights: s.showWeights, workspace: s.workspace, view3d: s.view3d, flowStep: s.flowStep, layout: s.layout }),
       // estados guardados antes de la distribución no tienen estas opciones
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<PlanState>

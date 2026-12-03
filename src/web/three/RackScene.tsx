@@ -8,7 +8,7 @@ import { CameraRig, structureBounds } from './CameraRig'
 import { Dimensions } from './Dimensions'
 import { LabelProjector, sceneLabels } from './labels'
 import { m } from './materials'
-import { BeamDragContext, BoxPickContext, RackModel, ShowLoadContext, SupportDragContext } from './RackModel'
+import { BeamDragContext, BoxPickContext, RackModel, ShowLoadContext, ShowWeightsContext, SupportDragContext } from './RackModel'
 import { DroneControls, type DroneBridge } from './DroneControls'
 
 const BG = '#f2f3f5'
@@ -36,9 +36,11 @@ interface Props {
   supportDrag?: { onMove(plane: number, positions: number[]): void }
   /** Para subir o bajar una viga arrastrándola (el 3D del módulo). */
   beamDrag?: { onMove(plane: number, elevation: number, module: number): void }
+  /** false = sin los carteles de peso de los pallets. */
+  showWeights?: boolean
 }
 
-export function RackScene({ structure, showDimensions = false, view = 'iso', viewRequest = 0, interactive = true, onUserControl, drone, showLoad = true, memoryKey, onPointerMissed, boxPick, supportDrag, beamDrag }: Props) {
+export function RackScene({ structure, showDimensions = false, view = 'iso', viewRequest = 0, interactive = true, onUserControl, drone, showLoad = true, memoryKey, onPointerMissed, boxPick, supportDrag, beamDrag, showWeights = true }: Props) {
   const labels = useMemo(() => sceneLabels(structure, showDimensions, view), [structure, showDimensions, view])
   const bounds = useMemo(() => structureBounds(structure), [structure])
   return (
@@ -62,7 +64,7 @@ export function RackScene({ structure, showDimensions = false, view = 'iso', vie
 
       <Floor />
       <WarehouseOutline structure={structure} />
-      <ShowLoadContext.Provider value={showLoad}><BoxPickContext.Provider value={boxPick ?? null}><SupportDragContext.Provider value={supportDrag ?? null}><BeamDragContext.Provider value={beamDrag ?? null}><RackModel structure={structure} /></BeamDragContext.Provider></SupportDragContext.Provider></BoxPickContext.Provider></ShowLoadContext.Provider>
+      <ShowLoadContext.Provider value={showLoad}><BoxPickContext.Provider value={boxPick ?? null}><SupportDragContext.Provider value={supportDrag ?? null}><BeamDragContext.Provider value={beamDrag ?? null}><ShowWeightsContext.Provider value={showWeights}><RackModel structure={structure} /></ShowWeightsContext.Provider></BeamDragContext.Provider></SupportDragContext.Provider></BoxPickContext.Provider></ShowLoadContext.Provider>
       {showDimensions && <Dimensions structure={structure} view={view} />}
       <LabelProjector labels={labels} />
 

@@ -102,11 +102,11 @@ export const WIRE_CELL = 0.05
 let wireTile: THREE.CanvasTexture | null = null
 const wireCache = new Map<string, THREE.Material>()
 /**
- * La malla de alambre de un paño de `w` × `h` metros: siempre cuadraditos de 5 × 5 cm, sea el piso de
- * un nivel o la malla de fondo. (El paño es un plano; lo que queda entre los alambres es transparente.)
+ * La malla de alambre de un paño de `w` × `h` metros, con cuadraditos de `cell` metros de lado (5 × 5 cm
+ * si no se elige otra), sea el piso de un nivel o la malla de fondo. (El paño es un plano; lo que queda entre los alambres es transparente.)
  */
-export function wireMeshMaterial(w: number, h: number): THREE.Material {
-  const cols = Math.max(1, Math.round(w / WIRE_CELL)), rows = Math.max(1, Math.round(h / WIRE_CELL))
+export function wireMeshMaterial(w: number, h: number, cell = WIRE_CELL): THREE.Material {
+  const cols = Math.max(1, Math.round(w / cell)), rows = Math.max(1, Math.round(h / cell))
   const key = `${cols}x${rows}`
   let mat = wireCache.get(key)
   if (mat) return mat

@@ -60,8 +60,9 @@ export function buildMaterials(s: RackStructure): MaterialLine[] {
     : { code: 'GUARD-CAB', group: 'Accesorios', qty: counts.guardrails, name: 'Guardarraíl de cabecera', detail: `Para pórtico de ${metros(config.depth)}` })
   add({ code: 'CART-FILA', group: 'Accesorios', qty: counts.rowSigns, name: 'Cartel de fila', detail: 'Uno en cada cabecera' })
   add({ code: 'GUIA-PISO', group: 'Accesorios', qty: counts.floorGuides, name: 'Guía de piso para autoelevador', detail: `Una por fila, de ${metros(s.totalWidth)}` })
-  add({ code: 'MALLA-FONDO-NIVEL', group: 'Accesorios', qty: counts.backMeshLevels, name: 'Malla de fondo anticaída (de un nivel)', detail: 'Una por módulo en cada nivel que la lleva, en la cara de atrás' })
-  add({ code: 'MALLA-FONDO', group: 'Accesorios', qty: counts.backMesh, name: 'Malla de fondo anticaída', detail: 'Una por módulo, en la cara de atrás' })
+  const cell = `cuadrícula de ${Math.round((acc.meshCell ?? 50) / 10)} × ${Math.round((acc.meshCell ?? 50) / 10)} cm`
+  add({ code: 'MALLA-FONDO-NIVEL', group: 'Accesorios', qty: counts.backMeshLevels, name: 'Malla de fondo anticaída (de un nivel)', detail: `${cell} · ` + 'Una por módulo en cada nivel que la lleva, en la cara de atrás' })
+  add({ code: 'MALLA-FONDO', group: 'Accesorios', qty: counts.backMesh, name: 'Malla de fondo anticaída', detail: `Una por módulo, en la cara de atrás · ${cell}` })
   add({ code: 'CONEC-SUP', group: 'Accesorios', qty: counts.topTies, name: 'Conector superior', detail: config.layout.backToBack ? 'Une las filas espalda con espalda por arriba' : `Une las filas por arriba del pasillo (${metros(config.layout.aisleWidth)})` })
   add({ code: 'CRUZ-ARR', group: 'Accesorios', qty: counts.crossBraces, name: 'Cruz de arriostramiento posterior', detail: `Una cada ${DESIGN_RULES.modulesPerCrossBrace} módulos` })
   add({ code: 'CART-CAP', group: 'Accesorios', qty: counts.capacitySigns, name: 'Cartel de capacidad', detail: `Hasta ${fmt(s.levelLoad)} kg por nivel` })
@@ -69,7 +70,7 @@ export function buildMaterials(s: RackStructure): MaterialLine[] {
   const bySlats = !!acc.deckSlats || !!acc.levels?.some((l) => l?.slats)
   const deckDetail = bySlats ? 'Las piezas elegidas para cada nivel, en cada módulo' : 'Uno por posición sobre vigas'
   add({ code: 'PISO-MAD', group: 'Accesorios', qty: counts.deckWood, name: 'Entablillado de madera para nivel', detail: deckDetail })
-  add({ code: 'PISO-MALLA', group: 'Accesorios', qty: counts.deckMesh, name: 'Piso de malla para nivel', detail: deckDetail })
+  add({ code: 'PISO-MALLA', group: 'Accesorios', qty: counts.deckMesh, name: 'Piso de malla para nivel', detail: `${deckDetail} · ${cell}` })
   add({ code: 'PISO-CHAPA', group: 'Accesorios', qty: counts.deckSteel, name: 'Piso de chapa para nivel', detail: deckDetail })
   add({ code: 'TRAV-APOYO', group: 'Accesorios', qty: counts.palletSupports, name: 'Travesaño de apoyo de pallet', detail: acc.supportCount || acc.levels?.some((l) => l?.supports) ? 'Los elegidos para cada nivel, de viga a viga' : `${DESIGN_RULES.supportsPerPallet} por posición, de viga a viga` })
   return lines

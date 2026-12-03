@@ -626,6 +626,7 @@ export function Plan3D(props: Props) {
 }
 
 function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, onStats }: Props & { span: number; onStats(s: InstanceStats): void }) {
+  const showWeights = usePlan((s) => s.showWeights)
   const selection = usePlan((s) => s.selection)
   // las capas apagadas tampoco se ven en el 3D
   const hidden = usePlan((s) => s.hidden)
@@ -894,7 +895,7 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
       {!simple && !hidden.racks && (shown !== racks
         ? shown.map((r) => <PickableRack key={r.placement.id} rack={r} showLoads={showLoads} all={racks} isolated />)
         : <>
-          <BakedRacks racks={bakedRacks} showLoads={showLoads} />
+          <BakedRacks racks={bakedRacks} showLoads={showLoads} showWeights={showWeights} />
           {/* el rack elegido va "vivo": con otro toque se elige una viga o un parante suyo (y Supr saca sólo esa pieza) */}
           {pickRack && <PickableRack key={pickRack.placement.id} rack={pickRack} showLoads={showLoads} all={racks} />}
         </>)}
@@ -1027,6 +1028,7 @@ function IsolateCamera({ racks = [], center, span }: { racks?: PlacedRack[]; cen
 
 /** Rack visto solo: sus vigas y parantes se tocan para editarlos (se marcan en amarillo). */
 function PickableRack({ rack, showLoads, all, isolated = false }: { rack: PlacedRack; showLoads: boolean; /** Todos los racks (para fijarlos al cambiar una pieza). */ all: PlacedRack[]; /** Visto solo: sus vigas y travesaños se arrastran. */ isolated?: boolean }) {
+  const weights = usePlan((s) => s.showWeights)
   const id = rack.placement.id
   const piece = usePlan((s) => (s.piece?.rack === id ? s.piece : null))
   const key = piece ? (piece.kind === 'beam' ? `b${piece.module}-${piece.plane}` : `u${piece.frame}`) : ''
@@ -1068,7 +1070,7 @@ function PickableRack({ rack, showLoads, all, isolated = false }: { rack: Placed
   return (
     <LightModel.Provider value><RackPickContext.Provider value={value}>
       <SupportDragContext.Provider value={isolated ? supports : null}><BeamDragContext.Provider value={isolated ? beams : null}>
-        <LoadCardsContext.Provider value><PlacedRackModel rack={rack} showLoads={showLoads} /></LoadCardsContext.Provider>
+        <LoadCardsContext.Provider value={weights}><PlacedRackModel rack={rack} showLoads={showLoads} /></LoadCardsContext.Provider>
       </BeamDragContext.Provider></SupportDragContext.Provider>
     </RackPickContext.Provider></LightModel.Provider>
   )

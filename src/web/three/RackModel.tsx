@@ -273,7 +273,7 @@ function Module({ mod, structure: whole, pallets, slots, isNew, delay, prevLevel
               if (levelDecking(acc, plane) === 'mesh') {
                 const pieces = Math.max(1, n), pitch = (W - 0.02) / pieces, gap = pieces > 1 ? Math.min(0.03, pitch * 0.12) : 0
                 return Array.from({ length: pieces }, (_, i) => (
-                  <mesh key={i} material={wireMeshMaterial(pitch - gap, D - 0.02)} position={[0.01 + pitch * (i + 0.5), t / 2, -D / 2]} rotation-x={-Math.PI / 2} renderOrder={2}>
+                  <mesh key={i} material={wireMeshMaterial(pitch - gap, D - 0.02, m(acc.meshCell ?? 50))} position={[0.01 + pitch * (i + 0.5), t / 2, -D / 2]} rotation-x={-Math.PI / 2} renderOrder={2}>
                     <planeGeometry args={[pitch - gap, D - 0.02]} />
                   </mesh>
                 ))
@@ -302,7 +302,7 @@ function Module({ mod, structure: whole, pallets, slots, isNew, delay, prevLevel
       {!meshByLevel(acc) && acc.backMesh && beamLevels.length > 0 && (() => {
         const y0 = m(beamLevels[0].elevation), h = Math.max(0.3, H - y0 - 0.1)
         return (
-          <mesh material={wireMeshMaterial(W - 0.04, h)} position={[W / 2, y0 + h / 2, -D - 0.015]} renderOrder={2}>
+          <mesh material={wireMeshMaterial(W - 0.04, h, m(acc.meshCell ?? 50))} position={[W / 2, y0 + h / 2, -D - 0.015]} renderOrder={2}>
             <planeGeometry args={[W - 0.04, h]} />
           </mesh>
         )
@@ -312,7 +312,7 @@ function Module({ mod, structure: whole, pallets, slots, isNew, delay, prevLevel
         const y0 = m(lv.elevation), y1 = plane + 1 < beamLevels.length ? m(beamLevels[plane + 1].elevation) - 0.02 : Math.max(H - 0.1, y0 + m(lv.loadHeight) + 0.25)
         const h = Math.max(0.2, y1 - y0)
         return (
-          <mesh key={`malla${plane}`} material={wireMeshMaterial(W - 0.04, h)} position={[W / 2, y0 + h / 2, -D - 0.015]} renderOrder={2}>
+          <mesh key={`malla${plane}`} material={wireMeshMaterial(W - 0.04, h, m(acc.meshCell ?? 50))} position={[W / 2, y0 + h / 2, -D - 0.015]} renderOrder={2}>
             <planeGeometry args={[W - 0.04, h]} />
           </mesh>
         )
@@ -541,6 +541,8 @@ function BeamLevel({ structure, mod, plane }: { structure: RackStructure; mod: M
 export const ShowLoadContext = createContext(true)
 /** true = cada carga lleva su cartel con el peso y el comentario (el módulo y el 3D del depósito). */
 export const LoadCardsContext = createContext(false)
+/** false = sin los carteles de peso aunque se pueda tocar la carga (se apagan con «Pesos»). */
+export const ShowWeightsContext = createContext(true)
 
 /** Para tocar las cajas en el 3D del módulo: cuál está elegida y qué hacer al tocar una. Sin esto (el depósito), no se tocan. */
 export const BoxPickContext = createContext<{ picked: { plane: number; n: number; slot?: number } | null; onPick(b: { plane: number; n: number; slot?: number }, at?: THREE.Vector3): void } | null>(null)
@@ -581,7 +583,7 @@ function PalletLoad({ structure, loadHeight: fullHeight, plane, slot = 0, shelf,
   const show = useContext(ShowLoadContext)
   const pick = useContext(BoxPickContext)
   // los carteles de peso: en el módulo (donde además se tocan) y en el depósito
-  const cards = useContext(LoadCardsContext) || !!pick
+  const cards = (useContext(LoadCardsContext) || !!pick) && useContext(ShowWeightsContext)
   const loadHeight = show ? fullHeight : 0
   // estante de carga manual: bultos directo sobre el piso del estante, sin pallet
   if (shelf || c.loadKind === 'manual') {

@@ -738,6 +738,13 @@ export function AccessoriesStep({ s, counts, multiRow, closed }: { s: RackStruct
         <DeckLevels s={s} hint={`Para mercadería suelta o pallets que no apoyan bien${qty(c.deckPanels)}.`} />
         <Switch label="Malla de fondo" checked={a.backMesh} onChange={(backMesh) => set({ backMesh })}
           hint={`Cierra la cara de atrás para que no se caiga mercadería${qty(c.backMesh)}.`} />
+        {/* la cuadrícula de la malla (piso de malla y malla de fondo): 5 × 5 cm salvo que se elija otra */}
+        {(a.backMesh || a.decking === 'mesh' || !!a.levels?.some((l) => l?.decking === 'mesh' || l?.backMesh)) && (
+          <Field label="Cuadrícula de la malla" hint="El lado de cada cuadradito de alambre. Vale para el piso de malla y la malla de fondo.">{() => (
+            <Segmented label="Cuadrícula de la malla" value={String(a.meshCell ?? 50)} onChange={(v) => set({ meshCell: Number(v) === 50 ? undefined : Number(v) })}
+              options={[50, 60, 70, 80, 100].map((v) => ({ value: String(v), label: `${v / 10}×${v / 10}` }))} />
+          )}</Field>
+        )}
         <Switch label="Travesaños de apoyo (refuerzos)" checked={a.palletSupports} onChange={(palletSupports) => set({ palletSupports })}
           hint={`Refuerzo de viga a viga debajo de la carga${qty(c.palletSupports)}.`} />
         {/* cuántos van por nivel (opcional) y dónde: se arrastran con el mouse en el 3D */}

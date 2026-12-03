@@ -160,6 +160,8 @@ export interface AccessoryConfig {
   deckSlats?: number
   /** Cuántos travesaños de apoyo lleva cada nivel, en cada módulo. Sin esto, dos por pallet. Cada nivel puede tener su cantidad. */
   supportCount?: number
+  /** Lado del cuadradito de la malla de alambre (piso de malla y malla de fondo), en mm. Sin esto, 50 (5 × 5 cm). */
+  meshCell?: number
   /** Carteles de fila en las cabeceras (la letra o el número de cada fila). */
   rowSigns: boolean
   /** Guía en el piso a lo largo de cada fila, para el autoelevador. */
