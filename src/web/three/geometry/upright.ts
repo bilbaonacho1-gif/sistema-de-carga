@@ -33,18 +33,20 @@ export function columnSection(profile: UprightProfile): Seg[] {
   const w = profile.faceWidth / 2, d = profile.depth
   // (en la T-90 el pliegue se angosta 1 mm, así la ranura abultada no se come el borde de la chapa)
   const g = Math.min(H.grooveHalfBase, w - H.frontColumnFromEdge - H.bulgeRadius - 0.5), gt = Math.min(H.grooveHalfTop, g - 4), gd = H.grooveDepth
-  const back = w - 5, lip = w - 15, lipDepth = 10
-  const step = 20.4
+  // atrás la columna se angosta (el «cuello»: 30 mm menos que el frente) y las pestañas abren hacia
+  // afuera hasta 10 mm menos que el frente, con una vuelta corta hacia adelante (planos: 90 → 60 / 80)
+  const neck = w - 15, lipOut = w - 5, hook = 4.7
+  const step = 20.4, stepEnd = step + 11
   const col = w - H.frontColumnFromEdge
   const half: Seg[] = [
     { a: [w, 0], b: [g, 0], slot: w - col },                       // cara frontal, de la punta al pliegue
     { a: [g, 0], b: [gt, -gd] },                                      // pared del pliegue
     { a: [gt, -gd], b: [0, -gd] },                                    // fondo del pliegue
     { a: [w, -step], b: [w, 0], round: step - H.sideHoleFromFront }, // costado, tramo del frente (con los agujeros)
-    { a: [back, -step - 6], b: [w, -step] },                          // el escalón
-    { a: [back, -d], b: [back, -step - 6] },                          // costado, tramo de atrás
-    { a: [lip, -d], b: [back, -d] },                                  // la vuelta de atrás
-    { a: [lip, -d + lipDepth], b: [lip, -d] },                        // pestaña
+    { a: [neck, -stepEnd], b: [w, -step] },                           // el escalón hacia el cuello
+    { a: [neck, -d], b: [neck, -stepEnd] },                           // el cuello
+    { a: [lipOut, -d], b: [neck, -d] },                               // pestaña, abre hacia afuera
+    { a: [lipOut, -d + hook], b: [lipOut, -d] },                      // la vuelta de la pestaña
   ]
   // el otro lado, espejado (los tramos se recorren al revés para que el espesor quede hacia adentro)
   const mirror = half.map((s): Seg => ({ a: [-s.b[0], s.b[1]], b: [-s.a[0], s.a[1]], ...(s.slot !== undefined ? { slot: segLen(s) - s.slot } : {}), ...(s.round !== undefined ? { round: segLen(s) - s.round } : {}) }))
