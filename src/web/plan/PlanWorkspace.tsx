@@ -63,6 +63,8 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
   const pallets = (racks ?? []).reduce((n, r) => n + r.structure.pallets.length, 0)
   const [loads, setLoads] = useState<boolean | null>(null)
   // el 3D se maneja como un dron (el mouse apunta, "Adelante" va para allá), salvo a pie o viendo un rack solo
+  // con pantalla táctil (celular o tablet) la ayuda habla de los dedos
+  const touchScreen = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches
   const fly = usePlan(isFlying)
   // con muchos racks el 3D va en lote y las cajas no pesan: se ven siempre; con pocos racks muy largos, sólo si no son demasiadas
   // viendo un rack solo, los pallets se ven siempre (son pocos)
@@ -154,7 +156,9 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
         {tool === 'rackpaste' && view3d && <p className="plan-stage__hint plan-stage__hint--place">Tocá el piso donde va la copia · Esc termina</p>}
         {tool === 'object' && view3d && <p className="plan-stage__hint plan-stage__hint--place">Tocá el piso donde va el objeto (podés poner varios) · Esc termina</p>}
         {view3d && !isoOn && !walk && !placing && tool !== 'rackpaste' && tool !== 'object' && tool !== 'brace' && tool !== 'text' && (
-          <p className="plan-stage__hint">{viewOnly || lock3d
+          <p className="plan-stage__hint">{touchScreen
+            ? 'Un dedo: girar · dos dedos: pellizcá para acercar y arrastrá para moverte · doble toque: ir hasta ahí'
+            : viewOnly || lock3d
             ? 'Arrastrá para apuntar (también para arriba) · Adelante (o W) va hacia la cruz · la rueda avanza hacia el mouse · doble clic en un rack para ir hasta él'
             : 'Tocá algo para elegirlo y arrastralo para moverlo · con el rack elegido, otro toque elige una viga o un parante (Supr la saca) · arrastrá el fondo para apuntar · Adelante (o W) va hacia la cruz'}</p>
         )}
@@ -167,7 +171,7 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
 function FlyBtn({ k, label, children }: { k: FlyKey; label: string; children: ReactNode }) {
   const stop = () => flyBridge.hold?.(k, false)
   return (
-    <button type="button" aria-label={label} title={label}
+    <button type="button" className="fly__btn--move" aria-label={label} title={label}
       onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); flyBridge.hold?.(k, true) }}
       onPointerUp={stop} onPointerCancel={stop} onLostPointerCapture={stop}
       // con el teclado (Enter o espacio): un empujón corto

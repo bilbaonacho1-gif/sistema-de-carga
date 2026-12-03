@@ -578,7 +578,19 @@ interface Props { plan: Plan; racks?: PlacedRack[]; showLoads?: boolean; issues?
 const MANY_MODULES = 320
 const modulesIn = (racks: PlacedRack[] | undefined) => (racks ?? []).reduce((n, r) => n + r.structure.rows.length * r.structure.modulesPerRow, 0)
 
+/** En una pantalla angosta (un celular parado) la cámara arranca más lejos, para que entre todo el depósito. */
+function narrowFactor(aspect: number): number {
+  return aspect >= 1.2 ? 1 : Math.min(3.2, 1.8 / Math.max(0.35, aspect))
+}
+/** Desde dónde se ve todo el depósito: en pantallas angostas, más lejos y más desde arriba (así lo llena de alto). */
+function homeSpot(center: THREE.Vector3, span: number, k: number): [number, number, number] {
+  const up = k > 1 ? 1.45 : 1, back = k > 1 ? 0.8 : 1
+  return [center.x + span * 0.7 * k * back, span * 0.75 * k * up, center.z + span * 1.05 * k * back]
+}
+
 export function Plan3D(props: Props) {
+  // (el lienzo ocupa casi toda la pantalla: con eso alcanza para saber si es angosto)
+  const startK = typeof window === 'undefined' ? 1 : narrowFactor(window.innerWidth / Math.max(1, window.innerHeight * 0.72))
   const { plan } = props
   // la cámara se ubica una sola vez: después la maneja el usuario (y no salta al mover cosas)
   const [view] = useState(() => {
@@ -595,7 +607,7 @@ export function Plan3D(props: Props) {
   return (
     <div className="plan3d">
     {/* frameloop "demand": se dibuja sólo cuando algo cambia o se mueve la cámara (depósitos grandes) */}
-    <Canvas shadows frameloop="demand" dpr={[1, many ? 1.25 : 2]} camera={{ fov: 40, near: 0.1, far: Math.max(2000, span * 10), position: [center.x + span * 0.7, span * 0.75, center.z + span * 1.05] }}
+    <Canvas shadows frameloop="demand" dpr={[1, many ? 1.25 : 2]} camera={{ fov: 40, near: 0.1, far: Math.max(2000, span * 10), position: homeSpot(center, span, startK) }}
       onPointerMissed={() => { const s = usePlan.getState(); s.select(null); s.setPiece(null) }}>
       <color attach="background" args={['#eef0f2']} />
       <hemisphereLight args={['#ffffff', '#cfd3d8', 1]} />
@@ -1220,7 +1232,7 @@ function FlyControls({ center, span, half }: { center: THREE.Vector3; span: numb
       }
       tween = requestAnimationFrame(step)
     }
-    const home = () => glide(center.clone(), new THREE.Vector3(center.x + span * 0.7, span * 0.75, center.z + span * 1.05))
+    const home = () => glide(center.clone(), new THREE.Vector3(...homeSpot(center, span, narrowFactor(el.clientWidth / Math.max(1, el.clientHeight)))))
     const ray = new THREE.Raycaster()
     const ndcOf = (e: MouseEvent) => { const r = el.getBoundingClientRect(); return new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1) }
     // doble clic: ir hasta lo que se tocó y dejarlo de centro
@@ -1245,7 +1257,7 @@ function FlyControls({ center, span, half }: { center: THREE.Vector3; span: numb
     }
     // volando: arrastrar mira; la rueda avanza o retrocede hacia donde está el puntero
     let dragging: { x: number; y: number } | null = null
-    const pdown = (e: PointerEvent) => { if (isFlying() && e.button === 0 && !flyBridge.moving) dragging = { x: e.clientX, y: e.clientY } }
+    const pdown = (e: PointerEvent) => { if (isFlying() && e.button === 0 && !flyBridge.moving && e.pointerType !== 'touch') dragging = { x: e.clientX, y: e.clientY } }
     const pmove = (e: PointerEvent) => {
       // arrastrando una pieza (un travesaño): ese movimiento no es para mirar
       if (pieceDrag.active) { dragging = null; return }
@@ -1265,6 +1277,81 @@ function FlyControls({ center, span, half }: { center: THREE.Vector3; span: numb
       camera.position.addScaledVector(d, (e.deltaY < 0 ? 1 : -1) * Math.min(span * 0.15, Math.max(0.8, Math.min(toFloor(d), span) * 0.18)))
       keepCamera(); invalidate()
     }
+    /*
+     * CON EL DEDO (celular o tablet), volando: un dedo gira alrededor de lo que está en el medio de la
+     * pantalla; dos dedos acercan o alejan (pellizcando) y corren la vista (arrastrando el piso); doble
+     * toque va hasta ahí. Así se recorre sin usar los botones.
+     */
+    const FLOOR = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
+    const floorAt = (x: number, y: number): THREE.Vector3 | null => {
+      const r = el.getBoundingClientRect()
+      ray.setFromCamera(new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1), camera)
+      return ray.ray.intersectPlane(FLOOR, new THREE.Vector3())
+    }
+    let touch: { mode: 'orbit' | 'two'; x: number; y: number; pivot: THREE.Vector3; dist: number; mid: { x: number; y: number } } | null = null
+    let lastTap = { t: 0, x: 0, y: 0 }
+    const pivotNow = () => {
+      // lo que está en el medio de la pantalla, sobre el piso (si se mira para arriba, el centro del depósito)
+      const r = el.getBoundingClientRect()
+      const hit = floorAt(r.left + r.width / 2, r.top + r.height / 2)
+      return hit && hit.distanceTo(camera.position) < span * 4 ? inside(hit) : center.clone()
+    }
+    const pair = (t: TouchList) => ({ mid: { x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2 }, dist: Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) })
+    const tstart = (e: TouchEvent) => {
+      if (!isFlying() || flyBridge.moving) { touch = null; return }
+      cancelAnimationFrame(tween)
+      if (e.touches.length === 1) touch = { mode: 'orbit', x: e.touches[0].clientX, y: e.touches[0].clientY, pivot: pivotNow(), dist: 0, mid: { x: 0, y: 0 } }
+      else if (e.touches.length === 2) { const p = pair(e.touches); touch = { mode: 'two', x: 0, y: 0, pivot: center, dist: p.dist, mid: p.mid } }
+    }
+    const tmove = (e: TouchEvent) => {
+      if (!touch || !isFlying() || flyBridge.moving || pieceDrag.active) return
+      e.preventDefault()
+      if (touch.mode === 'orbit' && e.touches.length === 1) {
+        const t = e.touches[0], dx = t.clientX - touch.x, dy = t.clientY - touch.y
+        touch.x = t.clientX; touch.y = t.clientY
+        // girar la cámara alrededor del punto: a los costados y para arriba/abajo (sin pasar por debajo del piso)
+        const off = camera.position.clone().sub(touch.pivot)
+        const r = off.length()
+        let yaw = Math.atan2(off.x, off.z) - dx * 0.006
+        let pitch = Math.asin(Math.max(-1, Math.min(1, off.y / r))) + dy * 0.005
+        pitch = Math.max(0.08, Math.min(1.45, pitch)); yaw = (yaw + Math.PI * 4) % (Math.PI * 2)
+        camera.position.set(touch.pivot.x + r * Math.cos(pitch) * Math.sin(yaw), touch.pivot.y + r * Math.sin(pitch), touch.pivot.z + r * Math.cos(pitch) * Math.cos(yaw))
+        camera.lookAt(touch.pivot)
+        keepCamera(); invalidate()
+      } else if (e.touches.length === 2) {
+        const p = pair(e.touches)
+        if (touch.mode !== 'two') { touch = { mode: 'two', x: 0, y: 0, pivot: center, dist: p.dist, mid: p.mid }; return }
+        // pellizcar: acercarse (o alejarse) hacia lo que está entre los dos dedos
+        const before = floorAt(p.mid.x, p.mid.y)
+        if (before && touch.dist > 0) {
+          // (más suave que la separación de los dedos: un pellizco grande no te mete adentro de un rack)
+          const k = Math.pow(p.dist / touch.dist, 0.7)
+          const to = before.clone().sub(camera.position)
+          const step = (1 - 1 / k) * to.length()
+          if (Math.abs(step) > 1e-4 && (step < 0 || to.length() - step > 2.5)) camera.position.addScaledVector(to.normalize(), step)
+        }
+        // arrastrar con los dos: el piso sigue a los dedos
+        const a = floorAt(touch.mid.x, touch.mid.y), b = floorAt(p.mid.x, p.mid.y)
+        if (a && b && a.distanceTo(b) < span) camera.position.add(a.sub(b).setY(0))
+        touch.dist = p.dist; touch.mid = p.mid
+        keepCamera(); invalidate()
+      }
+    }
+    const tend = (e: TouchEvent) => {
+      // doble toque: ir hasta ahí
+      if (!e.touches.length && touch?.mode === 'orbit' && e.changedTouches.length === 1) {
+        const t = e.changedTouches[0], now = performance.now()
+        const still = Math.hypot(t.clientX - touch.x, t.clientY - touch.y) < 12
+        if (still && now - lastTap.t < 320 && Math.hypot(t.clientX - lastTap.x, t.clientY - lastTap.y) < 30) { dbl({ clientX: t.clientX, clientY: t.clientY } as MouseEvent); lastTap = { t: 0, x: 0, y: 0 } }
+        else lastTap = { t: now, x: t.clientX, y: t.clientY }
+      }
+      if (e.touches.length === 1 && isFlying()) touch = { mode: 'orbit', x: e.touches[0].clientX, y: e.touches[0].clientY, pivot: pivotNow(), dist: 0, mid: { x: 0, y: 0 } }
+      else if (!e.touches.length) touch = null
+    }
+    el.addEventListener('touchstart', tstart, { passive: true })
+    el.addEventListener('touchmove', tmove, { passive: false })
+    el.addEventListener('touchend', tend)
+    el.addEventListener('touchcancel', tend)
     const KEYS: Record<string, FlyKey> = { arrowup: 'forward', w: 'forward', arrowdown: 'back', s: 'back', arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right', q: 'turnLeft', e: 'turnRight', r: 'up', pageup: 'up', f: 'down', pagedown: 'down' }
     const typing = (e: KeyboardEvent) => !!(e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable]')
     const down = (e: KeyboardEvent) => {
@@ -1294,6 +1381,10 @@ function FlyControls({ center, span, half }: { center: THREE.Vector3; span: numb
       window.removeEventListener('pointermove', pmove)
       window.removeEventListener('pointerup', pup)
       el.removeEventListener('wheel', wheel)
+      el.removeEventListener('touchstart', tstart)
+      el.removeEventListener('touchmove', tmove)
+      el.removeEventListener('touchend', tend)
+      el.removeEventListener('touchcancel', tend)
       window.removeEventListener('keydown', down)
       window.removeEventListener('keyup', up)
       window.removeEventListener('blur', blur)

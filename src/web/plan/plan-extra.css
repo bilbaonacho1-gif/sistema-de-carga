@@ -100,3 +100,7 @@
   background: linear-gradient(#fff, #fff) center / 2px 100% no-repeat, linear-gradient(#fff, #fff) center / 100% 2px no-repeat; filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, .8)); }
 @media (max-width: 640px) { .fly button { height: 42px; padding: 0 12px; font-size: 13px; } }
 @media (max-width: 760px) { .fly { bottom: 64px; } }
+/* con el dedo, el 3D maneja los gestos (girar, pellizcar, mover): que el navegador no haga zoom ni scroll */
+.plan3d canvas { touch-action: none; }
+/* en pantallas táctiles se recorre con los dedos: Adelante y Atrás sobran (queda «Ver todo») */
+@media (pointer: coarse) { .fly .fly__btn--move { display: none; } }
