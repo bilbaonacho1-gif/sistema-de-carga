@@ -43,6 +43,8 @@ export interface RackConfiguration {
    * Lo propio de un pallet solo: su peso y su comentario. La clave es "plano:lugar" (plano -1 = el piso;
    * lugar 0 = el primero de izquierda a derecha). Lo que no está es como los demás de su nivel.
    */
+  /** El nombre de los pallets de cada plano de vigas (de abajo hacia arriba; null = el de todo el módulo). */
+  levelNotes?: (string | null)[]
   palletLoads?: Record<string, { kg?: number; note?: string; /** Ese pallet se sacó: el lugar queda vacío. */ off?: boolean }>
   /**
    * Para qué es el rack. Sin valor: para pallets. 'manual': estantería de carga manual (sin pallets):
@@ -90,7 +92,7 @@ export interface RackConfiguration {
   moduleTypes?: { id: string; name: string; spec: Pick<RackConfiguration, 'width' | 'depth' | 'height' | 'levels' | 'floorStorage' | 'beamElevations' | 'uprightId' | 'beamId' | 'frameDefault' | 'accessories'>
     & Partial<Pick<RackConfiguration, 'levelBeamIds' | 'levelClaws' | 'beamLoads'>>
     // el pallet y la carga de ese módulo (los guardados antes de esto no los traen: usan los del que se edita)
-    & Partial<Pick<RackConfiguration, 'palletTypeId' | 'customPallet' | 'palletWeight' | 'palletsPerModule' | 'load' | 'levelWeights' | 'loadKind' | 'levelLoads' | 'palletLoads'>> }[]
+    & Partial<Pick<RackConfiguration, 'palletTypeId' | 'customPallet' | 'palletWeight' | 'palletsPerModule' | 'load' | 'levelWeights' | 'loadKind' | 'levelLoads' | 'palletLoads' | 'levelNotes'>> }[]
   moduleId?: string
   /** Cómo es la carga del pallet: un bloque, o cajas apiladas (ver shared/rack/load.ts). */
   load?: import('./load').LoadSpec

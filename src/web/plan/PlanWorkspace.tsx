@@ -29,7 +29,7 @@ const Plan3D = lazy(() => import('./Plan3D').then((x) => ({ default: x.Plan3D })
 const MANY_PALLETS = 1500
 
 export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLayer?: PlanRackLayer; racks?: PlacedRack[]; summary?: ReactNode; /** Píxeles a la derecha que tapa un panel suelto (el plano se encuadra dejándolos libres). */ reserveRight?: number }) {
-  const { view3d: want3d, setView3d, plan, isolate, setIsolate, selection, walk, setWalk, walkBy, tool, setTool, symbolKind, setSymbolKind, lock3d, setLock3d, allDims, setAllDims, showWeights, setShowWeights } = usePlan()
+  const { view3d: want3d, setView3d, plan, isolate, setIsolate, selection, walk, setWalk, walkBy, tool, setTool, symbolKind, setSymbolKind, lock3d, setLock3d, allDims, setAllDims, showWeights, setShowWeights, showNotes, setShowNotes } = usePlan()
   // figuras para ver la escala: se elige cuál y se toca el piso (en el plano o en el 3D) donde va
   const placing = tool === 'symbol' && (symbolKind === 'persona' || symbolKind === 'autoelevador') ? symbolKind : null
   // herramienta Arriostre: se prende y se tocan racks (del lado del pasillo) para poner o sacar arriostres
@@ -109,6 +109,7 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
         {view3d && !!racks?.length && (<>
           <label className="plan-snap plan-stage__loads"><input type="checkbox" checked={showLoads} onChange={(e) => setLoads(e.target.checked)} /> <Package size={14} aria-hidden /> Ver pallets</label>
           {showLoads && <label className="plan-snap plan-stage__loads" title="El cartel con el peso en cada pallet"><input type="checkbox" checked={showWeights} onChange={(e) => setShowWeights(e.target.checked)} /> Ver pesos</label>}
+          {showLoads && <label className="plan-snap plan-stage__loads" title="El nombre de cada pallet"><input type="checkbox" checked={showNotes} onChange={(e) => setShowNotes(e.target.checked)} /> Ver nombres</label>}
         </>)}
         {view3d && selIds.length > 0 && !isoOn && (
           <button type="button" className="vp-btn" onClick={() => setIsolate(selIds)}><Focus size={14} aria-hidden /> Ver solo {selIds.length === 1 ? 'este rack' : `estos ${selIds.length}`}</button>

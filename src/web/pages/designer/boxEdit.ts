@@ -98,3 +98,39 @@ export function restorePallets() {
   const all = Object.fromEntries(Object.entries(st.config.palletLoads ?? {}).map(([k, v]) => { const { off: _off, ...rest } = v; return [k, rest] as const }).filter(([, v]) => Object.keys(v).length))
   st.update({ palletLoads: Object.keys(all).length ? all : undefined })
 }
+
+/**
+ * Un nombre para muchos pallets juntos: los de una viga (`plane` ≥ 0), los del piso (-1) o todos los
+ * del módulo (null). Los pallets de ese grupo que tenían un nombre propio pasan a llevar éste.
+ * Vacío: sin nombre (vuelven a llevar el de más arriba, si hay).
+ */
+export function setGroupNote(plane: number | null, note: string | undefined) {
+  const st = useDesigner.getState(), c = st.config
+  const clean = note?.trim() || undefined
+  // los nombres propios de los pallets del grupo se sacan (así todos muestran el del grupo)
+  const inGroup = (key: string) => plane === null || Number(key.split(':')[0]) === plane
+  const pallets: NonNullable<typeof c.palletLoads> = {}
+  for (const [k, v] of Object.entries(c.palletLoads ?? {})) {
+    const { note: _n, ...rest } = v
+    const next = inGroup(k) ? rest : v
+    if (Object.keys(next).length) pallets[k] = next
+  }
+  if (plane === null) {
+    // todo el módulo: el nombre va en la carga del módulo; las vigas con nombre propio lo pierden
+    const levelLoads = c.levelLoads?.map((l) => { if (!l) return l; const { note: _n, ...rest } = l; return rest })
+    st.update({ load: { ...DEFAULT_LOAD, ...c.load, note: clean }, levelNotes: undefined, levelLoads, palletLoads: Object.keys(pallets).length ? pallets : undefined })
+  } else if (plane >= 0) {
+    const levelNotes = Array.from({ length: Math.max(c.levelNotes?.length ?? 0, plane + 1) }, (_, i) => (i === plane ? clean ?? null : c.levelNotes?.[i] ?? null))
+    const levelLoads = c.levelLoads?.map((l, i) => { if (!l || i !== plane) return l; const { note: _n, ...rest } = l; return rest })
+    st.update({ levelNotes: levelNotes.some(Boolean) ? levelNotes : undefined, levelLoads, palletLoads: Object.keys(pallets).length ? pallets : undefined })
+  } else {
+    // el piso: cada pallet del piso con ese nombre
+    const ppm = Math.max(1, ...Object.keys(c.palletLoads ?? {}).map((k) => Number(k.split(':')[1]) + 1), 4)
+    for (let slot = 0; slot < ppm; slot++) {
+      const k = palletKey(-1, slot)
+      const v = { ...pallets[k], ...(clean ? { note: clean } : {}) }
+      if (Object.keys(v).length) pallets[k] = v; else delete pallets[k]
+    }
+    st.update({ palletLoads: Object.keys(pallets).length ? pallets : undefined })
+  }
+}

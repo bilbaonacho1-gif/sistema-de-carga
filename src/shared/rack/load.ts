@@ -116,3 +116,14 @@ export function palletKg(c: Pick<RackConfiguration, 'palletLoads' | 'levelWeight
   if (Number.isFinite(own) && (own as number) > 0) return own as number
   return plane >= 0 ? c.levelWeights?.[plane] ?? c.palletWeight : c.palletWeight
 }
+
+/**
+ * El nombre (o comentario) de UN pallet: el suyo; si no, el de los pallets de su viga; si no, el de
+ * todos los pallets del módulo. Vacío si no tiene.
+ */
+export function palletNote(c: Pick<RackConfiguration, 'palletLoads' | 'levelNotes' | 'levelLoads' | 'load'>, plane: number, slot: number): string {
+  const own = c.palletLoads?.[palletKey(plane, slot)]?.note
+  if (own) return own
+  if (plane >= 0) { const lv = c.levelNotes?.[plane] ?? c.levelLoads?.[plane]?.note; if (lv) return lv }
+  return c.load?.note ?? ''
+}

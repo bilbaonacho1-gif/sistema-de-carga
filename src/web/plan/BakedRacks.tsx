@@ -17,7 +17,7 @@ import type { PlacedRack } from '../../shared/plan/depot'
 import type { RackPlacement } from '../../shared/plan/types'
 import type { RackStructure } from '../../shared/rack/types'
 import { LightModel, StillModel } from '../three/Animated'
-import { LoadCardsContext, RackModel, RackPickContext } from '../three/RackModel'
+import { LoadCardsContext, RackModel, RackPickContext, ShowNotesContext, ShowWeightsContext } from '../three/RackModel'
 import { placementMatrix } from './RackInstances'
 
 interface Baked { geometry: THREE.BufferGeometry; material: THREE.Material; cast: boolean; receive: boolean }
@@ -63,7 +63,7 @@ function bake(root: THREE.Group): Baked[] {
 }
 
 /** Arma una estructura escondida, la funde y avisa (después se desmonta). */
-function Oven({ structure, cards, onDone }: { structure: RackStructure; cards: boolean; onDone(parts: Baked[]): void }) {
+function Oven({ structure, cards, onDone }: { structure: RackStructure; cards: { weights: boolean; notes: boolean }; onDone(parts: Baked[]): void }) {
   const ref = useRef<THREE.Group>(null)
   useLayoutEffect(() => { if (ref.current) onDone(bake(ref.current)) }, []) // eslint-disable-line react-hooks/exhaustive-deps -- se hornea una vez, al armarse
   return (
@@ -73,7 +73,7 @@ function Oven({ structure, cards, onDone }: { structure: RackStructure; cards: b
         <StillModel.Provider value>
           <RackPickContext.Provider value={NO_PICK}>
             {/* cada carga con su cartel de peso, igual que en el módulo */}
-            <LoadCardsContext.Provider value={cards}><RackModel structure={structure} /></LoadCardsContext.Provider>
+            <LoadCardsContext.Provider value><ShowWeightsContext.Provider value={cards.weights}><ShowNotesContext.Provider value={cards.notes}><RackModel structure={structure} /></ShowNotesContext.Provider></ShowWeightsContext.Provider></LoadCardsContext.Provider>
           </RackPickContext.Provider>
         </StillModel.Provider>
       </LightModel.Provider>
@@ -108,12 +108,19 @@ const ids = new WeakMap<object, number>()
 let nextId = 0
 const idOf = (o: object) => { let id = ids.get(o); if (!id) { id = ++nextId; ids.set(o, id) } return id }
 const withoutLoads = new WeakMap<RackStructure, RackStructure>()
-/** La misma estructura, pero sin los carteles de peso («Ver pesos» apagado): otro objeto, así se hornea aparte. */
-const withoutCards = new WeakMap<RackStructure, RackStructure>()
-const cardless = new WeakSet<RackStructure>()
-function noCards(s: RackStructure): RackStructure {
-  let b = withoutCards.get(s)
-  if (!b) { b = { ...s }; withoutCards.set(s, b); cardless.add(b) }
+/**
+ * La misma estructura con otra forma de mostrar los carteles («Ver pesos» y «Ver nombres»): otro
+ * objeto, así se hornea aparte. Siempre el mismo objeto para la misma estructura y la misma forma.
+ */
+const variants = new WeakMap<RackStructure, Map<string, RackStructure>>()
+const cardsOf = new WeakMap<RackStructure, { weights: boolean; notes: boolean }>()
+function withCards(s: RackStructure, weights: boolean, notes: boolean): RackStructure {
+  if (weights && notes) return s
+  let by = variants.get(s)
+  if (!by) { by = new Map(); variants.set(s, by) }
+  const k = `${weights ? 1 : 0}${notes ? 1 : 0}`
+  let b = by.get(k)
+  if (!b) { b = { ...s }; by.set(k, b); cardsOf.set(b, { weights, notes }) }
   return b
 }
 /** La estructura sin los pallets (para "Ver pallets" apagado), siempre el mismo objeto. */
@@ -127,17 +134,17 @@ function bare(s: RackStructure): RackStructure {
  * Todos los racks del depósito con el detalle completo. Los racks con la misma estructura comparten
  * las mallas: mover uno sólo cambia su lugar.
  */
-export function BakedRacks({ racks, showLoads, showWeights = true }: { racks: PlacedRack[]; showLoads: boolean; showWeights?: boolean }) {
+export function BakedRacks({ racks, showLoads, showWeights = true, showNotes = true }: { racks: PlacedRack[]; showLoads: boolean; showWeights?: boolean; showNotes?: boolean }) {
   const byStructure = useMemo(() => {
     const map = new Map<RackStructure, RackPlacement[]>()
     for (const r of racks) {
       const s0 = showLoads ? r.structure : bare(r.structure)
-      const s = showWeights || !showLoads ? s0 : noCards(s0)
+      const s = showLoads ? withCards(s0, showWeights, showNotes) : s0
       const list = map.get(s)
       if (list) list.push(r.placement); else map.set(s, [r.placement])
     }
     return map
-  }, [racks, showLoads, showWeights])
+  }, [racks, showLoads, showWeights, showNotes])
   const [baked, setBaked] = useState<Map<RackStructure, Baked[]>>(() => new Map())
   const live = useRef(baked)
   live.current = baked
@@ -156,7 +163,7 @@ export function BakedRacks({ racks, showLoads, showWeights = true }: { racks: Pl
   return (
     <>
       {[...byStructure.keys()].filter((s) => !baked.has(s)).map((s) => (
-        <Oven key={`o${idOf(s)}`} structure={s} cards={!cardless.has(s)} onDone={(parts) => setBaked((prev) => new Map(prev).set(s, parts))} />
+        <Oven key={`o${idOf(s)}`} structure={s} cards={cardsOf.get(s) ?? { weights: true, notes: true }} onDone={(parts) => setBaked((prev) => new Map(prev).set(s, parts))} />
       ))}
       {[...byStructure].map(([s, placements]) => {
         const parts = baked.get(s)

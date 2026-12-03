@@ -877,3 +877,7 @@
 .picked-beam__free span { display: flex; align-items: center; gap: 6px; }
 .picked-beam__add { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .picked-frame__two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+/* el nombre de un pallet y ponérselo a muchos de una vez */
+.pallet-name { display: grid; gap: 6px; }
+.pallet-name__all { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
+.pallet-name__all .vp-btn { height: 30px; padding: 0 10px; background: #fff; border: 1px solid var(--line); border-radius: 8px; }

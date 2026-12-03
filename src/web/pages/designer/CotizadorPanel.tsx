@@ -20,8 +20,8 @@ import { fmt, plural } from '../../lib/format'
 import { STEPS, useDesigner, type StepId } from './designerStore'
 import { metros } from '../../../shared/units'
 import { PIECE_LIMITS, profilesOf, tableCapacity } from '../../../shared/rack/profiles'
-import { loadAt, loadOf, PALLET_TARE, stackBoxes, WHOLE_LOAD, palletKey } from '../../../shared/rack/load'
-import { patchLoad, pickedScope, removePickedBox, setOwnLoad, setPickedBoxKg, setPalletOwn, removePicked, restorePallets } from './boxEdit'
+import { loadAt, loadOf, PALLET_TARE, stackBoxes, WHOLE_LOAD, palletKey, palletNote } from '../../../shared/rack/load'
+import { patchLoad, pickedScope, removePickedBox, setOwnLoad, setPickedBoxKg, setPalletOwn, removePicked, restorePallets, setGroupNote } from './boxEdit'
 
 const L = DESIGN_RULES.limits
 const mm = metros
@@ -251,6 +251,8 @@ export function LoadStep({ s }: { s: RackStructure }) {
             options={[{ value: 'todos', label: 'Todos' }, ...planes.map((_, k) => ({ value: String(k), label: `N${k + 1}${config.levelLoads?.[k] ? ' •' : ''}` }))]} />
         )}</Field>
       )}
+      {/* un nombre para todos los pallets juntos (del módulo, o de la viga elegida arriba) */}
+      <GroupName key={scope === null ? 'todos' : scope} plane={scope} />
       {scope === null ? <>
         <LoadEditor s={s} plane={null} />
       {loadOf(config).mode !== 'boxes' && <NumberStepper label={config.levelWeights?.some((w) => w) ? 'Carga por pallet (los demás niveles)' : 'Carga por pallet'} unit="kg" value={config.palletWeight} min={L.palletWeight.min} max={L.palletWeight.max} step={50} onChange={(palletWeight) => update({ palletWeight })}
@@ -536,6 +538,49 @@ function PickedLoadHeight({ s, plane }: { s: RackStructure; plane: number }) {
   )
 }
 
+/**
+ * El nombre de un pallet, y ponerle ese mismo nombre de una a todos los de su viga o a todos los del
+ * módulo (así no hay que ir pallet por pallet).
+ */
+function GroupName({ plane }: { plane: number | null }) {
+  const config = useDesigner((st) => st.config)
+  const cur = plane === null ? config.load?.note ?? '' : config.levelNotes?.[plane] ?? config.levelLoads?.[plane]?.note ?? ''
+  const [text, setText] = useState(cur)
+  useEffect(() => setText(cur), [cur])
+  const save = () => { if (text.trim() !== cur) setGroupNote(plane, text) }
+  return (
+    <Field label={plane === null ? 'Nombre de los pallets (todo el módulo)' : `Nombre de los pallets de la viga ${plane + 1}`}
+      hint="Se ve escrito en cada pallet. Para cambiarle el nombre a uno solo, tocalo en el 3D.">{(id) => (
+      <input id={id} className="input" value={text} maxLength={80} placeholder="Por ejemplo: cliente X, frágil, bebidas"
+        onChange={(e) => setText(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
+    )}</Field>
+  )
+}
+
+function PalletName({ plane, slot }: { plane: number; slot: number }) {
+  const config = useDesigner((st) => st.config)
+  const own = config.palletLoads?.[palletKey(plane, slot)]?.note ?? ''
+  const shown = palletNote(config, plane, slot)
+  const [text, setText] = useState(own)
+  useEffect(() => setText(own), [own])
+  const save = () => { const v = text.trim(); if (v !== own) setPalletOwn(plane, slot, { note: v || undefined }) }
+  const v = text.trim() || shown
+  return (
+    <div className="pallet-name">
+      <Field label="Nombre de este pallet" hint={!own && shown ? `Lleva el de su grupo: «${shown}». Escribí otro para cambiar sólo éste.` : 'Qué es, de quién, cómo se manipula… Se ve escrito en su carga.'}>{(id) => (
+        <input id={id} className="input" value={text} maxLength={80} placeholder={shown || 'Por ejemplo: frágil, cliente X'}
+          onChange={(e) => setText(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
+      )}</Field>
+      {/* el mismo nombre para muchos pallets de una vez */}
+      <div className="pallet-name__all">
+        <span>Ponérselo a</span>
+        <button type="button" className="vp-btn" disabled={!v} onClick={() => setGroupNote(plane >= 0 ? plane : -1, v)}>{plane >= 0 ? `Toda la viga ${plane + 1}` : 'Todo el piso'}</button>
+        <button type="button" className="vp-btn" disabled={!v} onClick={() => setGroupNote(null, v)}>Todo el módulo</button>
+      </div>
+    </div>
+  )
+}
+
 /** La caja tocada en el 3D: su peso (sólo el de esa caja) y sacarla del pallet. */
 export function PickedBox({ s }: { s: RackStructure }) {
   const { config, pickedBox, pickBox } = useDesigner()
@@ -555,11 +600,7 @@ export function PickedBox({ s }: { s: RackStructure }) {
         <NumberStepper label="Peso de este pallet" unit="kg" value={own?.kg ?? base} min={L.palletWeight.min} max={L.palletWeight.max} step={50} typedStep={1}
           onChange={(v) => setPalletOwn(p, slot, { kg: v === base ? undefined : v })}
           hint={own?.kg !== undefined ? <>Propio de este pallet. <button type="button" className="link-btn" onClick={() => setPalletOwn(p, slot, { kg: undefined })}>Como los demás ({kg(base)})</button></> : `Como los demás de ${p >= 0 ? 'su nivel' : 'el piso'} (${kg(base)}).`} />
-        <Field label="Comentario de este pallet" hint="Qué es, de quién, cómo se manipula… Se ve escrito en su carga.">{(id) => (
-          <input id={id} className="input" key={`${p}-${slot}-${own?.note ?? ''}`} defaultValue={own?.note ?? ''} maxLength={80} placeholder="Por ejemplo: frágil, cliente X"
-            onBlur={(e) => { const v = e.target.value.trim(); if (v !== (own?.note ?? '')) setPalletOwn(p, slot, { note: v || undefined }) }}
-            onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
-        )}</Field>
+        <PalletName key={`${p}-${slot}`} plane={p} slot={slot} />
         <PickedLoadHeight s={s} plane={p} />
         <Button size="sm" icon={Trash2} onClick={removePicked}>Sacar este pallet (o Supr)</Button>
         <button type="button" className="link-btn" onClick={() => pickBox(null)}>Listo (soltar el pallet)</button>

@@ -64,6 +64,8 @@ export function Viewport({ s }: { s: RackStructure }) {
   const [boxes, setBoxes] = useState(() => { try { return localStorage.getItem('sdc-modulo-sin-cajas') !== '1' } catch { return true } })
   const [weights, setWeights] = useState(() => { try { return localStorage.getItem('sdc-modulo-sin-pesos') !== '1' } catch { return true } })
   const toggleWeights = () => setWeights((v) => { try { localStorage.setItem('sdc-modulo-sin-pesos', v ? '1' : '0') } catch { /* sin memoria */ } return !v })
+  const [notes, setNotes] = useState(() => { try { return localStorage.getItem('sdc-modulo-sin-nombres') !== '1' } catch { return true } })
+  const toggleNotes = () => setNotes((v) => { try { localStorage.setItem('sdc-modulo-sin-nombres', v ? '1' : '0') } catch { /* sin memoria */ } return !v })
   const toggleBoxes = () => setBoxes((v) => { try { localStorage.setItem('sdc-modulo-sin-cajas', v ? '1' : '0') } catch { /* sin memoria */ } return !v })
   const shown = useMemo(() => (loads ? s : { ...s, pallets: [] }), [s, loads])
   // la viga elegida se suelta tocando el vacío del 3D, cualquier otro lado de la pantalla o con Esc
@@ -107,7 +109,7 @@ export function Viewport({ s }: { s: RackStructure }) {
   }), [s])
   return (
     <section className="designer__view" aria-label="Vista 3D del rack">
-      <RackScene structure={shown} showDimensions={showDimensions} view={view} viewRequest={viewRequest} onUserControl={releaseView} drone={drone} showLoad={boxes} memoryKey="modulo" onPointerMissed={() => { unpick(); unpickBox(); useDesigner.getState().pickFrame(false) }} boxPick={boxPick} supportDrag={supportDrag} beamDrag={beamDrag} showWeights={weights} />
+      <RackScene structure={shown} showDimensions={showDimensions} view={view} viewRequest={viewRequest} onUserControl={releaseView} drone={drone} showLoad={boxes} memoryKey="modulo" onPointerMissed={() => { unpick(); unpickBox(); useDesigner.getState().pickFrame(false) }} boxPick={boxPick} supportDrag={supportDrag} beamDrag={beamDrag} showWeights={weights} showNotes={notes} />
       {/* lo elegido (un pallet o una caja): su tarjeta flota a la derecha, sobre la vista */}
       {pickedBox
         ? <aside className="picked-float" aria-label="Lo elegido" onPointerDown={(e) => e.stopPropagation()}><PickedBox s={s} /></aside>
@@ -151,6 +153,9 @@ export function Viewport({ s }: { s: RackStructure }) {
           </button>
           <button type="button" className={`vp-btn${loads && weights ? ' is-active' : ''}`} aria-pressed={loads && weights} disabled={!loads} onClick={toggleWeights} title={weights ? 'Sacar los carteles de peso de los pallets' : 'Mostrar el peso en cada pallet'}>
             Pesos
+          </button>
+          <button type="button" className={`vp-btn${loads && notes ? ' is-active' : ''}`} aria-pressed={loads && notes} disabled={!loads} onClick={toggleNotes} title={notes ? 'Sacar los nombres de los pallets' : 'Mostrar el nombre de cada pallet'}>
+            Nombres
           </button>
           <button type="button" className="vp-btn" onClick={() => setView('iso')}>Reiniciar</button>
           {/* deshacer y rehacer lo cambiado en el módulo (también Ctrl+Z y Ctrl+Y) */}

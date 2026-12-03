@@ -88,6 +88,9 @@ interface PlanState {
   /** Los carteles de peso de cada pallet en el 3D del depósito. */
   showWeights: boolean
   setShowWeights(v: boolean): void
+  /** El nombre de cada pallet en el 3D del depósito (aparte del peso). */
+  showNotes: boolean
+  setShowNotes(v: boolean): void
   setAllDims(v: boolean): void
   setDimScale(v: number): void
   view3d: boolean
@@ -198,6 +201,8 @@ export const usePlan = create<PlanState>()(
       allDims: false,
       showWeights: true,
       setShowWeights: (showWeights) => set({ showWeights }),
+      showNotes: true,
+      setShowNotes: (showNotes) => set({ showNotes }),
       setAllDims: (allDims) => set(allDims ? { allDims, showCotas: true } : { allDims }),
       setDimScale: (dimScale) => set({ dimScale }),
       view3d: false,
@@ -286,7 +291,7 @@ export const usePlan = create<PlanState>()(
         return out as PlanState
       },
       storage: createJSONStorage(() => safeStorage),
-      partialize: (s) => ({ plan: s.plan, lock3d: s.lock3d, snap: s.snap, snapStep: s.snapStep, osnap: s.osnap, hidden: s.hidden, showCotas: s.showCotas, dimScale: s.dimScale, allDims: s.allDims, showWeights: s.showWeights, workspace: s.workspace, view3d: s.view3d, flowStep: s.flowStep, layout: s.layout }),
+      partialize: (s) => ({ plan: s.plan, lock3d: s.lock3d, snap: s.snap, snapStep: s.snapStep, osnap: s.osnap, hidden: s.hidden, showCotas: s.showCotas, dimScale: s.dimScale, allDims: s.allDims, showWeights: s.showWeights, showNotes: s.showNotes, workspace: s.workspace, view3d: s.view3d, flowStep: s.flowStep, layout: s.layout }),
       // estados guardados antes de la distribución no tienen estas opciones
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<PlanState>

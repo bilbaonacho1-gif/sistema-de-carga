@@ -19,7 +19,7 @@ import { snapRack } from '../../shared/plan/guides'
 import { isPicked, moveItems, toggleItem } from '../../shared/plan/selection'
 import type { Plan, PlanPoint, PlanSelection, RackPlacement } from '../../shared/plan/types'
 import { fmt } from '../lib/format'
-import { BeamDragContext, LoadCardsContext, RackModel, RackPickContext, SupportDragContext, type PickedPart } from '../three/RackModel'
+import { BeamDragContext, LoadCardsContext, ShowNotesContext, ShowWeightsContext, RackModel, RackPickContext, SupportDragContext, type PickedPart } from '../three/RackModel'
 import { pieceDrag } from '../three/pieceDrag'
 import { useDesigner } from '../pages/designer/designerStore'
 import { withSupportPositions } from '../../shared/rack/levelAccessories'
@@ -638,7 +638,7 @@ export function Plan3D(props: Props) {
 }
 
 function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, onStats }: Props & { span: number; onStats(s: InstanceStats): void }) {
-  const showWeights = usePlan((s) => s.showWeights)
+  const showWeights = usePlan((s) => s.showWeights), showNotes = usePlan((s) => s.showNotes)
   const selection = usePlan((s) => s.selection)
   // las capas apagadas tampoco se ven en el 3D
   const hidden = usePlan((s) => s.hidden)
@@ -907,7 +907,7 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
       {!simple && !hidden.racks && (shown !== racks
         ? shown.map((r) => <PickableRack key={r.placement.id} rack={r} showLoads={showLoads} all={racks} isolated />)
         : <>
-          <BakedRacks racks={bakedRacks} showLoads={showLoads} showWeights={showWeights} />
+          <BakedRacks racks={bakedRacks} showLoads={showLoads} showWeights={showWeights} showNotes={showNotes} />
           {/* el rack elegido va "vivo": con otro toque se elige una viga o un parante suyo (y Supr saca sólo esa pieza) */}
           {pickRack && <PickableRack key={pickRack.placement.id} rack={pickRack} showLoads={showLoads} all={racks} />}
         </>)}
@@ -1040,7 +1040,7 @@ function IsolateCamera({ racks = [], center, span }: { racks?: PlacedRack[]; cen
 
 /** Rack visto solo: sus vigas y parantes se tocan para editarlos (se marcan en amarillo). */
 function PickableRack({ rack, showLoads, all, isolated = false }: { rack: PlacedRack; showLoads: boolean; /** Todos los racks (para fijarlos al cambiar una pieza). */ all: PlacedRack[]; /** Visto solo: sus vigas y travesaños se arrastran. */ isolated?: boolean }) {
-  const weights = usePlan((s) => s.showWeights)
+  const weights = usePlan((s) => s.showWeights), notes = usePlan((s) => s.showNotes)
   const id = rack.placement.id
   const piece = usePlan((s) => (s.piece?.rack === id ? s.piece : null))
   const key = piece ? (piece.kind === 'beam' ? `b${piece.module}-${piece.plane}` : `u${piece.frame}`) : ''
@@ -1082,7 +1082,7 @@ function PickableRack({ rack, showLoads, all, isolated = false }: { rack: Placed
   return (
     <LightModel.Provider value><RackPickContext.Provider value={value}>
       <SupportDragContext.Provider value={isolated ? supports : null}><BeamDragContext.Provider value={isolated ? beams : null}>
-        <LoadCardsContext.Provider value={weights}><PlacedRackModel rack={rack} showLoads={showLoads} /></LoadCardsContext.Provider>
+        <LoadCardsContext.Provider value><ShowWeightsContext.Provider value={weights}><ShowNotesContext.Provider value={notes}><PlacedRackModel rack={rack} showLoads={showLoads} /></ShowNotesContext.Provider></ShowWeightsContext.Provider></LoadCardsContext.Provider>
       </BeamDragContext.Provider></SupportDragContext.Provider>
     </RackPickContext.Provider></LightModel.Provider>
   )
