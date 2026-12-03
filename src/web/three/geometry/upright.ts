@@ -31,7 +31,8 @@ interface Seg { a: P; b: P; slot?: number; round?: number }
  */
 export function columnSection(profile: UprightProfile): Seg[] {
   const w = profile.faceWidth / 2, d = profile.depth
-  const g = H.grooveHalfBase, gt = H.grooveHalfTop, gd = H.grooveDepth
+  // (en la T-90 el pliegue se angosta 1 mm, así la ranura abultada no se come el borde de la chapa)
+  const g = Math.min(H.grooveHalfBase, w - H.frontColumnFromEdge - H.bulgeRadius - 0.5), gt = Math.min(H.grooveHalfTop, g - 4), gd = H.grooveDepth
   const back = w - 5, lip = w - 15, lipDepth = 10
   const step = 20.4
   const col = w - H.frontColumnFromEdge
