@@ -1464,9 +1464,11 @@ function WalkControls({ center, span }: { center: THREE.Vector3; span: number })
     if (!active) return
     const el = gl.domElement
     let last: { x: number; y: number } | null = null
+    // con dos dedos en la pantalla se camina (pellizcando), no se mira
+    let fingers = 0
     const down = (e: PointerEvent) => { if (e.button === 0) last = { x: e.clientX, y: e.clientY } }
     const move = (e: PointerEvent) => {
-      if (!last) return
+      if (!last || fingers > 1) return
       const s = usePlan.getState()
       if (!s.walk) return
       const dx = e.clientX - last.x, dy = e.clientY - last.y
@@ -1487,12 +1489,33 @@ function WalkControls({ center, span }: { center: THREE.Vector3; span: number })
       else return
       e.preventDefault(); e.stopPropagation()
     }
+    // pellizcar: abrir los dedos avanza, cerrarlos retrocede
+    let pinch = 0
+    const tdist = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY)
+    const tstart = (e: TouchEvent) => { fingers = e.touches.length; if (fingers === 2) { pinch = tdist(e.touches); last = null } }
+    const tmove = (e: TouchEvent) => {
+      fingers = e.touches.length
+      if (fingers !== 2) return
+      e.preventDefault()
+      const d = tdist(e.touches)
+      if (pinch > 0) usePlan.getState().walkBy((d - pinch) * 18, 0)
+      pinch = d
+    }
+    const tend = (e: TouchEvent) => { fingers = e.touches.length; if (fingers < 2) pinch = 0; if (fingers === 1) last = { x: e.touches[0].clientX, y: e.touches[0].clientY } }
+    el.addEventListener('touchstart', tstart, { passive: true })
+    el.addEventListener('touchmove', tmove, { passive: false })
+    el.addEventListener('touchend', tend)
+    el.addEventListener('touchcancel', tend)
     el.addEventListener('pointerdown', down)
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
     el.addEventListener('wheel', wheel, { passive: false })
     window.addEventListener('keydown', key, true)
     return () => {
+      el.removeEventListener('touchstart', tstart)
+      el.removeEventListener('touchmove', tmove)
+      el.removeEventListener('touchend', tend)
+      el.removeEventListener('touchcancel', tend)
       el.removeEventListener('pointerdown', down)
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)

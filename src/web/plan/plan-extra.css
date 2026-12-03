@@ -102,5 +102,8 @@
 @media (max-width: 760px) { .fly { bottom: 64px; } }
 /* con el dedo, el 3D maneja los gestos (girar, pellizcar, mover): que el navegador no haga zoom ni scroll */
 .plan3d canvas { touch-action: none; }
-/* en pantallas táctiles se recorre con los dedos: Adelante y Atrás sobran (queda «Ver todo») */
-@media (pointer: coarse) { .fly .fly__btn--move { display: none; } }
+
+/* flechas de la vista a pie: más grandes (cómodas con el dedo) y sin que el toque seleccione nada */
+.walk__pad { grid-template-columns: repeat(3, 58px) !important; grid-template-rows: repeat(2, 58px) !important; gap: 6px !important; user-select: none; -webkit-user-select: none; touch-action: none; }
+.walk__pad button { touch-action: none; -webkit-touch-callout: none; border-radius: 14px; }
+.walk__pad button:active { background: var(--red, #be1e30); }

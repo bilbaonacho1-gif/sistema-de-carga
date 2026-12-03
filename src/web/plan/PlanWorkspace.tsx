@@ -5,7 +5,7 @@
 import { configFor, moduleList, beamLevelsOf, levelsLabel } from '../../shared/rack/modules'
 import { Ruler, AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Box, Lock, LockOpen, ChevronDown, ChevronRight, Combine, Copy, Focus, Footprints, Forklift, Link2, MessageSquare, PersonStanding, Scissors, Map as MapIcon, Maximize2, Package, RotateCw, Trash2 } from 'lucide-react'
 import { rackNames } from './PlanNotes'
-import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { PlacedRack } from '../../shared/plan/depot'
 import { hideDim, rotateFigure, removeItem, removeVertex, setEdgeHeight } from '../../shared/plan/edit'
 import { removeItems } from '../../shared/plan/selection'
@@ -29,7 +29,7 @@ const Plan3D = lazy(() => import('./Plan3D').then((x) => ({ default: x.Plan3D })
 const MANY_PALLETS = 1500
 
 export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLayer?: PlanRackLayer; racks?: PlacedRack[]; summary?: ReactNode; /** Píxeles a la derecha que tapa un panel suelto (el plano se encuadra dejándolos libres). */ reserveRight?: number }) {
-  const { view3d: want3d, setView3d, plan, isolate, setIsolate, selection, walk, setWalk, walkBy, tool, setTool, symbolKind, setSymbolKind, lock3d, setLock3d, allDims, setAllDims, showWeights, setShowWeights, showNotes, setShowNotes } = usePlan()
+  const { view3d: want3d, setView3d, plan, isolate, setIsolate, selection, walk, setWalk, tool, setTool, symbolKind, setSymbolKind, lock3d, setLock3d, allDims, setAllDims, showWeights, setShowWeights, showNotes, setShowNotes } = usePlan()
   // figuras para ver la escala: se elige cuál y se toca el piso (en el plano o en el 3D) donde va
   const placing = tool === 'symbol' && (symbolKind === 'persona' || symbolKind === 'autoelevador') ? symbolKind : null
   // herramienta Arriostre: se prende y se tocan racks (del lado del pasillo) para poner o sacar arriostres
@@ -132,13 +132,16 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
               <span>Vista a pie · ojos a 1,65 m</span>
               <button type="button" onClick={() => setWalk(null)}>Salir</button>
             </div>
+            {/* las flechas: mientras se las mantiene apretadas se camina (o se gira) sin parar */}
             <div className="walk__pad">
-              <button type="button" onClick={() => walkBy(1000, 0)} aria-label="Avanzar" title="Avanzar"><ArrowUp size={18} aria-hidden /></button>
-              <button type="button" onClick={() => walkBy(0, Math.PI / 12)} aria-label="Girar a la izquierda" title="Girar a la izquierda"><ArrowLeft size={18} aria-hidden /></button>
-              <button type="button" onClick={() => walkBy(-1000, 0)} aria-label="Retroceder" title="Retroceder"><ArrowDown size={18} aria-hidden /></button>
-              <button type="button" onClick={() => walkBy(0, -Math.PI / 12)} aria-label="Girar a la derecha" title="Girar a la derecha"><ArrowRight size={18} aria-hidden /></button>
+              <WalkBtn move={1} turn={0} label="Avanzar"><ArrowUp size={24} aria-hidden /></WalkBtn>
+              <WalkBtn move={0} turn={1} label="Girar a la izquierda"><ArrowLeft size={24} aria-hidden /></WalkBtn>
+              <WalkBtn move={-1} turn={0} label="Retroceder"><ArrowDown size={24} aria-hidden /></WalkBtn>
+              <WalkBtn move={0} turn={-1} label="Girar a la derecha"><ArrowRight size={24} aria-hidden /></WalkBtn>
             </div>
-            <p className="plan-stage__hint">Arrastrá para mirar · flechas o WASD para caminar · clic en el piso para ir hasta ahí · Esc sale</p>
+            <p className="plan-stage__hint">{touchScreen
+              ? 'Mantené apretadas las flechas para caminar o girar · arrastrá el dedo para mirar · pellizcá para avanzar o retroceder'
+              : 'Mantené apretadas las flechas (o WASD) para caminar · arrastrá para mirar · clic en el piso para ir hasta ahí · Esc sale'}</p>
           </div>
         )}
         {view3d && fly && <>
@@ -169,6 +172,37 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
 }
 
 /** Un botón del vuelo: mientras se lo mantiene apretado, la cámara se mueve. */
+/**
+ * Una flecha de la vista a pie: mientras se la mantiene apretada se camina (move: 1 adelante, -1 atrás)
+ * o se gira (turn: 1 a la izquierda, -1 a la derecha), parejo, sin saltos. Un toque corto da un paso.
+ */
+function WalkBtn({ move, turn, label, children }: { move: number; turn: number; label: string; children: ReactNode }) {
+  const timer = useRef(0), raf = useRef(0)
+  const stop = () => { window.clearTimeout(timer.current); cancelAnimationFrame(raf.current); raf.current = 0 }
+  const go = (e: React.PointerEvent<HTMLButtonElement>) => {
+    e.preventDefault()
+    e.currentTarget.setPointerCapture(e.pointerId)
+    stop()
+    let last = performance.now()
+    // unos 2 m por segundo caminando y unos 70° por segundo girando
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000); last = now
+      usePlan.getState().walkBy(move * 2000 * dt, turn * 1.2 * dt)
+      raf.current = requestAnimationFrame(tick)
+    }
+    usePlan.getState().walkBy(move * 120, turn * 0.06)
+    raf.current = requestAnimationFrame(tick)
+  }
+  useEffect(() => stop, [])
+  return (
+    <button type="button" aria-label={label} title={label} onPointerDown={go} onPointerUp={stop} onPointerCancel={stop} onLostPointerCapture={stop}
+      onContextMenu={(e) => e.preventDefault()}
+      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') usePlan.getState().walkBy(move * 600, turn * Math.PI / 12) }}>
+      {children}
+    </button>
+  )
+}
+
 function FlyBtn({ k, label, children }: { k: FlyKey; label: string; children: ReactNode }) {
   const stop = () => flyBridge.hold?.(k, false)
   return (
