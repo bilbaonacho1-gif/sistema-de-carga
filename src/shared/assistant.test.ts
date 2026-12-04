@@ -135,7 +135,7 @@ describe('ayudante: preguntas y qué se pide', () => {
 describe('ayudante: el tipo de viga por texto', () => {
   it('entiende Z, sigma y cajón con el alto a mano', () => {
     expect(parseOrder('racks con vigas z').beamId).toBe('Z96')
-    expect(parseOrder('vigas Z para madera').beamId).toBe('Z83')
+    expect(parseOrder('vigas Z para madera').beamId).toBe('Z96')
     expect(parseOrder('vigas sigma').beamId).toBe('S100')
     expect(parseOrder('viga sigma 130').beamId).toBe('S130')
     expect(parseOrder('vigas sigma v3').beamId).toBe('S159')

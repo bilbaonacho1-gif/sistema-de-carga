@@ -83,14 +83,15 @@ export const ZETA_BODY = 68
  *    (la automática toma la más liviana de las dos que alcanza);
  *  - sigma (plano «Vigas sigma»): largueros V3, V2 y V1 de 100, 130 y 159 de alto × 55, abiertos hacia
  *    adentro del rack, con garras de 220; la tablilla va arriba;
- *  - Z (plano «Vigas zetas»): 30 de ancho, cuerpo de 68 y arriba el ángulo que sube del lado del pasillo:
- *    28 para tablilla (96 en total) o 15 para madera (83); la tablilla va metida antes de la altura final.
+ *  - Z (plano «Vigas zetas»): una sola, 30 de ancho, cuerpo de 68 y arriba el ángulo de 28 que sube del lado
+ *    del pasillo (96 en total); la tablilla va metida antes de la altura final.
  * (Las capacidades son ILUSTRATIVAS.)
  */
 export const BEAM_PROFILES: BeamProfile[] = [
   ...CAJON_HEIGHTS.map((h): BeamProfile => ({ id: `V${h}`, name: `Viga cajón ${h} × ${CAJON_DEPTH}`, height: h, depth: CAJON_DEPTH, kind: 'cajon', capacityBySpan: capacityByHeight(h) })),
   ...([[100, 'V3'], [130, 'V2'], [159, 'V1']] as const).map(([h, v]): BeamProfile => ({ id: `S${h}`, name: `Viga sigma ${h} × 55 (larguero ${v})`, height: h, depth: 55, kind: 'sigma', capacityBySpan: capacityByHeight(h, 0.85), noAuto: true })),
-  ...([[96, 'tablilla'], [83, 'madera']] as const).map(([h, w]): BeamProfile => ({ id: `Z${h}`, name: `Viga Z ${h} × 30 (ángulo para ${w})`, height: h, depth: 30, kind: 'zeta', capacityBySpan: capacityByHeight(h, 0.8), noAuto: true })),
+  // la Z es una sola (la de ángulo de 28 para tablilla, 96 en total); la de 83 para madera del plano no se hace
+  { id: 'Z96', name: 'Viga Z 96 × 30 (ángulo para tablilla)', height: 96, depth: 30, kind: 'zeta', capacityBySpan: capacityByHeight(96, 0.8), noAuto: true },
 ]
 
 /* ------------------------------------------------------------------------ */
@@ -213,10 +214,12 @@ export const VISUAL = {
     grooveHalfBase: 13,
     grooveHalfTop: 5,
     grooveDepth: 10,
-    startAt: 150,
+    /** La primera fila de ranuras: así las uñas de la garra (a 29 del tope de la viga) caen en una ranura con la viga a un múltiplo de 75. */
+    startAt: 121,
     endMargin: 50,
   },
-  connectorHeight: 240,
+  /** La garra (plano «Vigas sigma y garras»): 220 de alto, con tres uñas cada 75. */
+  connectorHeight: 220,
   /** Base de la columna: chapa de 4 mm (el resto de las medidas sale del ancho de la columna). */
   basePlate: { width: 150, depth: 95, thickness: 4 },
   /** Protectores en V y en U (planos «Protector» y «Protector U»): 300 de alto, chapa de 4,75 (3/16"). */

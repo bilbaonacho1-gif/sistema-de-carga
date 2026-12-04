@@ -515,8 +515,10 @@ function BeamLevel({ structure, mod, plane }: { structure: RackStructure; mod: M
   const right = connectorGeometry(1, upright, beam, paintHex(acc.beamColor), claw)
   // la viga tocada se marca en amarillo (o en celeste si las vigas ya son amarillas)
   const beamMat = picked ? (acc.beamColor === 'amarillo' ? PICK_BLUE : MATERIALS.yellow) : paintMaterial(acc.beamColor)
-  const zFront = -(bd / 2 - 0.005)
-  const zBack = -D + (bd / 2 - 0.005)
+  // la viga va metida en el fondo de la columna, con la cara del pasillo al ras del frente del parante
+  // (detrás de la chapa de la garra, de 3): plano «Vigas sigma y garras», corte A-A
+  const zFront = -bd / 2 - 0.003
+  const zBack = -D + bd / 2 + 0.003
 
   // mientras se arrastra: a qué altura está quedando y cuánto queda libre arriba y abajo
   const tip = (() => {
@@ -559,8 +561,8 @@ function SlatAngles({ W, D, color, deck }: { W: number; D: number; beam: BeamPro
   // plano «Vigas sigma y garras»: ángulo 15 × 28 × 2 para madera y 28 × 28 × 2 para tablilla (28 apoyado, el otro parado)
   const a = 0.028, up = deck === 'wood' ? 0.015 : 0.028, e = 0.002, L = W - 0.02
   const mat = paintMaterial(color)
-  // borde de afuera de cada viga (las vigas van 5 mm hacia afuera de la cara del parante)
-  const zOut = [0.005, -D - 0.005]
+  // borde de afuera de cada viga (al ras del frente del parante, detrás de la chapa de la garra)
+  const zOut = [-0.003, -D + 0.003]
   return <>{zOut.map((z, i) => {
     const s = i === 0 ? -1 : 1   // hacia adentro del rack
     return (

@@ -64,7 +64,7 @@ export interface Order {
   beamAt?: { n: number; h: number }[]
   /** Los pórticos: riendas y alto de cada columna. */
   frame?: FrameParts
-  /** El tipo de viga: Z96 / Z83 (Z para tablilla o madera), S100…S159 (sigma), V158 / V176 (cajón) o 'auto'. */
+  /** El tipo de viga: Z96 (la Z), S100…S159 (sigma), V158 / V176 (cajón) o 'auto'. */
   beamId?: string
 }
 
@@ -241,13 +241,13 @@ export function parseOrder(text: string): Order {
 }
 
 /**
- * El tipo de viga que pide el texto: "vigas Z" (para tablilla; "para madera" → la Z83), "vigas sigma 130" (o v1/v2/v3),
+ * El tipo de viga que pide el texto: "vigas Z", "vigas sigma 130" (o v1/v2/v3),
  * "viga cajón de 16 cm" (la de 158 o la de 176, la más cercana; en cm, mm o metros) o "viga automática". Devuelve el texto sin esa frase.
  */
 function takeBeam(t: string): { id: string; rest: string } | null {
   const V = 'vigas?\\s*(?:en\\s+|tipo\\s+|de\\s+|perfil\\s+)?'
-  const z = new RegExp(`${V}(?:z|zetas?)\\b([^,]*)`).exec(t)
-  if (z) return { id: /madera/.test(z[1]) ? 'Z83' : 'Z96', rest: t.replace(z[0], ' ') }
+  const z = new RegExp(`${V}(?:z|zetas?)\\b[^,]*`).exec(t)
+  if (z) return { id: 'Z96', rest: t.replace(z[0], ' ') }
   const sg = new RegExp(`${V}sigmas?\\s*(?:v\\s*)?(100|130|159|1|2|3)?\\b`).exec(t)
   if (sg) return { id: { '100': 'S100', '1': 'S100', '130': 'S130', '2': 'S130', '159': 'S159', '3': 'S159' }[sg[1] ?? '100'] ?? 'S100', rest: t.replace(sg[0], ' ') }
   const cj = new RegExp(`${V}cajon(?:es)?\\s*(?:conformadas?\\s*)?(?:de\\s*|con\\s*)?(?:(?:un\\s*)?(?:alto|altura)\\s*(?:de\\s*)?)?(?:${NUM}(?:\\s*(?:m|mts?|metros?)\\b)?)?`).exec(t)

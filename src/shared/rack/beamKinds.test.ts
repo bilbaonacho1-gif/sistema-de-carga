@@ -21,9 +21,9 @@ describe('tipos de viga de Sistemas de Carga', () => {
     expect(s.beam.height).toBe(176)
     expect(s.materials.some((m) => m.name.includes('cajón 176'))).toBe(true)
   })
-  it('las Z son las del plano: 30 de ancho, con ángulo para tablilla (96) o para madera (83)', () => {
+  it('la Z es una sola: 30 de ancho, con el ángulo de 28 para la tablilla (96)', () => {
     const z = BEAM_PROFILES.filter((b) => b.kind === 'zeta')
-    expect(z.map((b) => [b.height, b.depth])).toEqual([[96, 30], [83, 30]])
+    expect(z.map((b) => [b.id, b.height, b.depth])).toEqual([['Z96', 96, 30]])
   })
   it('el ángulo para tablillas va en las cajón y sigma con piso, no en la Z', () => {
     const acc = { ...DEFAULT_CONFIGURATION.accessories, decking: 'wood' as const, slatAngle: true }

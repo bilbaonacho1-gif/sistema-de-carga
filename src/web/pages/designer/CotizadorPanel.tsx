@@ -883,12 +883,13 @@ function DeckLevels({ s, hint }: { s: RackStructure; hint: string }) {
             onChange={(d) => d !== 'mixto' && all(d)} options={DECKS} />
         </div>
       )}</Field>
-      {/* en cuántas piezas (tablillas) va el piso de cada nivel: opcional */}
-      {withDeck > 0 && (
-        <NumberStepper label="Cantidad de tablillas por nivel" value={a.deckSlats ?? 0} min={0} max={MAX_SLATS} step={1}
+      {/* en cuántas piezas va el piso de cada nivel: se escribe a mano (con 0, el programa pone las que entran) */}
+      {withDeck > 0 && !kinds.every((k) => k === 'mesh' || k === 'none') && (
+        <NumberStepper label="Piezas por nivel" value={a.deckSlats ?? 0} min={0} max={MAX_SLATS} step={1}
           onChange={(v) => updateAccessories({ deckSlats: v >= 1 ? v : undefined })}
-          hint={`${each(a.deckSlats ?? 0)}. Opcional: con 0, ${kinds.some((k) => slatW(k)) ? 'las tablillas de chapa que entran a lo ancho (los otros pisos, una por pallet)' : 'una por pallet'}.${planes.length > 1 ? ' Cada nivel puede llevar otra cantidad (abajo).' : ''}`} />
+          hint={`${each(a.deckSlats ?? 0)}. Escribí cuántas tablas o tablillas forman cada nivel; con 0, ${kinds.some((k) => slatW(k)) ? 'las tablillas que entran a lo ancho' : 'una por pallet'}.`} />
       )}
+      {kinds.includes('mesh') && <p className="field__hint">La malla es una malla entera por nivel y módulo.</p>}
       {/* la tablilla de selectivo viene de 150 o de 200 de ancho (30 de alto); la ranurada, de pasarela, es de 205 × 50 */}
       {kinds.includes('tablilla') && (
         <Field label="Ancho de la tablilla" hint="Tablilla de selectivo de chapa, 30 mm de alto, de viga a viga.">{() => (
@@ -905,6 +906,8 @@ function DeckLevels({ s, hint }: { s: RackStructure; hint: string }) {
           hint={`En la viga cajón y en la sigma la tablilla va arriba; el ángulo, a lo largo de cada viga, la sujeta.${zetas ? ' Los niveles con viga Z no lo llevan: ahí la tablilla va en el escalón.' : ''}`} />
       })()}
       {planes.length > 1 && (
+        <details className="plan-more deck-more">
+          <summary>Nivel por nivel (opcional): un piso o una cantidad distinta en algún nivel</summary>
         <div className="deck-levels" role="group" aria-label="Piso de cada nivel">
           <span className="deck-levels__label">Piso de cada nivel <em>{withDeck} de {planes.length} con piso</em></span>
           {[...planes].map((lv, k) => ({ lv, k })).reverse().map(({ lv, k }) => (
@@ -913,7 +916,7 @@ function DeckLevels({ s, hint }: { s: RackStructure; hint: string }) {
               <div className="deck-seg"><Segmented label={`Piso del nivel ${k + 1}`} value={kinds[k]} onChange={(d) => pick(k, d)} options={DECKS} /></div>
               {kinds[k] !== 'none' && (
                 <label className="deck-levels__slats">
-                  <span>Tablillas</span>
+                  <span>Piezas</span>
                   <input type="number" inputMode="numeric" min={0} max={MAX_SLATS} step={1} value={levelSlats(a, k) || ''} placeholder="auto" aria-label={`Cantidad de tablillas del nivel ${k + 1}`}
                     onChange={(e) => { const v = Math.max(0, Math.min(MAX_SLATS, Math.round(Number(e.target.value) || 0))); setLevel(k, { slats: v === (a.deckSlats ?? 0) ? undefined : v }) }} />
                   <small>{own[k]?.slats !== undefined ? each(levelSlats(a, k), kinds[k]) : `Como el resto · ${each(levelSlats(a, k), kinds[k]).toLowerCase()}`}</small>
@@ -922,6 +925,7 @@ function DeckLevels({ s, hint }: { s: RackStructure; hint: string }) {
             </div>
           ))}
         </div>
+        </details>
       )}
     </>
   )

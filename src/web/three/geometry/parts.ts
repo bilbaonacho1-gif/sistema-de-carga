@@ -132,8 +132,9 @@ export function connectorGeometry(side: 1 | -1, profile: UprightProfile, beam: B
     if (beam.kind === 'sigma' && !beam.shape) return sigmaClaw(side, profile, beam, color)
     const e = 0.005
     const H = m(VISUAL.connectorHeight)
-    // garra normal: baja desde arriba de la viga; tope: sube desde abajo de la viga
-    const y0 = claw === 'tope' ? -m(beam.height) - 0.02 : 0.02 - H
+    // garra normal: asoma 26 arriba de la viga y baja (como la del plano); tope: la misma corrida dos ranuras
+    // para arriba, así sube desde la viga y frena el pallet. Las uñas van cada 75, como las ranuras de la columna.
+    const y0 = (claw === 'tope' ? 0.15 : 0) + 0.026 - H
     const top = y0 + H
     const width = m(profile.faceWidth) / 2 - m(VISUAL.holes.grooveHalfBase) - 0.002 + e
     const bd = m(beam.depth)
@@ -142,9 +143,9 @@ export function connectorGeometry(side: 1 | -1, profile: UprightProfile, beam: B
       paint(box([-side * e / 2, y0 + H / 2, -(bd - e) / 2 + e / 2], [e, H, bd]), color),
     ]
     const xc = side * (m(profile.faceWidth) / 2 - m(VISUAL.holes.frontColumnFromEdge))
-    for (const dy of [0.05, 0.13, 0.21])
+    for (const dy of [0.055, 0.13, 0.205])
       parts.push(paint(box([xc, top - dy, e + 0.0004], [0.013, 0.011, 0.001]), COLORS.dark))
-    parts.push(paint(hexNut([xc, top - 0.095, e + 0.003], 0.007, 0.006, 'z'), COLORS.galvanized))
+    parts.push(paint(hexNut([xc, top - 0.0925, e + 0.003], 0.007, 0.006, 'z'), COLORS.galvanized))
     return merge(parts)
   })
 }
