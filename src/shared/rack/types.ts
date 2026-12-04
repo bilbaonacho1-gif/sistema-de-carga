@@ -140,8 +140,8 @@ export interface AccessoryConfig {
   crossBracing: boolean
   /** Carteles de capacidad (uno por módulo). */
   capacitySigns: boolean
-  /** Piso apoyado sobre las vigas de cada nivel. */
-  decking: 'none' | 'wood' | 'mesh' | 'steel'
+  /** Piso apoyado sobre las vigas de cada nivel (tablilla = la de selectivo; ranurada = la de pasarela). */
+  decking: DeckKind
   /** Travesaños de apoyo de pallet (refuerzo entre vigas). */
   palletSupports: boolean
   /** Forma del protector: chapa en ángulo (en V), en U envolvente, o poste de tubo delante del parante. */
@@ -160,6 +160,8 @@ export interface AccessoryConfig {
    * de 2 m son 8 piezas de 25 cm. Sin esto, una pieza por pallet. Cada nivel puede tener su cantidad.
    */
   deckSlats?: number
+  /** Ancho de la tablilla de selectivo: 150 o 200 mm (sin esto, 200). */
+  slatWidth?: 150 | 200
   /** La tablilla arriba de una viga cajón o sigma lleva un ángulo en la viga que la sujeta (en la Z va metida en el escalón). */
   slatAngle?: boolean
   /** Cuántos travesaños de apoyo lleva cada nivel, en cada módulo. Sin esto, dos por pallet. Cada nivel puede tener su cantidad. */
@@ -367,8 +369,11 @@ export interface RackWarning {
 }
 
 /** Piso, travesaños y malla de fondo de un nivel de vigas (sin valor: como el resto). */
+/** El piso de un nivel: tablilla = tablilla de selectivo (150/200 × 30); ranurada = la de pasarela (205 × 50). */
+export type DeckKind = 'none' | 'wood' | 'mesh' | 'steel' | 'tablilla' | 'ranurada'
+
 export interface LevelAccessories {
-  decking?: 'none' | 'wood' | 'mesh' | 'steel'
+  decking?: DeckKind
   /** En cuántas piezas (tablillas o paneles) va el piso de este nivel en cada módulo. 0 = una por pallet. */
   slats?: number
   /** Cuántos travesaños de apoyo lleva este nivel en cada módulo. 0 = dos por pallet. */
@@ -404,6 +409,10 @@ export interface ComponentCounts {
   slatAngles: number
   deckMesh: number
   deckSteel: number
+  /** Tablillas de chapa: de selectivo de 150 y de 200, y ranuradas (de pasarela). */
+  deckSlat150: number
+  deckSlat200: number
+  deckSlatRan: number
   /** Mallas de fondo de un solo nivel (cuando no todos los niveles la llevan). */
   backMeshLevels: number
   rowSigns: number

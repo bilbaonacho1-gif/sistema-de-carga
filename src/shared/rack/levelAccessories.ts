@@ -2,7 +2,17 @@
  * ACCESORIOS NIVEL POR NIVEL: el piso, los travesaños y la malla de fondo de cada nivel de vigas.
  * Lo que un nivel no elige es como el resto (lo de "para todos los niveles").
  */
-import type { AccessoryConfig, LevelAccessories } from './types'
+import { VISUAL } from './technicalSpecs'
+import type { AccessoryConfig, DeckKind, LevelAccessories } from './types'
+
+export const DECK_KINDS: DeckKind[] = ['none', 'wood', 'mesh', 'steel', 'tablilla', 'ranurada']
+/** Cómo se llama cada piso en una frase («lleva piso de …»). */
+export const deckName = (d: DeckKind): string =>
+  d === 'wood' ? 'madera (entablillado)' : d === 'mesh' ? 'malla' : d === 'tablilla' ? 'tablillas de chapa' : d === 'ranurada' ? 'tablilla ranurada' : d === 'none' ? 'nada' : 'chapa'
+/** Ancho de cada tablilla de chapa (mm; 0 = el piso no va en tablillas de medida fija). */
+export const slatPieceWidth = (acc: AccessoryConfig, d: DeckKind): number => (d === 'ranurada' ? 205 : d === 'tablilla' ? (acc.slatWidth ?? 200) : 0)
+/** Alto del piso sobre la viga (mm): la tablilla de selectivo 30, la ranurada 50. */
+export const deckThickness = (d: DeckKind): number => (d === 'tablilla' ? 30 : d === 'ranurada' ? 50 : VISUAL.deck.thickness)
 
 export const levelDecking = (acc: AccessoryConfig, plane: number): AccessoryConfig['decking'] => acc.levels?.[plane]?.decking ?? acc.decking
 export const levelSupports = (acc: AccessoryConfig, plane: number): boolean => acc.levels?.[plane]?.palletSupports ?? acc.palletSupports
@@ -10,6 +20,16 @@ export const levelBackMesh = (acc: AccessoryConfig, plane: number): boolean => a
 /** En cuántas piezas va el piso de un nivel en cada módulo (0 = no se eligió: una por pallet). */
 export const levelSlats = (acc: AccessoryConfig, plane: number): number => acc.levels?.[plane]?.slats ?? acc.deckSlats ?? 0
 export const MAX_SLATS = 40
+/**
+ * Cuántas piezas de piso lleva un nivel en un módulo de ese ancho: las que se eligieron; si no, las
+ * tablillas de chapa que entran a lo ancho, y los otros pisos uno por pallet.
+ */
+export function levelPieces(acc: AccessoryConfig, plane: number, widthMm: number, palletsPerModule: number): number {
+  const n = levelSlats(acc, plane)
+  if (n) return n
+  const w = slatPieceWidth(acc, levelDecking(acc, plane))
+  return w ? Math.max(1, Math.floor(widthMm / w)) : palletsPerModule
+}
 export const MAX_SUPPORTS = 30
 /** Cuántos travesaños se eligieron para un nivel, en cada módulo (0 = no se eligió: dos por pallet). */
 export const levelSupportCount = (acc: AccessoryConfig, plane: number): number => acc.levels?.[plane]?.supports ?? acc.supportCount ?? 0
@@ -31,7 +51,7 @@ export function sanitizeLevels(v: unknown): LevelAccessories[] | undefined {
   const out = v.slice(0, 12).map((x): LevelAccessories => {
     const o = (x && typeof x === 'object' ? x : {}) as LevelAccessories
     return {
-      ...(['none', 'wood', 'mesh', 'steel'].includes(o.decking as string) ? { decking: o.decking } : {}),
+      ...(DECK_KINDS.includes(o.decking as DeckKind) ? { decking: o.decking } : {}),
       ...(typeof o.palletSupports === 'boolean' ? { palletSupports: o.palletSupports } : {}),
       ...(typeof o.backMesh === 'boolean' ? { backMesh: o.backMesh } : {}),
       ...(Number.isFinite(o.slats) ? { slats: Math.max(0, Math.min(MAX_SLATS, Math.round(o.slats as number))) } : {}),

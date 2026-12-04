@@ -12,7 +12,7 @@ import { materialsTotal } from '../../../shared/rack/bom'
 import { beamCapacityForSpan } from '../../../shared/rack/rules'
 import { colorName, DESIGN_RULES, GALVANIZED, OFFICIAL_REFERENCE, PAINT_COLORS, PALLET_TYPES } from '../../../shared/rack/technicalSpecs'
 import type { AccessoryConfig, ComponentCounts, LevelAccessories, MaterialLine, RackStructure } from '../../../shared/rack/types'
-import { levelBackMesh, levelDecking, levelSlats, levelSupportCount, levelSupports, MAX_SLATS, MAX_SUPPORTS } from '../../../shared/rack/levelAccessories'
+import { deckName, levelBackMesh, levelDecking, levelSlats, slatPieceWidth, levelSupportCount, levelSupports, MAX_SLATS, MAX_SUPPORTS } from '../../../shared/rack/levelAccessories'
 
 import { NumberStepper, Switch } from '../../components/fields'
 import { Badge, Button, Field, KeyValue, Segmented, Select } from '../../components/ui'
@@ -225,7 +225,7 @@ export function LoadStep({ s }: { s: RackStructure }) {
       <NumberStepper label={config.levelWeights?.some((w) => w) ? 'Carga por estante (los demás)' : 'Carga por estante'} unit="kg" value={config.palletWeight} min={L.palletWeight.min} max={L.palletWeight.max} step={50} onChange={(palletWeight) => update({ palletWeight })}
         hint={`Lo que carga cada estante (cada nivel de un módulo). El par de vigas se revisa con esa carga · ${plural(s.beamLevels, 'estante', 'estantes')} por módulo.`} />
       <LevelWeights s={s} />
-      <p className="muted small">Los estantes llevan <b>piso de {s.accessories.decking === 'wood' ? 'madera (entablillado)' : s.accessories.decking === 'mesh' ? 'malla' : 'chapa'}</b>. Se cambia, nivel por nivel si hace falta, en Accesorios → Pisos y niveles.</p>
+      <p className="muted small">Los estantes llevan <b>piso de {deckName(s.accessories.decking)}</b>. Se cambia, nivel por nivel si hace falta, en Accesorios → Pisos y niveles.</p>
     </div>
   )
   return (
@@ -659,7 +659,7 @@ function LevelLoad({ s, plane }: { s: RackStructure; plane: number }) {
     {mode === 'block' && <LoadHeight s={s} plane={plane} />}
     {(mode === 'block' || mode === 'manual') && (
       <NumberStepper label={mode === 'manual' ? 'Carga de este estante' : 'Carga por pallet de este nivel'} unit="kg" value={w} min={L.palletWeight.min} max={L.palletWeight.max} step={50} onChange={setWeight}
-        hint={mode === 'manual' ? `Todo lo que carga el estante. Lleva piso de ${levelDecking(s.accessories, plane) === 'wood' ? 'madera (entablillado)' : levelDecking(s.accessories, plane) === 'mesh' ? 'malla' : 'chapa'} (se cambia en Accesorios → Pisos y niveles).` : `El par de vigas lleva ${kg(w * s.palletsPerModule)}.`} />
+        hint={mode === 'manual' ? `Todo lo que carga el estante. Lleva piso de ${deckName(levelDecking(s.accessories, plane))} (se cambia en Accesorios → Pisos y niveles).` : `El par de vigas lleva ${kg(w * s.palletsPerModule)}.`} />
     )}
   </>
 }
@@ -832,7 +832,10 @@ function dropSupportPos(levels: LevelAccessories[] | undefined): LevelAccessorie
   return out.some((l) => Object.keys(l).length) ? out : undefined
 }
 
-const DECKS: { value: AccessoryConfig['decking']; label: string }[] = [{ value: 'none', label: 'Sin piso' }, { value: 'wood', label: 'Entablillado' }, { value: 'mesh', label: 'Malla' }, { value: 'steel', label: 'Chapa' }]
+const DECKS: { value: AccessoryConfig['decking']; label: string }[] = [
+  { value: 'none', label: 'Sin' }, { value: 'wood', label: 'Madera' }, { value: 'mesh', label: 'Malla' }, { value: 'steel', label: 'Chapa' },
+  { value: 'tablilla', label: 'Tablilla' }, { value: 'ranurada', label: 'Ranurada' },
+]
 
 /** Guarda lo elegido para un nivel de vigas en accessories.levels (vacío = como todos). */
 function useLevelSetter(s: RackStructure) {
@@ -865,19 +868,35 @@ function DeckLevels({ s, hint }: { s: RackStructure; hint: string }) {
   const withDeck = kinds.filter((d) => d !== 'none').length
   const width = s.modules[0]?.width ?? s.config.width
   /** Cuánto mide cada pieza con esa cantidad (para que se entienda qué se está pidiendo). */
-  const each = (n: number) => (n >= 1 ? `${n} ${n === 1 ? 'pieza' : 'piezas'} de ${metros(Math.round(width / n))} en cada módulo` : 'Una pieza por pallet')
+  // las tablillas de chapa tienen su medida: sin cantidad elegida van las que entran a lo ancho
+  const slatW = (d: AccessoryConfig['decking']) => slatPieceWidth(a, d)
+  const each = (n: number, d: AccessoryConfig['decking'] = kinds.find((k) => k !== 'none') ?? a.decking) => {
+    const w = slatW(d)
+    if (w) return n >= 1 ? `${n} ${n === 1 ? 'tablilla' : 'tablillas'} de ${w} mm en cada módulo` : `Las que entran a lo ancho: ${Math.max(1, Math.floor(width / w))} de ${w} mm en cada módulo`
+    return n >= 1 ? `${n} ${n === 1 ? 'pieza' : 'piezas'} de ${metros(Math.round(width / n))} en cada módulo` : 'Una pieza por pallet'
+  }
   return (
     <>
       <Field label="Piso en todos los niveles" hint={mixed ? 'Mixto: cada nivel tiene el suyo (abajo). Tocá uno de arriba para poner el mismo en todos.' : hint}>{() => (
-        <Segmented<AccessoryConfig['decking'] | 'mixto'> label="Piso en todos los niveles" value={mixed ? 'mixto' : kinds[0] ?? a.decking}
-          onChange={(d) => d !== 'mixto' && all(d)} options={DECKS} />
+        <div className="deck-seg">
+          <Segmented<AccessoryConfig['decking'] | 'mixto'> label="Piso en todos los niveles" value={mixed ? 'mixto' : kinds[0] ?? a.decking}
+            onChange={(d) => d !== 'mixto' && all(d)} options={DECKS} />
+        </div>
       )}</Field>
       {/* en cuántas piezas (tablillas) va el piso de cada nivel: opcional */}
       {withDeck > 0 && (
         <NumberStepper label="Cantidad de tablillas por nivel" value={a.deckSlats ?? 0} min={0} max={MAX_SLATS} step={1}
           onChange={(v) => updateAccessories({ deckSlats: v >= 1 ? v : undefined })}
-          hint={`${each(a.deckSlats ?? 0)}. Opcional: con 0, una por pallet.${planes.length > 1 ? ' Cada nivel puede llevar otra cantidad (abajo).' : ''}`} />
+          hint={`${each(a.deckSlats ?? 0)}. Opcional: con 0, ${kinds.some((k) => slatW(k)) ? 'las tablillas de chapa que entran a lo ancho (los otros pisos, una por pallet)' : 'una por pallet'}.${planes.length > 1 ? ' Cada nivel puede llevar otra cantidad (abajo).' : ''}`} />
       )}
+      {/* la tablilla de selectivo viene de 150 o de 200 de ancho (30 de alto); la ranurada, de pasarela, es de 205 × 50 */}
+      {kinds.includes('tablilla') && (
+        <Field label="Ancho de la tablilla" hint="Tablilla de selectivo de chapa, 30 mm de alto, de viga a viga.">{() => (
+          <Segmented label="Ancho de la tablilla" value={String(a.slatWidth ?? 200)} onChange={(v) => updateAccessories({ slatWidth: v === '150' ? 150 : undefined })}
+            options={[{ value: '150', label: '150 mm' }, { value: '200', label: '200 mm' }]} />
+        )}</Field>
+      )}
+      {kinds.includes('ranurada') && <p className="field__hint">Tablilla ranurada de pasarela: 205 × 50 mm, con ranuras de 25 × 175 cada 50 mm para que no se acumule nada y se pueda caminar.</p>}
       {/* la tablilla va arriba de la viga cajón o sigma (con ángulo, si se quiere); en la Z va metida en el escalón */}
       {withDeck > 0 && (() => {
         const zetas = planes.filter((lv) => (lv.beam ?? s.beam).kind === 'zeta').length
@@ -891,13 +910,13 @@ function DeckLevels({ s, hint }: { s: RackStructure; hint: string }) {
           {[...planes].map((lv, k) => ({ lv, k })).reverse().map(({ lv, k }) => (
             <div key={k} className={`deck-levels__item${kinds[k] !== 'none' ? ' is-on' : ''}`}>
               <div className="deck-levels__head"><span>Nivel {k + 1}{k === planes.length - 1 ? ' (arriba)' : ''}</span><small>{metros(lv.elevation)}</small></div>
-              <Segmented label={`Piso del nivel ${k + 1}`} value={kinds[k]} onChange={(d) => pick(k, d)} options={DECKS} />
+              <div className="deck-seg"><Segmented label={`Piso del nivel ${k + 1}`} value={kinds[k]} onChange={(d) => pick(k, d)} options={DECKS} /></div>
               {kinds[k] !== 'none' && (
                 <label className="deck-levels__slats">
                   <span>Tablillas</span>
                   <input type="number" inputMode="numeric" min={0} max={MAX_SLATS} step={1} value={levelSlats(a, k) || ''} placeholder="auto" aria-label={`Cantidad de tablillas del nivel ${k + 1}`}
                     onChange={(e) => { const v = Math.max(0, Math.min(MAX_SLATS, Math.round(Number(e.target.value) || 0))); setLevel(k, { slats: v === (a.deckSlats ?? 0) ? undefined : v }) }} />
-                  <small>{own[k]?.slats !== undefined ? each(levelSlats(a, k)) : `Como el resto · ${each(levelSlats(a, k)).toLowerCase()}`}</small>
+                  <small>{own[k]?.slats !== undefined ? each(levelSlats(a, k), kinds[k]) : `Como el resto · ${each(levelSlats(a, k), kinds[k]).toLowerCase()}`}</small>
                 </label>
               )}
             </div>

@@ -13,7 +13,7 @@ import type { BeamProfile } from '../../../shared/rack/types'
 import { m } from '../materials'
 import { cached } from './utils'
 
-type P = [number, number]
+export type P = [number, number]
 const SEG_ARC = 4
 
 /** Redondea las esquinas de una polilínea abierta con un radio. */
@@ -57,7 +57,7 @@ function offset(pts: P[], dist: number): P[] {
 }
 
 /** El contorno cerrado de una chapa doblada: `chain` es una cara de la chapa (mm) y el espesor va a su izquierda. */
-function sheetOutline(chain: P[], t: number, innerR = t): P[] {
+export function sheetOutline(chain: P[], t: number, innerR = t): P[] {
   const mid = fillet(offset(chain, t / 2), innerR + t / 2)
   return [...offset(mid, t / 2), ...offset(mid, -t / 2).reverse()]
 }

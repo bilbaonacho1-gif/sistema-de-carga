@@ -72,6 +72,11 @@ export function buildMaterials(s: RackStructure): MaterialLine[] {
   add({ code: 'PISO-MAD', group: 'Accesorios', qty: counts.deckWood, name: 'Entablillado de madera para nivel', detail: deckDetail })
   add({ code: 'PISO-MALLA', group: 'Accesorios', qty: counts.deckMesh, name: 'Piso de malla para nivel', detail: `${deckDetail} · ${cell}` })
   add({ code: 'PISO-CHAPA', group: 'Accesorios', qty: counts.deckSteel, name: 'Piso de chapa para nivel', detail: deckDetail })
+  // tablillas de chapa (planos «Tablillas picking» y «Tablilla ranurada pasarelas»): de viga a viga, de la profundidad del rack
+  const slatDetail = `Largo ${metros(config.depth)} (de viga a viga) · ${bySlats ? 'las elegidas para cada nivel' : 'las que entran a lo ancho de cada nivel'}`
+  add({ code: 'TABLILLA-150', group: 'Accesorios', qty: counts.deckSlat150, name: 'Tablilla de selectivo 150 × 30 (chapa)', detail: slatDetail })
+  add({ code: 'TABLILLA-200', group: 'Accesorios', qty: counts.deckSlat200, name: 'Tablilla de selectivo 200 × 30 (chapa)', detail: slatDetail })
+  add({ code: 'TABLILLA-RAN', group: 'Accesorios', qty: counts.deckSlatRan, name: 'Tablilla ranurada 205 × 50 (pasarela)', detail: `${slatDetail} · ranuras de 25 × 175 cada 50 mm` })
   add({ code: 'ANG-TABLILLA', group: 'Accesorios', qty: counts.slatAngles, name: 'Ángulo para tablillas', detail: 'Uno a lo largo de cada viga cajón o sigma con piso: sujeta la tablilla' })
   add({ code: 'TRAV-APOYO', group: 'Accesorios', qty: counts.palletSupports, name: 'Travesaño de apoyo de pallet', detail: acc.supportCount || acc.levels?.some((l) => l?.supports) ? 'Los elegidos para cada nivel, de viga a viga' : `${DESIGN_RULES.supportsPerPallet} por posición, de viga a viga` })
   return lines

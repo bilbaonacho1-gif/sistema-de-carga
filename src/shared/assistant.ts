@@ -11,6 +11,7 @@ import { addObject, newId } from './plan/edit'
 import type { Plan, SymbolKind } from './plan/types'
 import { DESIGN_RULES, OBJECT_COLORS } from './rack/technicalSpecs'
 import type { AccessoryConfig, FrameParts, RackConfiguration } from './rack/types'
+import { deckName } from './rack/levelAccessories'
 import { metros } from './units'
 
 const L = DESIGN_RULES.limits
@@ -218,6 +219,9 @@ export function parseOrder(text: string): Order {
   const deck = /pisos? de (madera|malla|chapa)|(entablillad)/.exec(t)
   const deckKind = deck?.[1] ?? (deck?.[2] ? 'madera' : undefined)
   if (deckKind) acc.decking = deckKind === 'madera' ? 'wood' : deckKind === 'malla' ? 'mesh' : 'steel'
+  // las tablillas de chapa: la ranurada (de pasarela) o la de selectivo
+  if (/tablillas? ranurad|pasarela/.test(t)) acc.decking = 'ranurada'
+  else if (/tablillas? (?:de )?(?:chapa|selectivo|picking)/.test(t)) acc.decking = 'tablilla'
   const beamColor = color(/vigas? (?:de color |color |en )?(roj\w*|naranj\w*|amarill\w*|azul\w*|gris\w*)/.exec(t)?.[1])
   if (beamColor) acc.beamColor = beamColor
   const up = /(?:parantes?|columnas?) (?:de color |color |en )?(roj\w*|naranj\w*|amarill\w*|azul\w*|gris\w*|galvaniz\w*)/.exec(t)?.[1]
@@ -297,7 +301,7 @@ export function describeOrder(o: Order): string[] {
     if (a.palletSupports) out.push('Travesaños de apoyo de pallet')
     if (a.topTies) out.push('Conectores superiores')
     if (a.crossBracing) out.push('Cruces de arriostramiento')
-    if (a.decking) out.push(`Piso de ${a.decking === 'wood' ? 'madera (entablillado)' : a.decking === 'mesh' ? 'malla' : 'chapa'} en los niveles`)
+    if (a.decking) out.push(`Piso de ${deckName(a.decking)} en los niveles`)
     if (a.beamColor) out.push(`Vigas color ${a.beamColor}`)
     if (a.uprightColor) out.push(`Parantes color ${a.uprightColor}`)
     if (a.protectorColor) out.push(`Protecciones color ${a.protectorColor}`)

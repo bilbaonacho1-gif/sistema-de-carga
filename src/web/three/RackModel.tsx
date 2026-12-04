@@ -6,7 +6,7 @@
  * únicamente las piezas nuevas (que entran animadas) y las existentes se reubican.
  * Cada bastidor usa su propia altura y cada módulo su largo de viga, niveles y viga.
  */
-import { levelBackMesh, levelDecking, levelSlats, levelSupportCount, levelSupports, meshByLevel, supportPositions } from '../../shared/rack/levelAccessories'
+import { deckThickness, levelBackMesh, levelDecking, levelPieces, levelSlats, slatPieceWidth, levelSupportCount, levelSupports, meshByLevel, supportPositions } from '../../shared/rack/levelAccessories'
 import { pieceDrag } from './pieceDrag'
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
@@ -17,6 +17,8 @@ import {
   basePlateGeometry, beamGeometry, bracingGeometry, connectorGeometry, boxCenter, boxesGeometry, loadGeometry, palletGeometry, protectorGeometry,
 } from './geometry/parts'
 import { kindBeamGeometry, slatDrop } from './geometry/beams'
+import { slatGeometry } from './geometry/slats'
+import { riendasBoltsGeometry, riendasGeometry } from './geometry/bracing'
 import { detailedBaseGeometry, detailedUprightGeometry, useDetailedParts } from './geometry/detailed'
 import { lightUprightGeometry, slotTexture, uprightGeometry } from './geometry/upright'
 import { boxMaterial, braceMaterial, loadCard, MATERIALS, m, paintHex, paintMaterial, perforatedMaterial, PICK_BLUE, STEEL_DECK, wireMeshMaterial } from './materials'
@@ -139,7 +141,9 @@ function Frame({ frame, row, structure, isNew, delay }: {
   const colGeo = (h: number) => (det ? detailedUprightGeometry(det, upright, h) : uprightGeometry(upright, h))
   const upGeo = light ? null : colGeo(frame.columns[0])
   const upGeoBack = light ? null : frame.columns[1] === frame.columns[0] ? upGeo : colGeo(frame.columns[1])
-  const braceGeo = bracingGeometry(upright, frame.height, config.depth, frame.diagonals, frame.horizontals)
+  // las riendas: en el módulo, con los dobleces redondeados y sus bulones; con muchos racks, livianas
+  const braceGeo = light ? bracingGeometry(upright, frame.height, config.depth, frame.diagonals, frame.horizontals) : riendasGeometry(upright, frame.height, config.depth, frame.diagonals, frame.horizontals, true)
+  const boltGeo = light ? null : riendasBoltsGeometry(upright, frame.height, config.depth, frame.diagonals, frame.horizontals)
   const plateGeo = det ? detailedBaseGeometry(det, upright) : basePlateGeometry(upright)
   const last = row.frames.length - 1
   const isEnd = frame.index === 0 || frame.index === last
@@ -183,6 +187,7 @@ function Frame({ frame, row, structure, isNew, delay }: {
         )
       })}
       <mesh geometry={braceGeo} material={brMat} castShadow {...pickUp} />
+      {boltGeo && <mesh geometry={boltGeo} material={MATERIALS.galvanized} />}
       {/* las bases del pórtico: una por columna (alguna puede faltar) */}
       {frame.bases[0] && <mesh geometry={plateGeo} material={MATERIALS.painted} />}
       {frame.bases[1] && <mesh geometry={plateGeo} material={MATERIALS.painted} position={[0, 0, -D]} rotation-y={Math.PI} />}
@@ -257,6 +262,8 @@ function Module({ mod, structure: whole, pallets, slots, isNew, delay, prevLevel
   useEffect(() => { firstRender.current = false }, [])
   const mounting = firstRender.current
   const { config, accessories: acc, pallet } = structure
+  // con muchos racks juntos, las tablillas van sin ranuras ni dobleces
+  const lightDeck = useContext(LightModel)
   const W = m(mod.width)
   const D = m(config.depth)
   const levelDelay = (lv: LevelLayout) => (mounting ? 0 : Math.max(0, lv.index - prevLevels) * 0.15)
@@ -285,6 +292,16 @@ function Module({ mod, structure: whole, pallets, slots, isNew, delay, prevLevel
                     <planeGeometry args={[pitch - gap, D - 0.02]} />
                   </mesh>
                 ))
+              }
+              // tablillas de chapa (selectivo o ranurada): de su medida, de viga a viga, las que entran a lo ancho o las elegidas
+              const kind = levelDecking(acc, plane)
+              if (kind === 'tablilla' || kind === 'ranurada') {
+                const wMm = slatPieceWidth(acc, kind), count = levelPieces(acc, plane, mod.width, mod.palletsPerModule)
+                const geo = slatGeometry(kind, wMm, (Dz * 1000), !lightDeck)
+                const pitch = W / count, sx = Math.min(1, (pitch - 0.002) / m(wMm))
+                return <>{angle}{Array.from({ length: count }, (_, i) => (
+                  <mesh key={i} geometry={geo} material={MATERIALS.galvanized} position={[pitch * (i + 0.5), -drop, -D / 2]} scale={[sx, 1, 1]} receiveShadow castShadow />
+                ))}</>
               }
               const mat = levelDecking(acc, plane) === 'wood' ? MATERIALS.wood : STEEL_DECK
               // una sola pieza de punta a punta o, si se eligió la cantidad, esa cantidad de piezas una al lado de la otra
@@ -347,7 +364,7 @@ function Module({ mod, structure: whole, pallets, slots, isNew, delay, prevLevel
         const plane = mod.levels.slice(0, p.level).filter((l) => l.hasBeam).length
         // el pallet apoya arriba del piso (en la viga Z el piso va metido en el escalón: apoya casi al ras)
         const pb = lv.hasBeam ? mod.levels.filter((l) => l.hasBeam)[plane]?.beam ?? mod.beam : mod.beam
-        const deckLift = lv.hasBeam && levelDecking(acc, plane) !== 'none' ? Math.max(0, m(VISUAL.deck.thickness - slatDrop(pb))) : 0
+        const deckLift = lv.hasBeam && levelDecking(acc, plane) !== 'none' ? Math.max(0, m(deckThickness(levelDecking(acc, plane)) - slatDrop(pb))) : 0
         return (
           <Animated key={p.id} position={[m(p.x - mod.xStart), m(p.elevation) + deckLift, -D / 2]} appear="drop" delay={d} duration={0.45}>
             <PalletLoad structure={structure} loadHeight={lv.loadHeight} plane={lv.hasBeam ? plane : -1} slot={p.slot} shelf={lv.manual ? { width: mod.width } : undefined}

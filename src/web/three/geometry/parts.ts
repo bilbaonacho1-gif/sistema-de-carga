@@ -4,45 +4,18 @@
  */
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import { DESIGN_RULES, VISUAL } from '../../../shared/rack/technicalSpecs'
+import { VISUAL } from '../../../shared/rack/technicalSpecs'
 import type { BeamProfile, PalletType, UprightProfile } from '../../../shared/rack/types'
 import { COLORS, m } from '../materials'
+import { riendasGeometry } from './bracing'
 import { customBeamGeometry } from './custom'
 import { box, cached, hexNut, merge, paint } from './utils'
 
 const store = new Map<string, THREE.BufferGeometry>()
 
-/* ---------- Bastidor: travesaños + diagonales en zigzag ---------- */
+/* ---------- Bastidor: las riendas (horizontales y diagonales en zigzag), ver bracing.ts ---------- */
 export function bracingGeometry(profile: UprightProfile, heightMm: number, depthMm: number, diagonals?: number, horizontals = 2) {
-  return cached(store, `brace-${profile.id}:${profile.faceWidth}x${profile.depth}x${profile.thickness}-${heightMm}-${depthMm}-${diagonals ?? 'a'}-${horizontals}`, () => {
-    const d = m(profile.depth)
-    const D = m(depthMm)
-    const bw = m(VISUAL.brace.width)
-    const bt = m(VISUAL.brace.thickness)
-    // los extremos entran 3 cm dentro de la C de cada parante
-    const z1 = -(d - 0.03)
-    const z2 = -(D - d + 0.03)
-    const y0 = 0.15
-    const y1 = m(heightMm) - 0.15
-    // las riendas del pórtico: las diagonales en zigzag (las que diga el pórtico, o las de la regla) y las horizontales
-    const n = diagonals ?? Math.max(2, Math.round((heightMm - 300) / DESIGN_RULES.diagonalPitch))
-    const ys = Array.from({ length: n + 1 }, (_, i) => y0 + ((y1 - y0) * i) / Math.max(1, n))
-
-    const bar = (za: number, ya: number, zb: number, yb: number) => {
-      const dz = zb - za
-      const dy = yb - ya
-      const len = Math.hypot(dz, dy)
-      return box([0, (ya + yb) / 2, (za + zb) / 2], [bw, bt, len], new THREE.Euler(Math.atan2(-dy, dz), 0, 0))
-    }
-    // horizontales: la primera abajo, la segunda arriba y las demás repartidas entre medio
-    const hy = horizontals <= 0 ? [] : horizontals === 1 ? [y0] : Array.from({ length: horizontals }, (_, i) => y0 + ((y1 - y0) * i) / (horizontals - 1))
-    const parts = hy.map((y) => bar(z1, y, z2, y))
-    for (let i = 0; i < n; i++)
-      parts.push(i % 2 === 0 ? bar(z1, ys[i], z2, ys[i + 1]) : bar(z2, ys[i], z1, ys[i + 1]))
-    // un pórtico sin ninguna rienda: una pieza mínima invisible para no romper el dibujo
-    if (!parts.length) parts.push(box([0, -1, 0], [0.001, 0.001, 0.001]))
-    return merge(parts)
-  })
+  return riendasGeometry(profile, heightMm, depthMm, diagonals, horizontals, false)
 }
 
 /* ---------- Base de la columna (planos «BASES 90 - 110 - 130» y «UNION BASE PATA») ---------- */

@@ -9,7 +9,7 @@
  * Los módulos vecinos comparten el pórtico del medio, que toma la altura mayor.
  */
 import { loadAt, manualAt, palletKg, palletOff, stackBoxes } from './load'
-import { levelBackMesh, levelDecking, levelSlats, levelSupportCount, levelSupports, MAX_SLATS, MAX_SUPPORTS, meshByLevel, sanitizeLevels } from './levelAccessories'
+import { DECK_KINDS, levelBackMesh, levelDecking, levelPieces, levelSupportCount, levelSupports, MAX_SLATS, MAX_SUPPORTS, meshByLevel, sanitizeLevels } from './levelAccessories'
 import { buildMaterials } from './bom'
 import {
   BEAM_PROFILES, DEFAULT_ACCESSORIES, DESIGN_RULES, OFFICIAL_REFERENCE, PAINT_COLORS, PALLET_TYPES, UPRIGHT_PROFILES,
@@ -64,7 +64,7 @@ function sanitizeAccessories(a: Partial<AccessoryConfig> | undefined): Accessory
     topTies: !!x.topTies,
     crossBracing: !!x.crossBracing,
     capacitySigns: !!x.capacitySigns,
-    decking: ['none', 'wood', 'mesh', 'steel'].includes(x.decking) ? x.decking : 'none',
+    decking: DECK_KINDS.includes(x.decking) ? x.decking : 'none',
     palletSupports: !!x.palletSupports,
     protectorType: ['angulo', 'u', 'poste', 'bajo'].includes(x.protectorType) ? x.protectorType : DEFAULT_ACCESSORIES.protectorType,
     guardrailType: ['baranda', 'arco'].includes(x.guardrailType) ? x.guardrailType : DEFAULT_ACCESSORIES.guardrailType,
@@ -73,6 +73,7 @@ function sanitizeAccessories(a: Partial<AccessoryConfig> | undefined): Accessory
     levels: sanitizeLevels(x.levels),
     ...(Number.isFinite(x.deckSlats) && (x.deckSlats as number) >= 1 ? { deckSlats: Math.min(MAX_SLATS, Math.round(x.deckSlats as number)) } : {}),
     ...(x.slatAngle ? { slatAngle: true } : {}),
+    ...(x.slatWidth === 150 ? { slatWidth: 150 as const } : {}),
     ...(Number.isFinite(x.supportCount) && (x.supportCount as number) >= 1 ? { supportCount: Math.min(MAX_SUPPORTS, Math.round(x.supportCount as number)) } : {}),
     rowSigns: !!x.rowSigns,
     floorGuide: !!x.floorGuide,
@@ -534,15 +535,17 @@ export function calculateRackStructure(
   const pairs = layout.backToBack ? Math.floor(layout.rows / 2) : 0
   const beamCount = allModules.reduce((n, mod) => n + mod.levels.filter((l) => l.hasBeam).length * rules.beamsPerLevel(), 0)
   // lo de cada nivel de vigas: cuántas posiciones llevan cada piso y travesaños, y cuántas mallas de un nivel
-  const byLevel = { wood: 0, mesh: 0, steel: 0, supports: 0, meshPanels: 0, angles: 0 }
+  const byLevel = { wood: 0, mesh: 0, steel: 0, slat150: 0, slat200: 0, ranurada: 0, supports: 0, meshPanels: 0, angles: 0 }
   const rowAcc = acc
   for (const mod of allModules)
     mod.levels.filter((l) => l.hasBeam).forEach((lv, plane) => {
       // cada módulo con sus accesorios (los de la fila, o los de su módulo del proyecto)
       const acc = mod.own?.accessories ?? rowAcc
       const d = levelDecking(acc, plane)
-      // el piso va en las piezas que se eligieron para el nivel; si no, una por pallet
-      if (d !== 'none') byLevel[d] += levelSlats(acc, plane) || mod.palletsPerModule
+      // el piso va en las piezas que se eligieron para el nivel; si no, las tablillas que entran a lo ancho, o una por pallet
+      const n = levelPieces(acc, plane, mod.width, mod.palletsPerModule)
+      if (d === 'tablilla') byLevel[acc.slatWidth === 150 ? 'slat150' : 'slat200'] += n
+      else if (d !== 'none') byLevel[d] += n
       // el ángulo que sujeta la tablilla: en las dos vigas del nivel (la Z no lo lleva: la tablilla va en el escalón)
       if (d !== 'none' && acc.slatAngle && (lv.beam ?? mod.beam).kind !== 'zeta') byLevel.angles += 2
       // travesaños: los que se eligieron para el nivel; si no, dos por pallet
@@ -570,8 +573,9 @@ export function calculateRackStructure(
     crossBraces: acc.crossBracing ? layout.rows * Math.max(1, Math.ceil(totalModules / R.modulesPerCrossBrace)) : 0,
     capacitySigns: acc.capacitySigns ? layout.rows * totalModules : 0,
     // piso y travesaños: nivel por nivel (cada nivel puede tener lo suyo)
-    deckPanels: byLevel.wood + byLevel.mesh + byLevel.steel,
+    deckPanels: byLevel.wood + byLevel.mesh + byLevel.steel + byLevel.slat150 + byLevel.slat200 + byLevel.ranurada,
     deckWood: byLevel.wood, deckMesh: byLevel.mesh, deckSteel: byLevel.steel, slatAngles: byLevel.angles,
+    deckSlat150: byLevel.slat150, deckSlat200: byLevel.slat200, deckSlatRan: byLevel.ranurada,
     palletSupports: byLevel.supports,
     // una malla por módulo y por fila, en la cara de atrás; o, si se eligió nivel por nivel, una por nivel
     backMesh: !meshByLevel(acc) && acc.backMesh ? layout.rows * totalModules : 0,
