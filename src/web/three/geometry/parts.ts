@@ -132,9 +132,10 @@ export function connectorGeometry(side: 1 | -1, profile: UprightProfile, beam: B
     if (beam.kind === 'sigma' && !beam.shape) return sigmaClaw(side, profile, beam, color)
     const e = 0.005
     const H = m(VISUAL.connectorHeight)
-    // garra normal: asoma 26 arriba de la viga y baja (como la del plano); tope: la misma corrida dos ranuras
-    // para arriba, así sube desde la viga y frena el pallet. Las uñas van cada 75, como las ranuras de la columna.
-    const y0 = (claw === 'tope' ? 0.15 : 0) + 0.026 - H
+    // garra normal: centrada en la viga (asoma lo mismo arriba que abajo, sea cual sea el alto de la viga);
+    // tope: la misma corrida dos ranuras para arriba, así sube desde la viga y frena el pallet.
+    // Las uñas van cada 75, como las ranuras de la columna.
+    const y0 = (claw === 'tope' ? 0.15 : 0) - m(beam.height) / 2 - H / 2
     const top = y0 + H
     const width = m(profile.faceWidth) / 2 - m(VISUAL.holes.grooveHalfBase) - 0.002 + e
     const bd = m(beam.depth)

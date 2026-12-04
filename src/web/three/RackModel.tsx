@@ -294,7 +294,8 @@ function Module({ mod, structure: whole, pallets, slots, isNew, delay, prevLevel
               if (kind === 'tablilla' || kind === 'ranurada') {
                 const wMm = slatPieceWidth(acc, kind), count = levelPieces(acc, plane, mod.width, mod.palletsPerModule)
                 const geo = slatGeometry(kind, wMm, (Dz * 1000), !lightDeck)
-                const pitch = W / count, sx = Math.min(1, (pitch - 0.002) / m(wMm))
+                // pegadas entre sí (encastran una con otra): reparten el ancho de la viga, sin huecos
+                const pitch = W / count, sx = Math.max(0.5, (pitch - 0.0005) / m(wMm))
                 return <>{angle}{Array.from({ length: count }, (_, i) => (
                   <mesh key={i} geometry={geo} material={MATERIALS.galvanized} position={[pitch * (i + 0.5), -drop, -D / 2]} scale={[sx, 1, 1]} receiveShadow castShadow />
                 ))}</>
@@ -303,7 +304,7 @@ function Module({ mod, structure: whole, pallets, slots, isNew, delay, prevLevel
               // una sola pieza de punta a punta o, si se eligió la cantidad, esa cantidad de piezas una al lado de la otra
               if (n < 2) return <>{angle}<mesh material={mat} position={[W / 2, t / 2 - drop, -D / 2]} receiveShadow><boxGeometry args={[W - 0.02, t, Dz]} /></mesh></>
               // separadas: cada tablilla se ve por su lado (también mirando de arriba)
-              const pitch = (W - 0.02) / n, gap = Math.max(0.02, Math.min(0.06, pitch * 0.22))
+              const pitch = (W - 0.02) / n, gap = 0.004
               return <>{angle}{Array.from({ length: n }, (_, i) => (
                 <mesh key={i} material={mat} position={[0.01 + pitch * (i + 0.5), t / 2 - drop, -D / 2]} receiveShadow castShadow><boxGeometry args={[pitch - gap, t, Dz]} /></mesh>
               ))}</>
