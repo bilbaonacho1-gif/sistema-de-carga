@@ -141,10 +141,10 @@ describe('piezas propias de un rack', () => {
   it('la estructura usa las piezas del rack (largo, perfil y altura de cada viga)', async () => {
     const { placementStructure } = await import('./depot')
     const { DEFAULT_CONFIGURATION } = await import('../rack/technicalSpecs')
-    const s = placementStructure(DEFAULT_CONFIGURATION, rack({ beamLength: 1800, beamId: 'V160', uprightId: 'P120' }))
+    const s = placementStructure(DEFAULT_CONFIGURATION, rack({ beamLength: 1800, beamId: 'V176', uprightId: 'P120' }))
     expect(s.config.width).toBe(1800)
     expect(s.upright.id).toBe('P120')
-    expect(s.rows[0].modules[0].beam.id).toBe('V160')
+    expect(s.rows[0].modules[0].beam.id).toBe('V176')
   })
 })
 
@@ -167,7 +167,7 @@ describe('una pieza sola de un rack', () => {
     const { placementStructure } = await import('./depot')
     const { DEFAULT_CONFIGURATION } = await import('../rack/technicalSpecs')
     const tall = placementStructure(DEFAULT_CONFIGURATION, rack({ modules: 3, frameHeights: { 1: 8000 } }))
-    expect(tall.rows[0].frames.find((f) => f.key === 1)!.height).toBe(8000)
+    expect(tall.rows[0].frames.find((f) => f.key === 1)!.height).toBe(8025) // columnas cada 75
     expect(tall.rows[0].frames.find((f) => f.key === 2)!.height).toBe(DEFAULT_CONFIGURATION.height)
     const low = placementStructure(DEFAULT_CONFIGURATION, rack({ modules: 3, frameHeights: { 1: 500 } }))
     const top = low.rows[0].modules[0].levels.filter((l) => l.hasBeam).pop()!
@@ -191,13 +191,13 @@ describe('lista de materiales con piezas propias en un rack', () => {
     const { placementStructure } = await import('./depot')
     const { DEFAULT_CONFIGURATION } = await import('../rack/technicalSpecs')
     const plain = placementStructure(DEFAULT_CONFIGURATION, rack({ modules: 4 }))
-    const own = placementStructure(DEFAULT_CONFIGURATION, rack({ modules: 4, mods: { 1: { width: 1800 }, 2: { beamId: 'V160' } }, frameHeights: { 0: 8000 } }))
+    const own = placementStructure(DEFAULT_CONFIGURATION, rack({ modules: 4, mods: { 1: { width: 1800 }, 2: { beamId: 'V176' } }, frameHeights: { 0: 8000 } }))
     const vigas = (s: typeof own) => s.materials.filter((m) => m.code.startsWith('VIGA-'))
     const basts = (s: typeof own) => s.materials.filter((m) => m.code.startsWith('COL-'))
     expect(vigas(plain)).toHaveLength(1)
     expect(vigas(own)).toHaveLength(3)                       // la de siempre, la corta y la de otro perfil
     expect(vigas(own).some((m) => m.code.includes('-1800'))).toBe(true)
-    expect(vigas(own).some((m) => m.code.includes('V160'))).toBe(true)
+    expect(vigas(own).some((m) => m.code.includes('V176'))).toBe(true)
     // no se pierden ni se duplican vigas: la cantidad total es la misma
     const total = (s: typeof own) => vigas(s).reduce((n, m) => n + m.qty, 0)
     expect(total(own)).toBe(total(plain))
@@ -287,7 +287,7 @@ describe('el pórtico por sus piezas: columnas, bases y riendas', () => {
     const f = (k: number) => s.rows[0].frames.find((x) => x.key === k)!
     expect([f(0).diagonals, f(1).diagonals, f(2).diagonals, f(3).diagonals]).toEqual([d0 + 2, d0 + 2, d0, d0 + 2])
     // la columna de atrás más alta va en todos (también en el que tiene sus propias riendas)
-    expect(s.rows[0].frames.every((x) => x.columns[0] === h && x.columns[1] === h + 1000)).toBe(true)
+    expect(s.rows[0].frames.every((x) => x.columns[0] === h && x.columns[1] === h + 1050)).toBe(true) // 7000 → 7050 (cada 75)
     expect(s.counts.diagonals).toBe(plain.counts.diagonals + 2 * 3)
   })
   it('módulo inicial y adicional: el inicial lleva 2 pórticos y el adicional suma 1, y juntos dan la fila entera', async () => {

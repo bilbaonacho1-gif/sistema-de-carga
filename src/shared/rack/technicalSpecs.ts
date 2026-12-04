@@ -48,7 +48,7 @@ export const UPRIGHT_PROFILES: UprightProfile[] = [
   { id: 'P120', name: 'Columna T-130', faceWidth: 130.6, depth: 64, thickness: 2.5, maxFrameLoad: 24_000 },
 ]
 
-/** Capacidad por PAR de vigas (un plano de carga) de las cajón de siempre (100, 120, 140 y 160 mm): de acá salen las demás alturas. */
+/** Capacidad por PAR de vigas (un plano de carga) por alto de cajón (tabla de referencia): de acá salen las alturas reales por proporción. */
 const CAJON_TABLE: Record<number, number[]> = {
   100: [2_600, 2_000, 1_600, 1_200],
   120: [3_400, 3_000, 2_500, 2_000],
@@ -70,8 +70,8 @@ function capacityByHeight(h: number, factor = 1): BeamProfile['capacityBySpan'] 
   })
 }
 
-/** Alto de la viga cajón: de 7 a 22 cm, al milímetro (la máquina la regulan a mano). */
-export const CAJON_RANGE = { min: 70, max: 220 } as const
+/** Altos de la viga cajón (Sistemas de Carga las hace de 158 y de 176): se elige a mano cuál va. */
+export const CAJON_HEIGHTS = [158, 176] as const
 /** Ancho de la viga cajón (plano «Vigas cajón conformadas»: dos C de 28). */
 export const CAJON_DEPTH = 56
 /** Alto del cuerpo de la viga Z, hasta el ala donde apoya la tablilla (plano «Vigas zetas»). */
@@ -79,8 +79,8 @@ export const ZETA_BODY = 68
 
 /**
  * Vigas de Sistemas de Carga:
- *  - cajón conformada (plano «Vigas cajón conformadas»): 56 de ancho y de 7 a 22 cm de alto, al milímetro
- *    (el alto lo regulan a mano en la máquina; las de 100, 120, 140 y 160 son las que elige el automático);
+ *  - cajón conformada (plano «Vigas cajón conformadas»): 56 de ancho y 158 o 176 de alto, a elección
+ *    (la automática toma la más liviana de las dos que alcanza);
  *  - sigma (plano «Vigas sigma»): largueros V3, V2 y V1 de 100, 130 y 159 de alto × 55, abiertos hacia
  *    adentro del rack, con garras de 220; la tablilla va arriba;
  *  - Z (plano «Vigas zetas»): 30 de ancho, cuerpo de 68 y arriba el ángulo que sube del lado del pasillo:
@@ -88,10 +88,7 @@ export const ZETA_BODY = 68
  * (Las capacidades son ILUSTRATIVAS.)
  */
 export const BEAM_PROFILES: BeamProfile[] = [
-  ...Array.from({ length: CAJON_RANGE.max - CAJON_RANGE.min + 1 }, (_, k) => CAJON_RANGE.min + k).map((h): BeamProfile => ({
-    id: `V${h}`, name: `Viga cajón ${h} × ${CAJON_DEPTH}`, height: h, depth: CAJON_DEPTH, kind: 'cajon',
-    capacityBySpan: capacityByHeight(h), ...(CAJON_TABLE[h] ? {} : { noAuto: true }),
-  })),
+  ...CAJON_HEIGHTS.map((h): BeamProfile => ({ id: `V${h}`, name: `Viga cajón ${h} × ${CAJON_DEPTH}`, height: h, depth: CAJON_DEPTH, kind: 'cajon', capacityBySpan: capacityByHeight(h) })),
   ...([[100, 'V3'], [130, 'V2'], [159, 'V1']] as const).map(([h, v]): BeamProfile => ({ id: `S${h}`, name: `Viga sigma ${h} × 55 (larguero ${v})`, height: h, depth: 55, kind: 'sigma', capacityBySpan: capacityByHeight(h, 0.85), noAuto: true })),
   ...([[96, 'tablilla'], [83, 'madera']] as const).map(([h, w]): BeamProfile => ({ id: `Z${h}`, name: `Viga Z ${h} × 30 (ángulo para ${w})`, height: h, depth: 30, kind: 'zeta', capacityBySpan: capacityByHeight(h, 0.8), noAuto: true })),
 ]
@@ -111,6 +108,8 @@ export const DESIGN_RULES = {
   firstBeamWithoutFloor: 200,
   /** Los largueros se enganchan cada este paso (perforación del parante). */
   holePitch: 50,
+  /** Las columnas se hacen de alturas que cambian cada este paso (plano «PATAS»: ranuras cada 75). */
+  columnStep: 75,
   /** Altura máxima de carga dibujada sobre un pallet. */
   maxLoadHeight: 1_600,
   minLoadHeight: 250,

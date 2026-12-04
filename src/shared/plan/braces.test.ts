@@ -26,11 +26,11 @@ describe('arriostres sobre el pasillo', () => {
   it('cada columna del pórtico del arriostre puede tener su alto: una más baja y la otra más alta', () => {
     const one = setColumnHeight(setColumnHeight(a, 1, 'front', 8000), 1, 'back', 6500)
     const f = placementStructure(DEFAULT_CONFIGURATION, one).frames.find((x) => x.key === 1)!
-    expect(f.columns).toEqual([8000, 6500])
+    expect(f.columns).toEqual([8025, 6525]) // columnas cada 75, para arriba
     // los demás pórticos no cambian
     expect(placementStructure(DEFAULT_CONFIGURATION, one).frames.find((x) => x.key === 2)!.columns).toEqual([DEFAULT_CONFIGURATION.height, DEFAULT_CONFIGURATION.height])
     // y cambiar una sola deja la otra como estaba
-    expect(placementStructure(DEFAULT_CONFIGURATION, setColumnHeight(one, 1, 'back', 7000)).frames.find((x) => x.key === 1)!.columns).toEqual([8000, 7000])
+    expect(placementStructure(DEFAULT_CONFIGURATION, setColumnHeight(one, 1, 'back', 7000)).frames.find((x) => x.key === 1)!.columns).toEqual([8025, 7050])
   })
   it('va de borde a borde cruzando el pasillo y suma en la lista de materiales', () => {
     const e = braceEnds([a, b], { id: 'x', a: { rack: 'a', frame: 1 }, b: { rack: 'b', frame: 1 } }, size)!

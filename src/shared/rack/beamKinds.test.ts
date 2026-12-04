@@ -5,28 +5,21 @@ import { BEAM_PROFILES, DEFAULT_CONFIGURATION } from './technicalSpecs'
 const base = { ...DEFAULT_CONFIGURATION, height: 6000, levels: 3, floorStorage: true, sections: [] }
 
 describe('tipos de viga de Sistemas de Carga', () => {
-  it('la cajón va de 7 a 22 cm, al milímetro, y siempre de 56 de ancho; además hay sigma y Z', () => {
-    const cajon = BEAM_PROFILES.filter((b) => b.kind === 'cajon').map((b) => b.height)
-    expect(cajon[0]).toBe(70)
-    expect(cajon[cajon.length - 1]).toBe(220)
-    expect(cajon).toHaveLength(151)
-    expect(BEAM_PROFILES.find((b) => b.id === 'V127')?.depth).toBe(56)
+  it('la cajón se hace de 158 o de 176, siempre de 56 de ancho; además hay sigma y Z', () => {
+    const cajon = BEAM_PROFILES.filter((b) => b.kind === 'cajon')
+    expect(cajon.map((b) => [b.id, b.height, b.depth])).toEqual([['V158', 158, 56], ['V176', 176, 56]])
     expect(BEAM_PROFILES.some((b) => b.kind === 'sigma')).toBe(true)
     expect(BEAM_PROFILES.some((b) => b.kind === 'zeta')).toBe(true)
   })
-  it('los proyectos guardados siguen eligiendo la misma viga (V100 … V160)', () => {
-    for (const id of ['V100', 'V120', 'V140', 'V160']) expect(BEAM_PROFILES.find((b) => b.id === id)?.kind).toBe('cajon')
+  it('la elección automática toma la cajón más liviana que alcanza; las viejas (V100 … V160) vuelven a automática', () => {
+    for (const w of [300, 800, 1500, 2500]) expect(['V158', 'V176']).toContain(calculateRackStructure({ ...base, palletWeight: w }).beam.id)
+    expect(calculateRackStructure({ ...base, palletWeight: 300 }).beam.id).toBe('V158')
+    expect(calculateRackStructure({ ...base, beamId: 'V120' }).config.beamId).toBe('auto')
   })
-  it('la elección automática sigue entre las cajón de siempre', () => {
-    for (const w of [300, 800, 1500, 2500]) {
-      const s = calculateRackStructure({ ...base, palletWeight: w })
-      expect(['V100', 'V120', 'V140', 'V160']).toContain(s.beam.id)
-    }
-  })
-  it('una cajón de cualquier alto (por ejemplo 127 mm, la del plano) se puede elegir a mano', () => {
-    const s = calculateRackStructure({ ...base, beamId: 'V127' })
-    expect(s.beam.height).toBe(127)
-    expect(s.materials.some((m) => m.name.includes('cajón 127'))).toBe(true)
+  it('las dos cajón se eligen a mano', () => {
+    const s = calculateRackStructure({ ...base, beamId: 'V176' })
+    expect(s.beam.height).toBe(176)
+    expect(s.materials.some((m) => m.name.includes('cajón 176'))).toBe(true)
   })
   it('las Z son las del plano: 30 de ancho, con ángulo para tablilla (96) o para madera (83)', () => {
     const z = BEAM_PROFILES.filter((b) => b.kind === 'zeta')
@@ -34,7 +27,7 @@ describe('tipos de viga de Sistemas de Carga', () => {
   })
   it('el ángulo para tablillas va en las cajón y sigma con piso, no en la Z', () => {
     const acc = { ...DEFAULT_CONFIGURATION.accessories, decking: 'wood' as const, slatAngle: true }
-    const cajon = calculateRackStructure({ ...base, beamId: 'V120', accessories: acc })
+    const cajon = calculateRackStructure({ ...base, beamId: 'V158', accessories: acc })
     const planes = cajon.rows[0].modules[0].levels.filter((l) => l.hasBeam).length
     expect(cajon.materials.find((m) => m.code === 'ANG-TABLILLA')?.qty).toBe(cajon.rows.length * cajon.rows[0].modules.length * planes * 2)
     const z = calculateRackStructure({ ...base, beamId: 'Z96', accessories: acc })

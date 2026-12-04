@@ -90,7 +90,7 @@ describe('tramos con medidas distintas', () => {
     expect(s.modules.map((m) => m.width)).toEqual([2700, 2700, 1800])
     expect(s.modules.map((m) => m.levels.length)).toEqual([3, 3, 5])
     // el bastidor compartido entre tramos toma la altura mayor
-    expect(s.frames.map((f) => f.height)).toEqual([6000, 6000, 8000, 8000])
+    expect(s.frames.map((f) => f.height)).toEqual([6000, 6000, 8025, 8025]) // columnas cada 75
     expect(s.config.height).toBe(8000)
   })
 
@@ -107,7 +107,7 @@ describe('tramos con medidas distintas', () => {
     const s = calculateRackStructure(tramos)
     const codes = s.materials.map((l) => l.code)
     expect(codes).toContain('COL-P80-6000')
-    expect(codes).toContain('COL-P80-8000')
+    expect(codes).toContain('COL-P80-8025')
     expect(s.materials.find((l) => l.code.startsWith('VIGA-') && l.code.endsWith('-1800'))?.qty).toBe(8)
   })
 })
@@ -120,8 +120,8 @@ describe('pallet, perfiles y accesorios', () => {
   })
 
   it('respeta el parante y la viga elegidos a mano y avisa si no alcanzan', () => {
-    const s = calculateRackStructure(cfg({ beamId: 'V100', uprightId: 'P120' }))
-    expect(s.beam.id).toBe('V100')
+    const s = calculateRackStructure(cfg({ beamId: 'V158', uprightId: 'P120', palletWeight: 2500 }))
+    expect(s.beam.id).toBe('V158')
     expect(s.upright.id).toBe('P120')
     expect(s.warnings.some((w) => w.code === 'beam-0' && w.level === 'validation')).toBe(true)
   })

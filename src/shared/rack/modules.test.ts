@@ -127,7 +127,7 @@ describe('módulos del proyecto (A, B, C…)', () => {
     const A = DEFAULT_CONFIGURATION
     // el del medio mide lo de B; los pórticos son 4 y los dos que lo sostienen suben a la altura de B
     expect(s.modules.map((m) => m.width)).toEqual([A.width, 1800, A.width])
-    expect(s.frames.map((f) => f.height)).toEqual([A.height, 8000, 8000, A.height])
+    expect(s.frames.map((f) => f.height)).toEqual([A.height, 8025, 8025, A.height])
     expect(s.modules[1].levels).toHaveLength(5)
     expect(s.modules[0].levels).toHaveLength(A.levels)
     // y lleva su carga y sus accesorios (no los de la fila)
@@ -341,7 +341,7 @@ describe('accesorios nivel por nivel', () => {
     expect(codes).toContain('MALLA-FONDO-NIVEL')
     // todos con malla menos el de arriba
     const t = calculateRackStructure({ ...base, accessories: { ...base.accessories, decking: 'mesh', levels: levels.map((_, i) => (i === top ? { decking: 'none' as const } : {})) } })
-    expect(t.counts.deckMesh).toBe(ppm * mods * (planes - 1))
+    expect(t.counts.deckMesh).toBe(mods * (planes - 1)) // una malla grande por nivel
     expect(t.counts.deckWood).toBe(0)
     // basura se ignora
     expect(calculateRackStructure({ ...base, accessories: { ...base.accessories, levels: [{ decking: 'oro' as 'wood' }] } }).config.accessories?.levels).toBeUndefined()

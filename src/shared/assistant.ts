@@ -9,7 +9,7 @@ import { ROOF_CLEARANCE } from './plan/checks'
 import type { LayoutOptions } from './plan/layout'
 import { addObject, newId } from './plan/edit'
 import type { Plan, SymbolKind } from './plan/types'
-import { BEAM_PROFILES, CAJON_RANGE, DESIGN_RULES, OBJECT_COLORS } from './rack/technicalSpecs'
+import { BEAM_PROFILES, CAJON_HEIGHTS, DESIGN_RULES, OBJECT_COLORS } from './rack/technicalSpecs'
 import type { AccessoryConfig, FrameParts, RackConfiguration } from './rack/types'
 import { deckName } from './rack/levelAccessories'
 import { metros } from './units'
@@ -64,7 +64,7 @@ export interface Order {
   beamAt?: { n: number; h: number }[]
   /** Los pórticos: riendas y alto de cada columna. */
   frame?: FrameParts
-  /** El tipo de viga: Z96 / Z83 (Z para tablilla o madera), S100…S159 (sigma), V70…V220 (cajón, alto a mano) o 'auto'. */
+  /** El tipo de viga: Z96 / Z83 (Z para tablilla o madera), S100…S159 (sigma), V158 / V176 (cajón) o 'auto'. */
   beamId?: string
 }
 
@@ -242,7 +242,7 @@ export function parseOrder(text: string): Order {
 
 /**
  * El tipo de viga que pide el texto: "vigas Z" (para tablilla; "para madera" → la Z83), "vigas sigma 130" (o v1/v2/v3),
- * "viga cajón de 15 cm" (el alto a mano, de 7 a 22 cm; en cm, mm o metros) o "viga automática". Devuelve el texto sin esa frase.
+ * "viga cajón de 16 cm" (la de 158 o la de 176, la más cercana; en cm, mm o metros) o "viga automática". Devuelve el texto sin esa frase.
  */
 function takeBeam(t: string): { id: string; rest: string } | null {
   const V = 'vigas?\\s*(?:en\\s+|tipo\\s+|de\\s+|perfil\\s+)?'
@@ -254,8 +254,10 @@ function takeBeam(t: string): { id: string; rest: string } | null {
   if (cj) {
     // "15" solo es en cm; "0,15 m" (lo que quedó de "15 cm") y "150" son mm
     const v = cj[1] ? num(cj[1]) : NaN
-    const h = Number.isNaN(v) ? 100 : Math.round(v < 1 ? v * 1000 : v < 30 ? v * 10 : v)
-    return { id: `V${clamp(h, CAJON_RANGE)}`, rest: t.replace(cj[0], ' ') }
+    const h = Number.isNaN(v) ? CAJON_HEIGHTS[0] : Math.round(v < 1 ? v * 1000 : v < 30 ? v * 10 : v)
+    // la más cercana de las que se hacen (158 o 176)
+    const near = [...CAJON_HEIGHTS].sort((a, b) => Math.abs(a - h) - Math.abs(b - h))[0]
+    return { id: `V${near}`, rest: t.replace(cj[0], ' ') }
   }
   if (new RegExp(`${V}automaticas?\\b|viga la que (?:elija|convenga)`).test(t)) return { id: 'auto', rest: t }
   return null

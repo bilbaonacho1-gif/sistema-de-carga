@@ -22,12 +22,15 @@ export const levelSlats = (acc: AccessoryConfig, plane: number): number => acc.l
 export const MAX_SLATS = 40
 /**
  * Cuántas piezas de piso lleva un nivel en un módulo de ese ancho: las que se eligieron; si no, las
- * tablillas de chapa que entran a lo ancho, y los otros pisos uno por pallet.
+ * tablillas de chapa que entran a lo ancho, la malla una sola (una malla grande por nivel) y los
+ * otros pisos uno por pallet.
  */
 export function levelPieces(acc: AccessoryConfig, plane: number, widthMm: number, palletsPerModule: number): number {
   const n = levelSlats(acc, plane)
   if (n) return n
-  const w = slatPieceWidth(acc, levelDecking(acc, plane))
+  const d = levelDecking(acc, plane)
+  if (d === 'mesh') return 1
+  const w = slatPieceWidth(acc, d)
   return w ? Math.max(1, Math.floor(widthMm / w)) : palletsPerModule
 }
 export const MAX_SUPPORTS = 30

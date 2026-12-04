@@ -353,7 +353,7 @@ function RackStep({ s }: { s: RackStructure }) {
       {/* el fondo estándar es 1 m: si este módulo tiene otro, se avisa y se vuelve con un toque */}
       <NumberStepper label="Profundidad del pórtico" meters value={config.depth} min={L.depth.min} max={L.depth.max} step={50} typedStep={10} slider onChange={(depth) => update({ depth })}
         hint={config.depth === DEFAULT_CONFIGURATION.depth ? `Estándar: ${mm(DEFAULT_CONFIGURATION.depth)}` : <><span className="late">No es el estándar ({mm(DEFAULT_CONFIGURATION.depth)}).</span> <button type="button" className="link-btn" onClick={() => update({ depth: DEFAULT_CONFIGURATION.depth })}>Poner {mm(DEFAULT_CONFIGURATION.depth)}</button></>} />
-      <NumberStepper label="Altura" meters value={config.height} min={L.height.min} max={L.height.max} step={100} typedStep={10} slider onChange={(height) => update({ height })}
+      <NumberStepper label="Altura" meters value={config.height} min={L.height.min} max={L.height.max} step={75} typedStep={75} slider onChange={(height) => update({ height })}
         hint={config.height > OFFICIAL_REFERENCE.maxHeight ? <span className="late">Supera los {mm(OFFICIAL_REFERENCE.maxHeight)} publicados.</span> : undefined} />
       {/* los niveles son los planos de vigas: el piso no cuenta (se dice "piso + 2 niveles") */}
       <Field label="Vigas (por módulo)" hint={config.loadKind === 'manual' ? undefined : <>Este módulo: <strong>{levelsLabel(config.levels, config.floorStorage)}</strong>. El piso no cuenta.</>}>{() => (
@@ -602,9 +602,9 @@ function FrameDefaults({ s }: { s: RackStructure }) {
           hint={d?.horizontals === undefined ? 'Las de siempre' : 'Elegidas'} />
       </div>
       <div className="own-fields">
-        <NumberStepper label="Columna de adelante" meters value={f.columns[0]} min={L.height.min} max={L.height.max} step={100} typedStep={10}
+        <NumberStepper label="Columna de adelante" meters value={f.columns[0]} min={L.height.min} max={L.height.max} step={75} typedStep={75}
           onChange={(frontHeight) => set({ frontHeight })} hint={d?.frontHeight === undefined ? 'El alto del rack' : 'Propia'} />
-        <NumberStepper label="Columna de atrás" meters value={f.columns[1]} min={L.height.min} max={L.height.max} step={100} typedStep={10}
+        <NumberStepper label="Columna de atrás" meters value={f.columns[1]} min={L.height.min} max={L.height.max} step={75} typedStep={75}
           onChange={(backHeight) => set({ backHeight })} hint={d?.backHeight === undefined ? 'El alto del rack' : 'Propia'} />
       </div>
       <p className="muted small">Una columna puede ser más alta que la otra, por ejemplo donde va un arriostre superior. La de adelante es la del lado del pasillo.</p>

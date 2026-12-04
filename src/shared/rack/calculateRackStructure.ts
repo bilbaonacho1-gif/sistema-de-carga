@@ -309,7 +309,7 @@ export function calculateRackStructure(
     if (!sec.spec) return null
     let o = ownBySpec.get(sec.spec)
     if (!o) {
-      const cfg = sanitizeConfiguration({ ...config, ...sec.spec, depth: config.depth, uprightId: config.uprightId, sections: [] })
+      const cfg = sanitizeConfiguration({ ...config, ...sec.spec, depth: config.depth, sections: [] })
       o = { cfg, pallet: palletOf(cfg) }
       ownBySpec.set(sec.spec, o)
     }
@@ -413,7 +413,10 @@ export function calculateRackStructure(
   // cada pórtico carga la suma de los niveles (cada uno con su peso)
   const moduleLoad = Math.max(...calcs.map((c) => c.planesTotal))
   const maxFrameLoad = totalModules > 1 ? moduleLoad : moduleLoad / 2
-  const forcedUpright = catalog.uprights.find((u) => u.id === config.uprightId)
+  // elegido a mano: el de la fila o, si algún módulo combinado pide otro, el más pesado de todos (el pórtico es compartido)
+  const forcedUpright = [config.uprightId, ...calcs.map((c) => c.cfg.uprightId)]
+    .map((id) => catalog.uprights.find((u) => u.id === id)).filter((u): u is UprightProfile => !!u)
+    .sort((a, b) => b.maxFrameLoad - a.maxFrameLoad)[0]
   let upright: UprightProfile, uprightOk: boolean
   if (forcedUpright) {
     upright = forcedUpright
@@ -432,9 +435,11 @@ export function calculateRackStructure(
     const top = c!.levels.filter((l) => l.hasBeam).pop()
     return top ? top.elevation + (top.beam ?? c!.beam).height + R.holePitch : 0
   }))
+  // las columnas se hacen de alturas cada 75 (ranuras del plano «PATAS»): la que pide el módulo, redondeada para arriba
+  const step = (h: number) => Math.min(R.limits.height.max, Math.ceil(h / R.columnStep) * R.columnStep)
   const frameHeight = (i: number) => {
     const own = config.frameHeights?.[i]
-    return own ? clamp(Math.round(own), Math.max(minFrameHeight(i), R.limits.height.min), R.limits.height.max) : autoFrameHeight(i)
+    return step(own ? clamp(Math.round(own), Math.max(minFrameHeight(i), R.limits.height.min), R.limits.height.max) : autoFrameHeight(i))
   }
   const rowLength = perModule.reduce((n, c) => n + c.sec.width, 0) + framesPerRow * uw
 
@@ -467,7 +472,7 @@ export function calculateRackStructure(
       const h = frameHeight(key), own = config.frameDefault || config.frameParts?.[key] ? { ...config.frameDefault, ...config.frameParts?.[key] } : undefined
       const count = (v: number | undefined, auto: number, max: number) => (Number.isFinite(v) ? clamp(Math.round(v as number), 0, max) : auto)
       // cada columna puede tener su alto (por ejemplo, una más alta para un arriostre superior), nunca por debajo de las vigas
-      const col = (v: number | undefined) => (Number.isFinite(v) && (v as number) > 0 ? clamp(Math.round(v as number), Math.max(minFrameHeight(key), R.limits.height.min), R.limits.height.max) : h)
+      const col = (v: number | undefined) => (Number.isFinite(v) && (v as number) > 0 ? step(clamp(Math.round(v as number), Math.max(minFrameHeight(key), R.limits.height.min), R.limits.height.max)) : h)
       const columns: [number, number] = [col(own?.frontHeight), col(own?.backHeight)]
       const low = Math.min(...columns)
       return {
