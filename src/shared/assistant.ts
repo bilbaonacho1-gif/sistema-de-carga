@@ -215,6 +215,7 @@ export function parseOrder(text: string): Order {
   if (/guia (en el |de )?piso|guias? para el auto/.test(t)) acc.floorGuide = true
   if (/travesan/.test(t)) acc.palletSupports = true
   if (/conectores? superior/.test(t)) acc.topTies = true
+  if (/conectores? (?:regulables? )?(?:a|de|con la) pared|atad\w* a la pared/.test(t)) acc.wallTies = true
   if (/cruces|arriostramiento/.test(t)) acc.crossBracing = true
   const deck = /pisos? de (madera|malla|chapa)|(entablillad)/.exec(t)
   const deckKind = deck?.[1] ?? (deck?.[2] ? 'madera' : undefined)
@@ -300,6 +301,7 @@ export function describeOrder(o: Order): string[] {
     if (a.floorGuide) out.push('Guía en el piso')
     if (a.palletSupports) out.push('Travesaños de apoyo de pallet')
     if (a.topTies) out.push('Conectores superiores')
+    if (a.wallTies) out.push('Conectores a pared')
     if (a.crossBracing) out.push('Cruces de arriostramiento')
     if (a.decking) out.push(`Piso de ${deckName(a.decking)} en los niveles`)
     if (a.beamColor) out.push(`Vigas color ${a.beamColor}`)

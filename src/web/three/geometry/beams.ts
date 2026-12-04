@@ -1,14 +1,14 @@
 /**
  * Las vigas de Sistemas de Carga, con el corte de la chapa doblada (dobleces con radio):
- *  - cajón conformada: dos C metidas una en la otra (arriba y abajo se ve el escalón donde se solapan);
+ *  - cajón conformada: dos C de 28 espalda con espalda (56 de ancho), con las pestañas de 12 juntas en el medio,
+ *    una canaleta redonda en cada ala y dos nervios en cada costado;
  *  - sigma: perfil abierto hacia adentro del rack, con las pestañas de 16 y el alma entrada en diagonal hacia el pasillo;
- *  - Z: arriba, del lado del pasillo, sube a la altura final y adentro baja un escalón donde apoya la tablilla.
+ *  - Z: abajo un ala con pestaña adentro, el alma en diagonal, arriba el ala de la tablilla y el ángulo que sube del lado del pasillo.
  * La pieza mide 1 m sobre X (se escala al largo real), centrada; +Z es el lado del pasillo.
- * (Medidas de la Z provisorias hasta tener el plano.)
  */
 import * as THREE from 'three'
 import { mergeGeometries, mergeVertices, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { ZETA_STEP } from '../../../shared/rack/technicalSpecs'
+import { ZETA_BODY } from '../../../shared/rack/technicalSpecs'
 import type { BeamProfile } from '../../../shared/rack/types'
 import { m } from '../materials'
 import { cached } from './utils'
@@ -81,15 +81,38 @@ function sections(beam: BeamProfile): { chain: P[]; t: number; r?: number }[] {
     return [{ t, r: 3.5, chain: ([[-d, h - lip], [-d, h], [d, h], [d - inset, h - slope], [d - inset, -h + slope], [d, -h], [-d, -h], [-d, -h + lip]] as P[]).reverse() }]
   }
   if (beam.kind === 'zeta') {
-    const t = 2, top = 15, lip = 10
-    return [{ t, chain: [[-d, -h + lip], [-d, -h], [d, -h], [d, h], [d - top, h], [d - top, h - ZETA_STEP], [-d, h - ZETA_STEP], [-d, h - ZETA_STEP - lip]] }]
+    // plano «Vigas zetas»: ala de abajo de 30 con pestaña de 10 adentro, el alma en diagonal hasta arriba
+    // del lado de adentro, el ala de la tablilla a 68 y el ángulo que sube del lado del pasillo (28 o 15)
+    const t = 2, lip = 10
+    return [{ t, r: 3, chain: [[-d, -h + lip], [-d, -h], [d, -h], [-d, -h + ZETA_BODY], [d, -h + ZETA_BODY], [d, h]] }]
   }
-  // cajón: la C de afuera (abierta hacia adentro del rack) y la de adentro (abierta hacia el pasillo) metida en la otra
-  const t = 1.5, over = 8
-  return [
-    { t, chain: ([[-d + over, h], [d, h], [d, -h], [-d + over, -h]] as P[]).reverse() },
-    { t, chain: [[d - over, h - t], [-d, h - t], [-d, -h + t], [d - over, -h + t]] },
-  ]
+  // cajón (plano «Vigas cajón conformadas»): dos C de 28, espalda con espalda, con las pestañas de 12 juntas en el medio;
+  // en cada ala una canaleta redonda centrada a 14 del costado y en cada costado dos nervios a 17,5 del medio
+  const t = 1.5, lipLen = 12, g = 0.05, gr = 5.5, rib = { at: 17.5, deep: 2.5, half: 8, flat: 3 }
+  const groove = (cx: number, y: number, dir: 1 | -1, from: number): P[] => {
+    // de un lado al otro de la canaleta, en el sentido en que se recorre el ala (from = signo del avance en x)
+    const pts: P[] = []
+    for (let k = 0; k <= 8; k++) { const a = (Math.PI * k) / 8; pts.push([cx - from * gr * Math.cos(a), y - dir * gr * Math.sin(a)]) }
+    return pts
+  }
+  const ribs = (x: number, inward: 1 | -1): P[] => [rib.at, -rib.at].flatMap((yc): P[] => [
+    [x, yc + rib.half], [x + inward * rib.deep, yc + rib.flat], [x + inward * rib.deep, yc - rib.flat], [x, yc - rib.half],
+  ])
+  // la mitad de un lado (s = -1 la de adentro, +1 la del pasillo), recorrida con la chapa siempre a la izquierda
+  const half = (s: 1 | -1): P[] => {
+    const xc = s * (d / 2)
+    const chain: P[] = [
+      [s * g, h - lipLen], [s * g, h],
+      ...groove(xc, h, 1, s),
+      [s * d, h],
+      ...ribs(s * d, (-s) as 1 | -1),
+      [s * d, -h],
+      ...groove(xc, -h, -1, (-s) as 1 | -1),
+      [s * g, -h], [s * g, -h + lipLen],
+    ]
+    return s === -1 ? chain : chain.reverse()
+  }
+  return [{ t, r: 1.5, chain: half(-1) }, { t, r: 1.5, chain: half(1) }]
 }
 
 const store = new Map<string, THREE.BufferGeometry>()
@@ -125,5 +148,5 @@ export function kindBeamGeometry(beam: BeamProfile, back = false): THREE.BufferG
   })
 }
 
-/** Dónde apoya la tablilla sobre esta viga: mm por debajo de la cara de arriba (la Z la lleva metida en el escalón). */
-export const slatDrop = (beam: BeamProfile) => (beam.kind === 'zeta' ? ZETA_STEP : 0)
+/** Dónde apoya la tablilla sobre esta viga: mm por debajo de la cara de arriba (la Z la lleva metida, sobre el ala del cuerpo). */
+export const slatDrop = (beam: BeamProfile) => (beam.kind === 'zeta' ? Math.max(0, beam.height - ZETA_BODY - 2) : 0)

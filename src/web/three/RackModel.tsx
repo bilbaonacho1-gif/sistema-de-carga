@@ -19,6 +19,7 @@ import {
 import { kindBeamGeometry, slatDrop } from './geometry/beams'
 import { slatGeometry } from './geometry/slats'
 import { riendasBoltsGeometry, riendasGeometry } from './geometry/bracing'
+import { guardrailGeometry, spacerGeometry, wallTieGeometry } from './geometry/connectors'
 import { detailedBaseGeometry, detailedUprightGeometry, useDetailedParts } from './geometry/detailed'
 import { lightUprightGeometry, slotTexture, uprightGeometry } from './geometry/upright'
 import { boxMaterial, braceMaterial, loadCard, MATERIALS, m, paintHex, paintMaterial, perforatedMaterial, PICK_BLUE, STEEL_DECK, wireMeshMaterial } from './materials'
@@ -153,12 +154,14 @@ function Frame({ frame, row, structure, isNew, delay }: {
   const gap = m(DESIGN_RULES.backToBackGap)
   // conectores superiores: unen el par espalda con espalda, o cruzan el pasillo hasta la fila siguiente
   const tieAcross = acc.topTies && !backToBack && row.index + 1 < structure.rows.length
+  // conector regulable a pared: en la fila que no tiene otra detrás
+  const wallTie = !!acc.wallTies && (backToBack ? row.facing === 1 && row.index + 1 >= structure.rows.length : row.index === structure.rows.length - 1)
   // el conector superior va arriba de la columna de atrás (la que mira a la otra fila)
   const tieY = m(frame.columns[1]) - 0.12
   // guardarraíl de cabecera: uno por bloque (el par espalda con espalda comparte uno)
   const guard = acc.guardrails && isEnd && row.facing === 1
   const guardDepth = D + (pairedBehind ? D + gap : 0)
-  const gOff = m(VISUAL.guardrail.offset) * (frame.index === 0 ? -1 : 1)
+  const gOff = m(250) * (frame.index === 0 ? -1 : 1)
   // en el plano del depósito, con el rack visto solo, los parantes se tocan para editarlos
   const pc = useContext(RackPickContext)
   // en el módulo (sin plano): tocar un parante o sus riendas elige la estructura, para editarla a la derecha
@@ -192,12 +195,11 @@ function Frame({ frame, row, structure, isNew, delay }: {
       {frame.bases[0] && <mesh geometry={plateGeo} material={MATERIALS.painted} />}
       {frame.bases[1] && <mesh geometry={plateGeo} material={MATERIALS.painted} position={[0, 0, -D]} rotation-y={Math.PI} />}
       {hasProtector && <mesh geometry={protectorGeometry(upright, acc.protectorType, paintHex(acc.protectorColor))} material={MATERIALS.painted} castShadow />}
-      {pairedBehind && [0.35, 0.7].map((k) => (
-        <mesh key={k} material={paintMaterial(acc.beamColor)} position={[0, H * k, -D - gap / 2]}>
-          <boxGeometry args={[0.04, 0.04, gap + 0.06]} />
-        </mesh>
+      {/* conectores entre racks (plano «Conector entre racks»): C de 110 abulonada a las dos columnas */}
+      {pairedBehind && [...[0.35, 0.7].map((k) => H * k), ...(acc.topTies ? [tieY] : [])].map((y) => (
+        <mesh key={y} geometry={spacerGeometry(DESIGN_RULES.backToBackGap, paintHex(acc.beamColor))} material={MATERIALS.painted} position={[0, y - 0.055, -D]} castShadow />
       ))}
-      {acc.topTies && pairedBehind && <Bar a={[0, tieY, -D + 0.03]} b={[0, tieY, -D - gap - 0.03]} size={0.05} material={paintMaterial(acc.beamColor)} />}
+      {wallTie && <mesh geometry={wallTieGeometry(upright, paintHex(acc.beamColor))} material={MATERIALS.painted} position={[0, m(frame.columns[1]) - 0.2, -D]} castShadow />}
       {tieAcross && <Bar a={[0, tieY, -D + 0.03]} b={[0, tieY, -D - m(aisleWidth) - 0.03]} size={0.05} material={paintMaterial(acc.beamColor)} />}
       {/* cartel de fila en cada cabecera: chapa blanca con una franja, mirando hacia afuera */}
       {acc.rowSigns && isEnd && (
@@ -206,29 +208,9 @@ function Frame({ frame, row, structure, isNew, delay }: {
           {[-1, 1].map((k) => <mesh key={k} material={MATERIALS.brace} position={[0, 0, k * 0.004]}><boxGeometry args={[m(VISUAL.rowSign.width) * 0.5, m(VISUAL.rowSign.height) * 0.5, 0.003]} /></mesh>)}
         </group>
       )}
-      {guard && (acc.guardrailType === 'arco' ? <ArchGuard x={gOff} depth={guardDepth} material={guardMat} /> : <Guardrail x={gOff} depth={guardDepth} material={guardMat} />)}
+      {guard && (acc.guardrailType === 'arco' ? <ArchGuard x={gOff} depth={guardDepth} material={guardMat} />
+        : <mesh geometry={guardrailGeometry(config.depth, pairedBehind ? DESIGN_RULES.backToBackGap : null, frame.index === 0 ? -1 : 1, paintHex(acc.protectorColor))} material={MATERIALS.painted} castShadow />)}
     </Animated>
-  )
-}
-
-/** Guardarraíl: dos postes y una baranda de tres largueros que cubre la cabecera de la fila. */
-function Guardrail({ x, depth, material }: { x: number; depth: number; material: THREE.Material }) {
-  const h = m(VISUAL.guardrail.height)
-  const len = depth + 0.2
-  const zc = -depth / 2
-  return (
-    <group position={[x, 0, 0]}>
-      {[0.08, -depth - 0.08].map((z) => (
-        <mesh key={z} material={material} position={[0, h / 2, z]} castShadow>
-          <boxGeometry args={[0.08, h, 0.08]} />
-        </mesh>
-      ))}
-      {[0.86, 0.56, 0.26].map((k) => (
-        <mesh key={k} material={material} position={[0, h * k, zc]} castShadow>
-          <boxGeometry args={[0.05, 0.07, len]} />
-        </mesh>
-      ))}
-    </group>
   )
 }
 
@@ -282,7 +264,7 @@ function Module({ mod, structure: whole, pallets, slots, isNew, delay, prevLevel
             {levelDecking(acc, plane) !== 'none' && (() => {
               const t = m(VISUAL.deck.thickness), n = levelSlats(acc, plane)
               // en la viga Z la tablilla va metida en el escalón (más corta, entre los dos escalones)
-              const pb = lv.beam ?? mod.beam, drop = m(slatDrop(pb)), Dz = drop > 0 ? D - 0.026 : D - 0.02
+              const pb = lv.beam ?? mod.beam, drop = m(slatDrop(pb)), Dz = drop > 0 ? D - 0.002 : D - 0.02
               const angle = acc.slatAngle && drop === 0 && levelDecking(acc, plane) !== 'mesh' ? <SlatAngles W={W} D={D} beam={pb} color={acc.beamColor} deck={levelDecking(acc, plane)} /> : null
               // el piso de malla es la misma malla de alambre que la de fondo: cuadraditos de 5 × 5 cm
               if (levelDecking(acc, plane) === 'mesh') {

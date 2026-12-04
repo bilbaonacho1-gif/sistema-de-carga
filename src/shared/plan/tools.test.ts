@@ -259,7 +259,7 @@ describe('el pórtico por sus piezas: columnas, bases y riendas', () => {
     expect(qty('COL-')).toBe(porticos * 2)
     expect(qty('BASE-')).toBe(porticos * 2)
     expect(qty('RIENDA-D-')).toBe(s.rows[0].frames.reduce((n, f) => n + f.diagonals, 0))
-    expect(qty('RIENDA-H-')).toBe(porticos * 2)
+    expect(qty('RIENDA-H-')).toBe(s.rows[0].frames.reduce((n, f) => n + f.horizontals, 0))
     expect(s.materials.some((m) => m.code.startsWith('BAST-'))).toBe(false)
   })
   it('agregar riendas o sacar una base a un pórtico cambia sólo ese pórtico y la lista de materiales', async () => {

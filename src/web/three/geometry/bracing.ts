@@ -7,11 +7,12 @@
  *  - en cada bulón van dos riendas, una contra cada pared (la horizontal y la diagonal, o dos
  *    diagonales); donde llega una sola, el otro lado lo llena un «tubito» separador de 28, 38 o
  *    48 mm. Por eso las riendas se van alternando de lado.
- *  - las uniones van en las filas de agujeros de la columna (cada 75 mm desde los 150).
+ *  - cómo se reparten (zigzag de 525, doble horizontal en el medio desde 5025): ver shared/rack/bracingPlan.ts.
  * Ejes del pórtico: x = 0 en el eje de las columnas, z = 0 la cara de la columna de adelante, y arriba.
  */
 import * as THREE from 'three'
-import { DESIGN_RULES, VISUAL } from '../../../shared/rack/technicalSpecs'
+import { BRACE, bracingPlan } from '../../../shared/rack/bracingPlan'
+import { VISUAL } from '../../../shared/rack/technicalSpecs'
 import type { UprightProfile } from '../../../shared/rack/types'
 import { m } from '../materials'
 import { sheetOutline, type P } from './beams'
@@ -27,8 +28,8 @@ function spec(profile: UprightProfile) {
   const nominal = profile.faceWidth <= 95 ? 28 : profile.faceWidth <= 115 ? 40 : 50
   const width = Math.min(nominal, inside - 0.5)
   const t = profile.faceWidth <= 95 ? 1.25 : profile.faceWidth <= 115 ? 1.6 : 2
-  // el bulón va en el medio del cuello (de 31,4 mm del frente al fondo de la columna)
-  const zBolt = 31.4 + (profile.depth - 31.4) / 2
+  // el bulón va a 49 mm de cada cara del pórtico (plano «Riendas de pórticos»: 902 entre bulones con 1000 de fondo)
+  const zBolt = BRACE.boltFromFace
   return { neck, inside, width, t, zBolt, flange: 30, tube: width, boltR: 4 }
 }
 
@@ -42,19 +43,26 @@ function layout(profile: UprightProfile, heightMm: number, depthMm: number, diag
   const y0 = H.startAt
   const y1 = Math.max(y0 + H.pitch, snap(heightMm - 150) > heightMm - 100 ? snap(heightMm - 150) - H.pitch : snap(heightMm - 150))
   const zF = -s.zBolt, zB = -(depthMm - s.zBolt)
-  const n = diagonals ?? Math.max(2, Math.round((heightMm - 300) / DESIGN_RULES.diagonalPitch))
-  const ys = Array.from({ length: n + 1 }, (_, i) => snap(y0 + ((y1 - y0) * i) / Math.max(1, n)))
-  const hy = horizontals <= 0 ? [] : horizontals === 1 ? [y0] : Array.from({ length: horizontals }, (_, i) => snap(y0 + ((y1 - y0) * i) / (horizontals - 1)))
   const bars: Bar[] = []
-  // la cadena abajo → arriba: horizontal de abajo, diagonales en zigzag, horizontal de arriba; cada una del otro lado que la anterior
   let side: 1 | -1 = 1
   const push = (za: number, ya: number, zb: number, yb: number) => { bars.push({ za, ya, zb, yb, side }); side = side === 1 ? -1 : 1 }
-  if (hy.length) push(zF, hy[0], zB, hy[0])
-  for (let i = 0; i < n; i++) i % 2 === 0 ? push(zF, ys[i], zB, ys[i + 1]) : push(zB, ys[i], zF, ys[i + 1])
-  if (hy.length > 1) {
-    // la de arriba sigue la cadena; las del medio, alternadas por su cuenta
-    for (const y of hy.slice(1, -1)) push(zF, y, zB, y)
-    push(zF, hy[hy.length - 1], zB, hy[hy.length - 1])
+  const plan = bracingPlan(heightMm)
+  if ((diagonals ?? plan.diagonals.length) === plan.diagonals.length && horizontals === plan.horizontals.length) {
+    // las del plano: de abajo hacia arriba, cada horizontal con el zigzag de su tramo (cada una contra la otra pared que la anterior)
+    const hs = [...plan.horizontals]
+    for (const d of plan.diagonals) {
+      while (hs.length && hs[0] <= d.from) { const y = hs.shift()!; push(zF, y, zB, y) }
+      d.startBack ? push(zB, d.from, zF, d.to) : push(zF, d.from, zB, d.to)
+    }
+    for (const y of hs) push(zF, y, zB, y)
+  } else {
+    // las que se le pusieron a mano: repartidas parejo entre la de abajo y la de arriba
+    const n = diagonals ?? plan.diagonals.length
+    const ys = Array.from({ length: n + 1 }, (_, i) => snap(y0 + ((y1 - y0) * i) / Math.max(1, n)))
+    const hy = horizontals <= 0 ? [] : horizontals === 1 ? [y0] : Array.from({ length: horizontals }, (_, i) => snap(y0 + ((y1 - y0) * i) / (horizontals - 1)))
+    if (hy.length) push(zF, hy[0], zB, hy[0])
+    for (let i = 0; i < n; i++) i % 2 === 0 ? push(zF, ys[i], zB, ys[i + 1]) : push(zB, ys[i], zF, ys[i + 1])
+    for (const y of hy.slice(1)) push(zF, y, zB, y)
   }
   // los bulones: uno por cada punta de rienda (las que coinciden comparten el bulón)
   const nodes = new Map<string, { z: number; y: number; sides: Set<number> }>()

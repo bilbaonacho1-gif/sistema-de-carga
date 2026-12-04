@@ -9,10 +9,10 @@ import { DESIGN_RULES } from '../../../shared/rack/technicalSpecs'
 import type { RackStructure } from '../../../shared/rack/types'
 import { metros } from '../../../shared/units'
 import { NumberStepper } from '../../components/fields'
-import { Button, Field, Segmented, Select } from '../../components/ui'
+import { Button, Field, Segmented } from '../../components/ui'
 import { addBeam, newBeamSpot, removeBeam, setBeamElevation } from './beamEdit'
 import { useDesigner } from './designerStore'
-import { BeamOptions } from './BeamOptions'
+import { BeamSelect } from './BeamOptions'
 
 export function PickedBeamCard({ s }: { s: RackStructure }) {
   const { config, update, pickedBeam, pickBeam } = useDesigner()
@@ -46,10 +46,9 @@ export function PickedBeamCard({ s }: { s: RackStructure }) {
         <Button size="sm" icon={Plus} disabled={under === null} title={under === null ? (full ? 'Ya tiene el máximo de vigas' : 'No hay lugar abajo de esta viga') : `Va a ${metros(under)}`} onClick={() => addBeam(s, i, 'below')}>Viga abajo</Button>
       </div>
       <Field label="Perfil">{(id) => (
-        <Select id={id} value={ownIds[i] && catalog.some((x) => x.id === ownIds[i]) ? ownIds[i]! : ''} onChange={(e) => setBeamAt(e.target.value)}>
+        <BeamSelect id={id} value={ownIds[i] && catalog.some((x) => x.id === ownIds[i]) ? ownIds[i]! : ''} onChange={setBeamAt} beams={catalog}>
           <option value="">Como las demás ({s.beam.name})</option>
-          <BeamOptions beams={catalog} />
-        </Select>
+        </BeamSelect>
       )}</Field>
       <Field label="Garra">{() => (
         <Segmented label={`Garra de la viga ${i + 1}`} value={claws[i] === 'tope' ? 'tope' : 'normal'} onChange={(v) => setClaw(v === 'tope')}

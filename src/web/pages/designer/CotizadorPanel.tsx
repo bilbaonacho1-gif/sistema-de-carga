@@ -22,7 +22,7 @@ import { metros } from '../../../shared/units'
 import { PIECE_LIMITS, profilesOf, tableCapacity } from '../../../shared/rack/profiles'
 import { loadAt, loadOf, PALLET_TARE, stackBoxes, WHOLE_LOAD, palletKey, palletNote } from '../../../shared/rack/load'
 import { patchLoad, pickedScope, removePickedBox, setOwnLoad, setPickedBoxKg, setPalletOwn, removePicked, restorePallets, setGroupNote } from './boxEdit'
-import { BeamOptions } from './BeamOptions'
+import { BeamSelect } from './BeamOptions'
 
 const L = DESIGN_RULES.limits
 const mm = metros
@@ -399,10 +399,9 @@ export function BeamHeights({ s }: { s: RackStructure }) {
                       ? <span className="late">Aguanta {fmt(cap)} kg y lleva {fmt(s.levelLoad)} kg.</span>
                       : `Lleva ${fmt(s.levelLoad)} kg.`
                   })()}>{(id) => (
-                    <Select id={id} value={ownIds[i] && catalog.some((x) => x.id === ownIds[i]) ? ownIds[i]! : ''} onChange={(e) => setBeamAt(i, e.target.value)}>
+                    <BeamSelect id={id} value={ownIds[i] && catalog.some((x) => x.id === ownIds[i]) ? ownIds[i]! : ''} onChange={(v) => setBeamAt(i, v)} beams={catalog}>
                       <option value="">Como las demás ({s.beam.name})</option>
-                      <BeamOptions beams={catalog} />
-                    </Select>
+                    </BeamSelect>
                   )}</Field>
                   <Field label="Garra" hint={claws[i] === 'tope' ? 'Tope: la garra sube desde la viga.' : 'Normal: la garra baja desde la viga.'}>{() => (
                     <Segmented label={`Garra de la viga ${i + 1}`} value={claws[i] === 'tope' ? 'tope' : 'normal'} onChange={(v) => setClawAt(i, v === 'tope')}
@@ -715,10 +714,9 @@ function StructureStep({ s }: { s: RackStructure }) {
         </Select>
       )}</Field>
       <Field label="Viga" hint={autoBeam ? `Automático: se elige por tramo según la luz y la carga del nivel (${kg(s.levelLoad)}).` : `Carga por nivel: ${kg(s.levelLoad)}.`}>{(id) => (
-        <Select id={id} value={config.beamId ?? 'auto'} onChange={(e) => update({ beamId: e.target.value })}>
+        <BeamSelect id={id} value={config.beamId ?? 'auto'} onChange={(v) => update({ beamId: v })} beams={profilesOf(config).beams} text={(b) => `${b.name} · ${kg(beamCapacityForSpan(b, s.config.width))} con ${mm(s.config.width)}`}>
           <option value="auto">Automática (la más liviana que alcanza)</option>
-          <BeamOptions beams={profilesOf(config).beams} text={(b) => `${b.name} · ${kg(beamCapacityForSpan(b, s.config.width))} con ${mm(s.config.width)}`} />
-        </Select>
+        </BeamSelect>
       )}</Field>
       <NumberStepper label="Filas de rack" value={config.layout.rows} min={L.rows.min} max={L.rows.max} step={1} onChange={(rows) => updateLayout({ rows })} />
       {config.layout.rows > 1 && <>
@@ -798,9 +796,11 @@ export function AccessoriesStep({ s, counts, multiRow, closed }: { s: RackStruct
         <LevelAccessoriesEditor s={s} />
       </AccGroup>
 
-      <AccGroup title="Refuerzos" summary={on(a.topTies, a.crossBracing)} defaultOpen={a.topTies || a.crossBracing}>
+      <AccGroup title="Refuerzos" summary={on(a.topTies, !!a.wallTies, a.crossBracing)} defaultOpen={a.topTies || !!a.wallTies || a.crossBracing}>
         <Switch label="Conectores superiores" checked={a.topTies} onChange={(topTies) => set({ topTies })}
           hint={(multiRow ?? config.layout.rows > 1) ? `Unen las filas por arriba y les dan rigidez${qty(c.topTies)}.` : 'Unen filas entre sí: sirven con dos filas o más.'} />
+        <Switch label="Conector regulable a pared" checked={!!a.wallTies} onChange={(v) => set({ wallTies: v || undefined })}
+          hint={`Ata arriba la fila que da a la pared: uno por pórtico, con ojales para regular${qty(c.wallTies)}.`} />
         <Switch label="Cruces de arriostramiento" checked={a.crossBracing} onChange={(crossBracing) => set({ crossBracing })}
           hint={`Cruz en la cara posterior, una cada ${DESIGN_RULES.modulesPerCrossBrace} módulos${qty(c.crossBraces)}.`} />
       </AccGroup>

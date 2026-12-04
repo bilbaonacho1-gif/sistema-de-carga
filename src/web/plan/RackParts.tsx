@@ -23,7 +23,7 @@ import { Field, Select } from '../components/ui'
 import type { PlanRackLayer } from './PlanEditor'
 import { usePlan, type RackPiece } from './planStore'
 import { rackNames } from './PlanNotes'
-import { BeamOptions } from '../pages/designer/BeamOptions'
+import { BeamSelect } from '../pages/designer/BeamOptions'
 
 const L = DESIGN_RULES.limits
 const OWN: (keyof RackPlacement)[] = ['beamLength', 'frameDepth', 'beamElevations', 'uprightId', 'beamId', 'height', 'mods', 'frameHeights', 'frameParts']
@@ -229,10 +229,9 @@ export function RackParts({ r, rackLayer, config, project = config }: { r: RackP
             onChange={(v) => setMod(m, { width: v === baseWidth ? undefined : v })}
             hint={o?.width ? 'Propio de este módulo' : o?.type ? `El de su módulo (${metros(baseWidth)})` : `Como el resto (${metros(width)})`} />
           <Field label="Perfil de las vigas de este módulo" hint={o?.beamId ? 'Propio de este módulo' : `Como el resto · ahora ${mod.beam.name}`}>{(id) => (
-            <Select id={id} value={o?.beamId ?? ''} onChange={(e) => setMod(m, { beamId: e.target.value || undefined })}>
+            <BeamSelect id={id} value={o?.beamId ?? ''} onChange={(v) => setMod(m, { beamId: v || undefined })} beams={all.beams} text={(p) => `${p.name}${isOwnProfile(config, p.id) ? ' (mía)' : ''}`}>
               <option value="">Como el resto</option>
-              <BeamOptions beams={all.beams} text={(p) => `${p.name}${isOwnProfile(config, p.id) ? ' (mía)' : ''}`} />
-            </Select>
+            </BeamSelect>
           )}</Field>
           {ownPieces && <button type="button" className="link-btn" onClick={() => setMod(m, { width: undefined, beamId: undefined, beamElevations: undefined, noFloor: undefined })}>Dejar este módulo como el resto</button>}
           {/* sacar sólo este módulo: el rack se acorta (o queda partido en dos si es uno del medio) */}
@@ -326,11 +325,10 @@ export function RackParts({ r, rackLayer, config, project = config }: { r: RackP
             onChange={(v) => set({ beamLength: v === config.width ? undefined : v })}
             hint={r.beamLength === undefined ? `Como el resto del depósito (${metros(config.width)})` : `Propio · el depósito tiene ${metros(config.width)}`} />
           <Field label="Perfil de viga" hint={profileHint(r.beamId, s.beam.name)}>{(id) => (
-            <Select id={id} value={r.beamId ?? ''} onChange={(e) => set({ beamId: e.target.value || undefined })}>
+            <BeamSelect id={id} value={r.beamId ?? ''} onChange={(v) => set({ beamId: v || undefined })} beams={all.beams} text={(b) => `${b.name}${isOwnProfile(config, b.id) ? ' (mía)' : ''}`}>
               <option value="">Como el resto</option>
               <option value="auto">Automática (la más liviana que alcanza)</option>
-              <BeamOptions beams={all.beams} text={(b) => `${b.name}${isOwnProfile(config, b.id) ? ' (mía)' : ''}`} />
-            </Select>
+            </BeamSelect>
           )}</Field>
           <p className="rack-part__sub">Altura de cada viga (desde el piso)</p>
           {beams.map((b, i) => (

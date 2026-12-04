@@ -149,13 +149,14 @@ describe('depósito completo', () => {
     const opt = { ...DEFAULT_LAYOUT, orientation: 'y' as const, aisle: 1800, wallGap: 0, endGap: 1000 }
     // (el depósito del plano de AutoCAD tiene pórticos de 1,1 m de fondo)
     const d = buildDepot(plan, { ...DEFAULT_CONFIGURATION, width: 2700, depth: 1100, levels: 4 }, opt)
-    // 20 filas × 14 módulos × 2 pallets × 4 niveles
-    expect(d.positions).toBe(20 * 14 * 2 * 4)
+    // 19 filas × 14 módulos × 2 pallets × 4 niveles (con la separación de 300 entre pares entran 19; con 200 entraban 20)
+    const filas = 19
+    expect(d.positions).toBe(filas * 14 * 2 * 4)
     const columnas = d.materials.filter((l) => l.code.startsWith('COL-')).reduce((n, l) => n + l.qty, 0)
-    expect(columnas).toBe(20 * 15 * 2)   // 15 pórticos por fila de 14 módulos, 2 columnas cada uno
-    expect(d.materials.find((l) => l.code.startsWith('BASE-'))?.qty).toBe(20 * 15 * 2)
+    expect(columnas).toBe(filas * 15 * 2)   // 15 pórticos por fila de 14 módulos, 2 columnas cada uno
+    expect(d.materials.find((l) => l.code.startsWith('BASE-'))?.qty).toBe(filas * 15 * 2)
     const vigas = d.materials.filter((l) => l.code.startsWith('VIGA-')).reduce((n, l) => n + l.qty, 0)
-    expect(vigas).toBe(20 * 14 * 3 * 2) // 3 planos de vigas (el piso no lleva), 2 vigas por plano
+    expect(vigas).toBe(filas * 14 * 3 * 2) // 3 planos de vigas (el piso no lleva), 2 vigas por plano
     expect(d.materials.find((l) => l.code === 'DIST-ESP')?.qty).toBeGreaterThan(0)   // los pares llevan distanciadores
   })
 })

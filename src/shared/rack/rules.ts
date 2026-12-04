@@ -9,6 +9,7 @@
  * Esquema de una fila:  BASTIDOR | MÓDULO | BASTIDOR | MÓDULO | BASTIDOR
  * Los módulos vecinos COMPARTEN el bastidor del medio.
  */
+import { bracingPlan } from './bracingPlan'
 import { DESIGN_RULES } from './technicalSpecs'
 import type { BeamProfile, PalletType, UprightProfile } from './types'
 
@@ -52,9 +53,10 @@ export const defaultRules: StructuralRules = {
   modulesForPositions: (positions, palletsPerModule, storageLevels) =>
     Math.max(1, Math.ceil(positions / Math.max(1, palletsPerModule * storageLevels))),
 
-  diagonalsPerFrame: (height) => Math.max(2, Math.round((height - 300) / DESIGN_RULES.diagonalPitch)),
+  // plano «Riendas de pórticos»: zigzag de 525 y, desde los 5025 mm, doble horizontal en el medio
+  diagonalsPerFrame: (height) => bracingPlan(height).diagonals.length,
 
-  horizontalsPerFrame: () => 2,
+  horizontalsPerFrame: (height) => bracingPlan(height).horizontals.length,
 
   protectorsPerRow: (framesPerRow) => {
     switch (DESIGN_RULES.protectorRule) {

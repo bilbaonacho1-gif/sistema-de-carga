@@ -14,9 +14,10 @@ export function box(
 }
 
 /** Cabeza hexagonal de bulón. axis: eje del bulón. */
-export function hexNut(center: [number, number, number], radius: number, height: number, axis: 'y' | 'z' = 'y') {
+export function hexNut(center: [number, number, number], radius: number, height: number, axis: 'x' | 'y' | 'z' = 'y') {
   const g = new THREE.CylinderGeometry(radius, radius, height, 6)
   if (axis === 'z') g.rotateX(Math.PI / 2)
+  if (axis === 'x') g.rotateZ(Math.PI / 2)
   g.translate(...center)
   return g
 }

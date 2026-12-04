@@ -70,26 +70,30 @@ function capacityByHeight(h: number, factor = 1): BeamProfile['capacityBySpan'] 
   })
 }
 
-/** Alturas de la viga cajón: de 7 a 22 cm de a 1 cm (la máquina la regula a mano). */
-export const CAJON_HEIGHTS = Array.from({ length: 16 }, (_, k) => 70 + k * 10)
-/** Alto del escalón de la viga Z donde apoya la tablilla (la tablilla queda al ras de arriba). */
-export const ZETA_STEP = 25
+/** Alto de la viga cajón: de 7 a 22 cm, al milímetro (la máquina la regulan a mano). */
+export const CAJON_RANGE = { min: 70, max: 220 } as const
+/** Ancho de la viga cajón (plano «Vigas cajón conformadas»: dos C de 28). */
+export const CAJON_DEPTH = 56
+/** Alto del cuerpo de la viga Z, hasta el ala donde apoya la tablilla (plano «Vigas zetas»). */
+export const ZETA_BODY = 68
 
 /**
  * Vigas de Sistemas de Carga:
- *  - cajón conformada: de 7 a 22 cm de alto (los modelos de 100, 120, 140 y 160 son los que elige el automático);
+ *  - cajón conformada (plano «Vigas cajón conformadas»): 56 de ancho y de 7 a 22 cm de alto, al milímetro
+ *    (el alto lo regulan a mano en la máquina; las de 100, 120, 140 y 160 son las que elige el automático);
  *  - sigma (plano «Vigas sigma»): largueros V3, V2 y V1 de 100, 130 y 159 de alto × 55, abiertos hacia
  *    adentro del rack, con garras de 220; la tablilla va arriba;
- *  - Z: con escalón, la tablilla va metida antes de la altura final de la viga.
- * (Medidas de la Z provisorias hasta tener los planos; las capacidades son ILUSTRATIVAS.)
+ *  - Z (plano «Vigas zetas»): 30 de ancho, cuerpo de 68 y arriba el ángulo que sube del lado del pasillo:
+ *    28 para tablilla (96 en total) o 15 para madera (83); la tablilla va metida antes de la altura final.
+ * (Las capacidades son ILUSTRATIVAS.)
  */
 export const BEAM_PROFILES: BeamProfile[] = [
-  ...CAJON_HEIGHTS.map((h): BeamProfile => ({
-    id: `V${h}`, name: `Viga cajón ${h} × ${h >= 160 ? 60 : 50}`, height: h, depth: h >= 160 ? 60 : 50, kind: 'cajon',
+  ...Array.from({ length: CAJON_RANGE.max - CAJON_RANGE.min + 1 }, (_, k) => CAJON_RANGE.min + k).map((h): BeamProfile => ({
+    id: `V${h}`, name: `Viga cajón ${h} × ${CAJON_DEPTH}`, height: h, depth: CAJON_DEPTH, kind: 'cajon',
     capacityBySpan: capacityByHeight(h), ...(CAJON_TABLE[h] ? {} : { noAuto: true }),
   })),
   ...([[100, 'V3'], [130, 'V2'], [159, 'V1']] as const).map(([h, v]): BeamProfile => ({ id: `S${h}`, name: `Viga sigma ${h} × 55 (larguero ${v})`, height: h, depth: 55, kind: 'sigma', capacityBySpan: capacityByHeight(h, 0.85), noAuto: true })),
-  ...[100, 120, 140].map((h): BeamProfile => ({ id: `Z${h}`, name: `Viga Z ${h} × 50`, height: h, depth: 50, kind: 'zeta', capacityBySpan: capacityByHeight(h, 0.8), noAuto: true })),
+  ...([[96, 'tablilla'], [83, 'madera']] as const).map(([h, w]): BeamProfile => ({ id: `Z${h}`, name: `Viga Z ${h} × 30 (ángulo para ${w})`, height: h, depth: 30, kind: 'zeta', capacityBySpan: capacityByHeight(h, 0.8), noAuto: true })),
 ]
 
 /* ------------------------------------------------------------------------ */
@@ -112,8 +116,8 @@ export const DESIGN_RULES = {
   minLoadHeight: 250,
   /** Paso aproximado de las diagonales del pórtico. */
   diagonalPitch: 650,
-  /** Separación entre filas espalda con espalda. */
-  backToBackGap: 200,
+  /** Separación entre filas espalda con espalda (el conector entre racks estándar es de 300). */
+  backToBackGap: 300,
   spacersPerFrame: 2,
   anchorBoltsPerPlate: 4,
   /** 'front' = un protector por parante del lado del pasillo. */
@@ -219,7 +223,8 @@ export const VISUAL = {
   /** Protectores en V y en U (planos «Protector» y «Protector U»): 300 de alto, chapa de 4,75 (3/16"). */
   protector: { height: 300, thickness: 4.75 },
   brace: { width: 50, thickness: 30 },
-  guardrail: { height: 400, railHeight: 120, offset: 250 },
+  /** Guardarraíl de cabecera (plano «Guardarrails de 1000 y 2300»): 300 de alto, baranda en C de 150; offset = del eje del pórtico al lado de las pestañas. */
+  guardrail: { height: 300, railHeight: 150, offset: 150 },
   sign: { width: 300, height: 200, elevation: 1500 },
   deck: { thickness: 25 },
   post: { side: 90, height: 600, plate: 160 },

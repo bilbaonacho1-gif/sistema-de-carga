@@ -215,7 +215,7 @@ export function PiecesSection() {
           <summary>Piezas de fábrica</summary>
           <p className="muted small">No se cambian, pero se pueden copiar para hacer una propia.</p>
           <ul>
-            {BEAM_PROFILES.map((b) => item('beam', b.id, b.name, `aguanta ${kg(topCapacity(b))}`, true))}
+            {BEAM_PROFILES.filter((b) => b.kind !== 'cajon' || b.height % 10 === 0).map((b) => item('beam', b.id, b.name, `aguanta ${kg(topCapacity(b))}`, true))}
             {UPRIGHT_PROFILES.map((u) => item('upright', u.id, u.name, `aguanta ${kg(u.maxFrameLoad)}`, true))}
           </ul>
         </details>

@@ -15,12 +15,12 @@ import { sheetOutline, type P } from './beams'
 import { hexNut, merge as mergeAll, paint } from './utils'
 
 /** Junta las piezas (sin coordenadas de textura: no todas las tienen). */
-const merge = (parts: THREE.BufferGeometry[]) => mergeAll(parts.map((g) => { if (g.getAttribute('uv')) g.deleteAttribute('uv'); return g }))
+export const merge = (parts: THREE.BufferGeometry[]) => mergeAll(parts.map((g) => { if (g.getAttribute('uv')) g.deleteAttribute('uv'); return g }))
 
 const H = VISUAL.protector.height, T = VISUAL.protector.thickness
 
 /** Levanta un contorno de planta (u = x, v = z, mm) `h` mm de alto desde `y0`. */
-function rise(outline: P[], h: number, y0 = 0) {
+export function rise(outline: P[], h: number, y0 = 0) {
   const shape = new THREE.Shape(outline.map(([u, v]) => new THREE.Vector2(m(u), m(-v))))
   const g = new THREE.ExtrudeGeometry(shape, { depth: m(h), bevelEnabled: false, curveSegments: 1 })
   g.rotateX(-Math.PI / 2).translate(0, m(y0), 0)
@@ -29,7 +29,7 @@ function rise(outline: P[], h: number, y0 = 0) {
 }
 
 /** La broca de 12 × 70 al piso: arandela y tuerca, apoyadas sobre una chapa de espesor `t`. */
-function anchor(x: number, z: number, t: number) {
+export function anchor(x: number, z: number, t: number) {
   return [
     paint(new THREE.CylinderGeometry(m(12), m(12), m(2), 18).translate(m(x), m(t + 1), m(z)), COLORS.galvanized),
     paint(hexNut([m(x), m(t + 2 + 5), m(z)], m(10.5), m(10)), COLORS.galvanized),

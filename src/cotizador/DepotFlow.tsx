@@ -5,6 +5,7 @@
  * cuántos racks entran en ESE depósito (filas, pasillos, columnas y zonas) y todo lo demás
  * (materiales, presupuesto) sale del depósito completo.
  */
+import { BeamSelect } from '../web/pages/designer/BeamOptions'
 import { useDesignerHistory } from '../web/pages/designer/designerHistory'
 import { wholeDepotArea } from '../shared/plan/edit'
 import { BraceEditor } from '../web/plan/BraceEditor'
@@ -392,11 +393,11 @@ function RackStep({ s }: { s: RackStructure }) {
           </div>
         )}
         <Field label="Viga" hint={autoBeam ? `Automática: ${s.beam.name} para ${kg(s.levelLoad)} por nivel.` : `Carga por nivel: ${kg(s.levelLoad)}.`}>{(id) => (
-          <Select id={id} value={config.beamId ?? 'auto'} onChange={(e) => (e.target.value === 'nueva' ? newBeam() : update({ beamId: e.target.value }))}>
+          <BeamSelect id={id} value={config.beamId ?? 'auto'} onChange={(v) => (v === 'nueva' ? newBeam() : update({ beamId: v }))} beams={all.beams}
+            text={(b) => `${b.name}${isOwnProfile(config, b.id) ? ' (mía)' : ''} · ${kg(beamCapacityForSpan(b, s.config.width))} con ${mm(s.config.width)}`}
+            after={<option value="nueva">+ Poner las medidas yo…</option>}>
             <option value="auto">Automática (la más liviana que alcanza)</option>
-            {all.beams.map((b) => <option key={b.id} value={b.id}>{b.name}{isOwnProfile(config, b.id) ? ' (mía)' : ''} · {kg(beamCapacityForSpan(b, s.config.width))} con {mm(s.config.width)}</option>)}
-            <option value="nueva">+ Poner las medidas yo…</option>
-          </Select>
+          </BeamSelect>
         )}</Field>
         {myBeam && (
           <div className="own-piece">

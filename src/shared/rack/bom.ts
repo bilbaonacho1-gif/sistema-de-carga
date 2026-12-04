@@ -6,6 +6,7 @@
 import { colorName, DESIGN_RULES, PRICE_LIST } from './technicalSpecs'
 import type { MaterialLine, RackStructure } from './types'
 import { metros } from '../units'
+import { diagonalLength, horizontalLength } from './bracingPlan'
 
 const fmt = (n: number) => n.toLocaleString('es-AR')
 
@@ -23,8 +24,9 @@ export function buildMaterials(s: RackStructure): MaterialLine[] {
   for (const [height, qty] of [...columns].sort((a, b) => a[0] - b[0]))
     add({ code: `COL-${upright.id}-${height}`, group: 'Estructura', qty, name: `Columna de pórtico · ${metros(height)}`, detail: `${upright.name}, ${paint} · para pórticos de ${metros(config.depth)} de fondo` })
   add({ code: `BASE-${upright.id}`, group: 'Estructura', qty: counts.basePlates, name: 'Base de columna', detail: 'Placa base para abulonar al piso' })
-  add({ code: `RIENDA-D-${config.depth}`, group: 'Estructura', qty: counts.diagonals, name: 'Rienda diagonal', detail: `Para pórtico de ${metros(config.depth)} de fondo` })
-  add({ code: `RIENDA-H-${config.depth}`, group: 'Estructura', qty: counts.horizontals, name: 'Rienda horizontal', detail: `Para pórtico de ${metros(config.depth)} de fondo` })
+  // largos de corte del plano «Riendas de pórticos» (con 1000 de fondo: 1043 + 30 la diagonal y 902 + 30 la horizontal)
+  add({ code: `RIENDA-D-${config.depth}`, group: 'Estructura', qty: counts.diagonals, name: `Rienda diagonal de ${diagonalLength(config.depth)} mm`, detail: `Para pórtico de ${metros(config.depth)} de fondo · paso de 525` })
+  add({ code: `RIENDA-H-${config.depth}`, group: 'Estructura', qty: counts.horizontals, name: `Rienda horizontal de ${horizontalLength(config.depth)} mm`, detail: `Para pórtico de ${metros(config.depth)} de fondo` })
 
   // vigas: por perfil y largo
   const beams = new Map<string, { qty: number; name: string; length: number; id: string; tope?: boolean }>()
@@ -45,7 +47,7 @@ export function buildMaterials(s: RackStructure): MaterialLine[] {
 
   add({ code: 'PAS-SEG', group: 'Fijación', qty: counts.safetyPins, name: 'Pasador de seguridad', detail: '2 por viga' })
   add({ code: 'ANC-M12', group: 'Fijación', qty: counts.anchorBolts, name: 'Anclaje al piso M12', detail: `${DESIGN_RULES.anchorBoltsPerPlate} por placa base` })
-  add({ code: 'DIST-ESP', group: 'Estructura', qty: counts.spacers, name: 'Distanciador espalda con espalda', detail: metros(DESIGN_RULES.backToBackGap) })
+  add({ code: 'DIST-ESP', group: 'Estructura', qty: counts.spacers, name: `Conector entre racks de ${DESIGN_RULES.backToBackGap} mm`, detail: 'Espalda con espalda: C de 110 con alas de 40 y 2 bulones por columna' })
 
   const prot = {
     angulo: ['PROT-ANG', 'Protector de columna en V (300 mm)'], u: ['PROT-U', 'Protector de columna en U (300 mm)'],
@@ -58,15 +60,23 @@ export function buildMaterials(s: RackStructure): MaterialLine[] {
   // los protectores en V y en U van al piso con 4 brocas de 12 × 70 cada uno
   if (acc.protectorType === 'angulo' || acc.protectorType === 'u')
     add({ code: 'BROCA-12X70', group: 'Fijación', qty: counts.protectors * 4, name: 'Broca de 12 × 70', detail: '4 por protector, al piso' })
-  add(acc.guardrailType === 'arco'
-    ? { code: 'DEF-ARCO', group: 'Accesorios', qty: counts.guardrails, name: 'Defensa de cabecera en arco', detail: `Para pórtico de ${metros(config.depth)}` }
-    : { code: 'GUARD-CAB', group: 'Accesorios', qty: counts.guardrails, name: 'Guardarraíl de cabecera', detail: `Para pórtico de ${metros(config.depth)}` })
+  if (acc.guardrailType === 'arco')
+    add({ code: 'DEF-ARCO', group: 'Accesorios', qty: counts.guardrails, name: 'Defensa de cabecera en arco', detail: `Para pórtico de ${metros(config.depth)}` })
+  // guardarraíl: el de la fila simple cubre un pórtico (1000 con pórtico de 1 m); el del par, los dos y la separación (2300)
+  if (acc.guardrailType !== 'arco' && counts.guardrails) {
+    const pairs = config.layout.backToBack ? Math.floor(config.layout.rows / 2) : 0
+    const single = counts.guardrails - pairs * 2
+    const pairLen = 2 * config.depth + DESIGN_RULES.backToBackGap
+    add({ code: `GUARD-${config.depth}`, group: 'Accesorios', qty: single, name: `Guardarraíl de ${config.depth} mm`, detail: '300 de alto, baranda en C de 150 y postes con base, en cada cabecera de fila simple' })
+    add({ code: `GUARD-${pairLen}`, group: 'Accesorios', qty: pairs * 2, name: `Guardarraíl de ${pairLen} mm`, detail: `300 de alto: ${config.depth} + ${DESIGN_RULES.backToBackGap} + ${config.depth}, con apoyo en el medio, en cada cabecera del par espalda con espalda` })
+  }
   add({ code: 'CART-FILA', group: 'Accesorios', qty: counts.rowSigns, name: 'Cartel de fila', detail: 'Uno en cada cabecera' })
   add({ code: 'GUIA-PISO', group: 'Accesorios', qty: counts.floorGuides, name: 'Guía de piso para autoelevador', detail: `Una por fila, de ${metros(s.totalWidth)}` })
   const cell = `cuadrícula de ${Math.round((acc.meshCell ?? 50) / 10)} × ${Math.round((acc.meshCell ?? 50) / 10)} cm`
   add({ code: 'MALLA-FONDO-NIVEL', group: 'Accesorios', qty: counts.backMeshLevels, name: 'Malla de fondo anticaída (de un nivel)', detail: `${cell} · ` + 'Una por módulo en cada nivel que la lleva, en la cara de atrás' })
   add({ code: 'MALLA-FONDO', group: 'Accesorios', qty: counts.backMesh, name: 'Malla de fondo anticaída', detail: `Una por módulo, en la cara de atrás · ${cell}` })
   add({ code: 'CONEC-SUP', group: 'Accesorios', qty: counts.topTies, name: 'Conector superior', detail: config.layout.backToBack ? 'Une las filas espalda con espalda por arriba' : `Une las filas por arriba del pasillo (${metros(config.layout.aisleWidth)})` })
+  add({ code: 'CONEC-PARED', group: 'Accesorios', qty: counts.wallTies, name: 'Conector regulable a pared', detail: 'Chapa de 350 × 130 con ala de 40 y ojales: uno por pórtico, arriba de la columna de atrás' })
   add({ code: 'CRUZ-ARR', group: 'Accesorios', qty: counts.crossBraces, name: 'Cruz de arriostramiento posterior', detail: `Una cada ${DESIGN_RULES.modulesPerCrossBrace} módulos` })
   add({ code: 'CART-CAP', group: 'Accesorios', qty: counts.capacitySigns, name: 'Cartel de capacidad', detail: `Hasta ${fmt(s.levelLoad)} kg por nivel` })
   // pisos: una línea por tipo (cada nivel puede llevar el suyo)

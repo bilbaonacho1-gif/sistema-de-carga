@@ -62,6 +62,7 @@ function sanitizeAccessories(a: Partial<AccessoryConfig> | undefined): Accessory
     protectors: ['none', 'ends', 'all'].includes(x.protectors) ? x.protectors : DEFAULT_ACCESSORIES.protectors,
     guardrails: !!x.guardrails,
     topTies: !!x.topTies,
+    ...(x.wallTies ? { wallTies: true } : {}),
     crossBracing: !!x.crossBracing,
     capacitySigns: !!x.capacitySigns,
     decking: DECK_KINDS.includes(x.decking) ? x.decking : 'none',
@@ -570,6 +571,8 @@ export function calculateRackStructure(
     spacers: pairs * rules.spacersPerPair(framesPerRow),
     guardrails: acc.guardrails ? rowBlocks * 2 : 0,
     topTies: acc.topTies ? tiedJoins * framesPerRow : 0,
+    // la fila que da a la pared: la última (o la que queda sola en un depósito de pares espalda con espalda)
+    wallTies: acc.wallTies ? (layout.backToBack ? layout.rows % 2 : 1) * framesPerRow : 0,
     crossBraces: acc.crossBracing ? layout.rows * Math.max(1, Math.ceil(totalModules / R.modulesPerCrossBrace)) : 0,
     capacitySigns: acc.capacitySigns ? layout.rows * totalModules : 0,
     // piso y travesaños: nivel por nivel (cada nivel puede tener lo suyo)

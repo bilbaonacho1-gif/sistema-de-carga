@@ -136,6 +136,8 @@ export interface AccessoryConfig {
   guardrails: boolean
   /** Conectores superiores que unen las filas por arriba. */
   topTies: boolean
+  /** Conector regulable a pared: uno por pórtico, arriba de la columna de atrás de la fila que da a la pared. */
+  wallTies?: boolean
   /** Cruces de arriostramiento en la cara posterior. */
   crossBracing: boolean
   /** Carteles de capacidad (uno por módulo). */
@@ -398,6 +400,7 @@ export interface ComponentCounts {
   spacers: number
   guardrails: number
   topTies: number
+  wallTies: number
   crossBraces: number
   capacitySigns: number
   deckPanels: number
