@@ -205,8 +205,8 @@ export function LoadStep({ s }: { s: RackStructure }) {
   const setKind = (v: 'pallet' | 'manual') => {
     if ((v === 'manual') === manual) return
     if (v === 'manual') {
-      // sin pallets en el piso (los planos de vigas quedan como están) y con piso de chapa en los estantes
-      update({ loadKind: 'manual', floorStorage: false, levels: config.floorStorage ? Math.max(1, config.levels - 1) : config.levels })
+      // sin pallets en el piso: el nivel del piso pasa a ser un estante bajo (misma cantidad de niveles) y los estantes llevan piso de chapa
+      update({ loadKind: 'manual', floorStorage: false })
       if (config.accessories?.decking === undefined || config.accessories.decking === 'none') updateAccessories({ decking: 'steel' })
     } else update({ loadKind: undefined })
   }
