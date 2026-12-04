@@ -8,12 +8,18 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 
-/** Guardado en el navegador que no rompe si está bloqueado (modo privado, etc.). */
-const safeStorage = {
-  getItem: (k: string) => { try { return localStorage.getItem(k) } catch { return null } },
-  setItem: (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* sin memoria */ } },
-  removeItem: (k: string) => { try { localStorage.removeItem(k) } catch { /* sin memoria */ } },
+/**
+ * La sesión se guarda sólo mientras dura la pestaña (sessionStorage): al cerrar el navegador y volver a
+ * entrar se pide el usuario y la contraseña de nuevo; recargar la página no la pierde. No rompe si el
+ * guardado está bloqueado (modo privado, etc.).
+ */
+const sessionOnly = {
+  getItem: (k: string) => { try { return sessionStorage.getItem(k) } catch { return null } },
+  setItem: (k: string, v: string) => { try { sessionStorage.setItem(k, v) } catch { /* sin memoria */ } },
+  removeItem: (k: string) => { try { sessionStorage.removeItem(k) } catch { /* sin memoria */ } },
 }
+// antes la sesión quedaba en el navegador para siempre: lo que haya quedado de eso se borra
+try { localStorage.removeItem('sdc-sesion') } catch { /* sin memoria */ }
 
 const API = 'https://yhqjvosqnyhgtpgfvcrt.supabase.co/rest/v1/rpc/'
 const KEY = 'sb_publishable_CIyzhTcXxHmVOxzK9-IY2A_QuI3iEDv'
@@ -89,6 +95,8 @@ interface AuthState {
   state: 'checking' | 'out' | 'in' | 'offline'
   /** Pedidos de acceso esperando (sólo lo ve el administrador). */
   pending: number
+  /** Recién entró con usuario y contraseña (no es una recarga): se le pregunta con qué sigue. */
+  fresh: boolean
   check(): Promise<void>
   login(user: string, pass: string): Promise<void>
   logout(): Promise<void>
@@ -97,7 +105,7 @@ interface AuthState {
 }
 
 export const useAuth = create<AuthState>()(persist((set, get) => ({
-  token: null, user: null, state: 'checking', pending: 0,
+  token: null, user: null, state: 'checking', pending: 0, fresh: false,
   check: async () => {
     const token = get().token
     if (!token) { set({ state: 'out', user: null, pending: 0 }); return }
@@ -111,7 +119,7 @@ export const useAuth = create<AuthState>()(persist((set, get) => ({
   },
   login: async (user, pass) => {
     const r = await rpc<{ token: string; user: User }>('sdc_login', { p_user: user, p_pass: pass })
-    set({ token: r.token, user: r.user, state: 'in', pending: 0 })
+    set({ token: r.token, user: r.user, state: 'in', pending: 0, fresh: true })
     void get().check()
   },
   logout: async () => {
@@ -119,8 +127,8 @@ export const useAuth = create<AuthState>()(persist((set, get) => ({
     get().drop()
     if (token) try { await rpc('sdc_logout', { p_token: token }) } catch { /* ya está afuera igual */ }
   },
-  drop: () => set({ token: null, user: null, state: 'out', pending: 0 }),
-}), { name: 'sdc-sesion', storage: createJSONStorage(() => safeStorage), partialize: (s) => ({ token: s.token }) }))
+  drop: () => set({ token: null, user: null, state: 'out', pending: 0, fresh: false }),
+}), { name: 'sdc-sesion', storage: createJSONStorage(() => sessionOnly), partialize: (s) => ({ token: s.token }) }))
 
 const token = () => useAuth.getState().token ?? ''
 export const canEdit = (u: User | null) => u?.role === 'editor' || u?.role === 'admin'

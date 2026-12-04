@@ -3,7 +3,7 @@
  * encabezado con las solapas (Depósito, Mis piezas, Proyectos y, para el administrador,
  * Administración), el proyecto abierto y el menú del usuario.
  */
-import { Compass, FolderOpen, KeyRound, LifeBuoy, LogOut, RotateCcw, Save, Shapes, ShieldCheck, UserRound, Warehouse } from 'lucide-react'
+import { Compass, FilePlus2, FolderOpen, KeyRound, LifeBuoy, LogOut, Play, RotateCcw, Save, Shapes, ShieldCheck, UserRound, Warehouse } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Logo } from '../web/components/Logo'
 import { Button, Field, Input } from '../web/components/ui'
@@ -55,6 +55,9 @@ function Inside() {
   })
   const closePassword = () => { try { sessionStorage.setItem('sdc-clave-despues', '1') } catch { /* sin memoria */ } setPassword('no') }
   const startApp = () => { closeIntro(); if (!tourSeen()) setTimeout(() => setTour(true), 350) }
+  // recién entrado con usuario y contraseña, y con algo de la vez anterior: ¿sigue con eso o empieza de cero?
+  const [resume, setResume] = useState(() => useAuth.getState().fresh && !!(useProject.getState().current || useProject.getState().shared || hasWork()))
+  useEffect(() => { useAuth.setState({ fresh: false }) }, [])
 
   useAutosave()
   // cada tanto se revisa la sesión (si lo bloquearon, sale) y, para el administrador, si llegaron pedidos de acceso
@@ -138,9 +141,40 @@ function Inside() {
       </main>
       <Assistant open={helper} onClose={() => setHelper(false)} />
       {intro && <Intro onStart={startApp} />}
+      {!intro && resume && <ResumeDialog onClose={() => setResume(false)} />}
       {tour && <Tour onClose={() => setTour(false)} />}
       {password !== 'no' && <PasswordDialog first={password === 'first'} onClose={closePassword} />}
     </div>
+  )
+}
+
+/**
+ * Al entrar con algo de la vez anterior en pantalla: seguir con ese proyecto (o con el depósito que
+ * quedó sin guardar), empezar uno de cero, o ir a la lista de proyectos para abrir otro.
+ */
+function ResumeDialog({ onClose }: { onClose(): void }) {
+  const { current, shared } = useProject()
+  const setSection = usePlan((x) => x.setSection)
+  const name = current?.name ?? shared?.name
+  const fresh = () => { onClose(); void (async () => { await saveNow(); clearWork(); setSection('deposito') })() }
+  const keep = () => { onClose(); setSection('deposito') }
+  const others = () => { onClose(); setSection('proyectos') }
+  return (
+    <Dialog open onClose={keep} title="¿Con qué seguimos?" width={460}
+      footer={<>
+        <Button variant="ghost" icon={FolderOpen} onClick={others}>Abrir otro proyecto</Button>
+        <Button variant="secondary" icon={FilePlus2} onClick={fresh}>Empezar uno de cero</Button>
+        <Button variant="primary" icon={Play} onClick={keep} autoFocus>{name ? 'Seguir con este' : 'Seguir con lo que tenía'}</Button>
+      </>}>
+      <p style={{ margin: 0 }}>
+        {current ? <>La última vez estabas con el proyecto <strong>{current.name}</strong>. Está guardado en tu cuenta.</>
+          : shared ? <>La última vez estabas mirando <strong>{shared.name}</strong>, una copia que te compartió {shared.owner}.</>
+          : <>Quedó un depósito armado que todavía no guardaste como proyecto.</>}
+      </p>
+      <p className="muted small" style={{ margin: '8px 0 0' }}>
+        {current ? 'Si empezás uno de cero, este queda guardado tal cual y lo podés abrir después desde Proyectos.' : 'Si empezás uno de cero, lo que había se borra.'}
+      </p>
+    </Dialog>
   )
 }
 
