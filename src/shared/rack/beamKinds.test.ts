@@ -35,4 +35,16 @@ describe('tipos de viga de Sistemas de Carga', () => {
     const z = calculateRackStructure({ ...base, beamId: 'Z120', accessories: acc })
     expect(z.materials.find((m) => m.code === 'ANG-TABLILLA')).toBeUndefined()
   })
+  it('las sigma son las del plano: 100, 130 y 159 de alto × 55', () => {
+    const sig = BEAM_PROFILES.filter((b) => b.kind === 'sigma')
+    expect(sig.map((b) => [b.height, b.depth])).toEqual([[100, 55], [130, 55], [159, 55]])
+  })
+  it('los protectores en V y en U llevan 4 brocas de 12 × 70 cada uno', () => {
+    for (const protectorType of ['angulo', 'u'] as const) {
+      const s = calculateRackStructure({ ...base, accessories: { ...DEFAULT_CONFIGURATION.accessories, protectors: 'all', protectorType } })
+      expect(s.materials.find((m) => m.code === 'BROCA-12X70')?.qty).toBe(s.counts.protectors * 4)
+    }
+    const poste = calculateRackStructure({ ...base, accessories: { ...DEFAULT_CONFIGURATION.accessories, protectors: 'all', protectorType: 'poste' } })
+    expect(poste.materials.find((m) => m.code === 'BROCA-12X70')).toBeUndefined()
+  })
 })

@@ -1,10 +1,10 @@
 /**
  * Las vigas de Sistemas de Carga, con el corte de la chapa doblada (dobleces con radio):
  *  - cajón conformada: dos C metidas una en la otra (arriba y abajo se ve el escalón donde se solapan);
- *  - sigma: perfil abierto hacia adentro del rack, con el pliegue en el medio del alma y las pestañas;
+ *  - sigma: perfil abierto hacia adentro del rack, con las pestañas de 16 y el alma entrada en diagonal hacia el pasillo;
  *  - Z: arriba, del lado del pasillo, sube a la altura final y adentro baja un escalón donde apoya la tablilla.
  * La pieza mide 1 m sobre X (se escala al largo real), centrada; +Z es el lado del pasillo.
- * (Medidas de sigma y Z provisorias hasta tener los planos.)
+ * (Medidas de la Z provisorias hasta tener el plano.)
  */
 import * as THREE from 'three'
 import { mergeGeometries, mergeVertices, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
@@ -72,11 +72,13 @@ function extrude(outline: P[]): THREE.BufferGeometry {
 }
 
 /** Los cortes de chapa de cada tipo (mm; u = hacia el pasillo, v = arriba; centrados). Cada cadena es la cara de afuera y el espesor va a su izquierda (hacia adentro). */
-function sections(beam: BeamProfile): { chain: P[]; t: number }[] {
+function sections(beam: BeamProfile): { chain: P[]; t: number; r?: number }[] {
   const h = beam.height / 2, d = beam.depth / 2
   if (beam.kind === 'sigma') {
-    const t = 2, lip = 12, notch = Math.min(10, beam.height * 0.08), nh = beam.height * 0.12
-    return [{ t, chain: ([[-d, h - lip], [-d, h], [d, h], [d, nh + notch], [d - notch, nh], [d - notch, -nh], [d, -nh - notch], [d, -h], [-d, -h], [-d, -h + lip]] as P[]).reverse() }]
+    // plano «Vigas sigma»: pestañas de 16 adentro; afuera (pasillo) el alma entra 14 en diagonal (18°) a lo largo
+    // de 43 desde cada ala, y en el medio queda derecha (14 en la de 100, 44 en la de 130, 73 en la de 159)
+    const t = 2, lip = 16, inset = 14, slope = 43
+    return [{ t, r: 3.5, chain: ([[-d, h - lip], [-d, h], [d, h], [d - inset, h - slope], [d - inset, -h + slope], [d, -h], [-d, -h], [-d, -h + lip]] as P[]).reverse() }]
   }
   if (beam.kind === 'zeta') {
     const t = 2, top = 15, lip = 10
@@ -98,8 +100,8 @@ const store = new Map<string, THREE.BufferGeometry>()
  */
 export function kindBeamGeometry(beam: BeamProfile, back = false): THREE.BufferGeometry {
   return cached(store, `kbeam-${beam.kind}-${beam.height}x${beam.depth}-${back ? 'b' : 'f'}`, () => {
-    const parts = sections(beam).map(({ chain, t }) => {
-      const outline = sheetOutline(chain, t)
+    const parts = sections(beam).map(({ chain, t, r }) => {
+      const outline = sheetOutline(chain, t, r ?? t)
       const g = extrude(outline)
       g.deleteAttribute('uv')
       return mergeVertices(g, 1e-6)

@@ -761,9 +761,9 @@ export function AccessoriesStep({ s, counts, multiRow, closed }: { s: RackStruct
             options={[{ value: 'none', label: 'Sin' }, { value: 'ends', label: 'Extremos' }, { value: 'all', label: 'Todos' }]} />
         )}</Field>
         {a.protectors !== 'none' && (
-          <Field label="Tipo de protector" hint={{ angulo: 'Chapa plegada con la punta en V, abulonada al piso.', u: 'Chapa en U que envuelve el parante, abulonada al piso.', poste: 'Poste de tubo cuadrado delante del parante, con su placa al piso.', bajo: 'Protector petiso de seis caras, abulonado al piso.' }[a.protectorType]}>{() => (
+          <Field label="Tipo de protector" hint={{ angulo: 'Chapa plegada que rodea la columna y su base, con la punta en V adelante: 300 de alto, 4 brocas de 12 × 70.', u: 'U de chapa parada delante de la columna, sobre una placa de 210 × 100: 300 de alto, 4 brocas de 12 × 70.', poste: 'Poste de tubo cuadrado delante del parante, con su placa al piso.', bajo: 'Protector petiso de seis caras, abulonado al piso.' }[a.protectorType]}>{() => (
             <Segmented label="Tipo de protector" value={a.protectorType} onChange={(protectorType) => set({ protectorType })}
-              options={[{ value: 'angulo', label: 'En ángulo' }, { value: 'u', label: 'En U' }, { value: 'poste', label: 'Poste' }, { value: 'bajo', label: 'Bajo' }]} />
+              options={[{ value: 'angulo', label: 'En V' }, { value: 'u', label: 'En U' }, { value: 'poste', label: 'Poste' }, { value: 'bajo', label: 'Bajo' }]} />
           )}</Field>
         )}
         <Switch label="Defensas de cabecera" checked={a.guardrails} onChange={(guardrails) => set({ guardrails })}

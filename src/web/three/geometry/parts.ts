@@ -8,6 +8,7 @@ import { VISUAL } from '../../../shared/rack/technicalSpecs'
 import type { BeamProfile, PalletType, UprightProfile } from '../../../shared/rack/types'
 import { COLORS, m } from '../materials'
 import { riendasGeometry } from './bracing'
+import { protectorU, protectorV } from './protectors'
 import { customBeamGeometry } from './custom'
 import { box, cached, hexNut, merge, paint } from './utils'
 
@@ -72,7 +73,10 @@ export function basePlateGeometry(profile: UprightProfile) {
 
 /* ---------- Protector de columna: en ángulo (punta en V), en U envolvente o poste de tubo ---------- */
 export function protectorGeometry(profile: UprightProfile, type: 'angulo' | 'u' | 'poste' | 'bajo' = 'angulo', color: string = COLORS.red) {
-  return cached(store, `prot-${type}-${color}-${profile.id}:${profile.faceWidth}x${profile.depth}x${profile.thickness}`, () => {
+  return cached(store, `prot2-${type}-${color}-${profile.id}:${profile.faceWidth}x${profile.depth}x${profile.thickness}`, () => {
+    // los de los planos de Sistemas de Carga
+    if (type === 'angulo') return protectorV(profile, color)
+    if (type === 'u') return protectorU(profile, color)
     const parts: THREE.BufferGeometry[] = []
     if (type === 'poste') {
       // poste de tubo cuadrado delante del parante, con su placa abulonada al piso
@@ -82,12 +86,12 @@ export function protectorGeometry(profile: UprightProfile, type: 'angulo' | 'u' 
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) parts.push(paint(hexNut([sx * (plate / 2 - 0.02), 0.012, z + sz * (plate / 2 - 0.02)], 0.008, 0.008), COLORS.galvanized))
       return merge(parts)
     }
-    // el bajo es como el de ángulo pero petiso y con la punta chata (seis caras)
-    const h = m(type === 'bajo' ? VISUAL.lowProtector.height : VISUAL.protector.height)
-    const e = m(VISUAL.protector.thickness)
+    // el bajo: petiso y con la punta chata (seis caras)
+    const h = m(VISUAL.lowProtector.height)
+    const e = 0.005
     const xs = m(profile.faceWidth) / 2 + 0.045
     const zBack = -(m(profile.depth) + 0.005)
-    const zFold = type === 'u' ? 0.04 : 0.03
+    const zFold = 0.03
     const zTip = 0.095
 
     const sheet = (x1: number, z1: number, x2: number, z2: number) => {
@@ -97,15 +101,13 @@ export function protectorGeometry(profile: UprightProfile, type: 'angulo' | 'u' 
     }
     for (const s of [-1, 1]) {
       parts.push(paint(sheet(s * xs, zBack, s * xs, zFold), color))      // costado
-      if (type === 'angulo') parts.push(paint(sheet(s * xs, zFold, 0, zTip), color))   // cara en V
-      if (type === 'bajo') parts.push(paint(sheet(s * xs, zFold, s * xs * 0.45, zTip * 0.85), color))   // cara inclinada
+      parts.push(paint(sheet(s * xs, zFold, s * xs * 0.45, zTip * 0.85), color))   // cara inclinada
       const xf = s * (xs + 0.032)
       parts.push(paint(box([xf, 0.004, zBack + 0.03], [0.064, 0.008, 0.06]), color))   // pestaña
       for (const z of [zBack + 0.015, zBack + 0.045])
         parts.push(paint(hexNut([xf + s * 0.006, 0.012, z], 0.008, 0.008), COLORS.galvanized))
     }
-    if (type === 'u') parts.push(paint(sheet(-xs, zFold, xs, zFold), color))   // frente plano de la U
-    if (type === 'bajo') parts.push(paint(sheet(-xs * 0.45, zTip * 0.85, xs * 0.45, zTip * 0.85), color))   // punta chata
+    parts.push(paint(sheet(-xs * 0.45, zTip * 0.85, xs * 0.45, zTip * 0.85), color))   // punta chata
     return merge(parts)
   })
 }
@@ -127,6 +129,7 @@ export function beamGeometry(beam: BeamProfile) {
  */
 export function connectorGeometry(side: 1 | -1, profile: UprightProfile, beam: BeamProfile, color: string = COLORS.red, claw: 'normal' | 'tope' = 'normal') {
   return cached(store, `conn-${color}-${side}-${claw}-${profile.id}:${profile.faceWidth}x${profile.depth}x${profile.thickness}-${beam.id}:${beam.height}x${beam.depth}`, () => {
+    if (beam.kind === 'sigma' && !beam.shape) return sigmaClaw(side, profile, beam, color)
     const e = 0.005
     const H = m(VISUAL.connectorHeight)
     // garra normal: baja desde arriba de la viga; tope: sube desde abajo de la viga
@@ -144,6 +147,50 @@ export function connectorGeometry(side: 1 | -1, profile: UprightProfile, beam: B
     parts.push(paint(hexNut([xc, top - 0.095, e + 0.003], 0.007, 0.006, 'z'), COLORS.galvanized))
     return merge(parts)
   })
+}
+
+/**
+ * La garra de la viga sigma (plano «Vigas sigma y garras»): 220 de alto, centrada en la viga; la cara de
+ * 50 apoya en el frente de la columna con tres uñas cada 75 (la de abajo a 16 del borde) y dos agujeros
+ * redondos (el de arriba lleva la traba de seguridad); el costado de 62 va contra el lateral de la
+ * columna y ahí se suelda la viga. Chapa de 2,5 o 3,2 mm.
+ */
+function sigmaClaw(side: 1 | -1, profile: UprightProfile, beam: BeamProfile, color: string) {
+  const H = 220, t = 3.2, lat = 62
+  const top = H / 2 - beam.height / 2, bottom = top - H
+  // la cara de adelante: hasta antes del pliegue del medio de la columna
+  const wF = Math.min(50, profile.faceWidth / 2 - VISUAL.holes.grooveHalfBase - 2)
+  const xc = profile.faceWidth / 2 - VISUAL.holes.frontColumnFromEdge
+  const hooks = [55, 130, 205].map((d) => top - d), pins = [35, 110].map((d) => top - d)
+  const face = new THREE.Shape([[-t, bottom], [wF, bottom], [wF, top], [-t, top]].map(([x, y]) => new THREE.Vector2(m(x), m(y))))
+  // las ventanas de las uñas (la uña se dobla para atrás y entra en la ranura) y los agujeros de Ø8
+  for (const y of hooks) face.holes.push(new THREE.Path([[xc - 6, y - 10], [xc + 6, y - 10], [xc + 6, y + 10], [xc - 6, y + 10]].map(([x, yy]) => new THREE.Vector2(m(x), m(yy)))))
+  for (const y of pins) face.holes.push(new THREE.Path(Array.from({ length: 12 }, (_, k) => { const a = (k / 12) * Math.PI * 2; return new THREE.Vector2(m(xc + 4 * Math.cos(a)), m(y + 4 * Math.sin(a))) })))
+  const fg = new THREE.ExtrudeGeometry(face, { depth: m(t), bevelEnabled: false, curveSegments: 1 })
+  if (side < 0) { fg.scale(-1, 1, 1); flipWinding(fg) }
+  const parts: THREE.BufferGeometry[] = [paint(fg, color)]
+  // el costado (62) contra el lateral de la columna, donde va soldada la viga
+  parts.push(paint(box([-side * m(t / 2), m((top + bottom) / 2), m(t - lat / 2)], [m(t), m(H), m(lat)]), color))
+  // las uñas, dobladas hacia la columna
+  for (const y of hooks) parts.push(paint(box([side * m(xc), m(y + 6), -m(5)], [m(11), m(8), m(10)]), color))
+  // la traba de seguridad en el agujero de arriba: el pasador con su cabeza
+  const pin = new THREE.CylinderGeometry(m(3.5), m(3.5), m(22), 10); pin.rotateX(Math.PI / 2); pin.translate(side * m(xc), m(pins[0]), -m(6))
+  parts.push(paint(pin, COLORS.galvanized))
+  const head = new THREE.CylinderGeometry(m(6), m(6), m(2.5), 14); head.rotateX(Math.PI / 2); head.translate(side * m(xc), m(pins[0]), m(t + 1.25))
+  parts.push(paint(head, COLORS.galvanized))
+  return merge(parts.map((g) => { g.deleteAttribute('uv'); return g.index ? g.toNonIndexed() : g }))
+}
+
+/** Da vuelta el orden de los triángulos (después de espejar una geometría). */
+function flipWinding(g: THREE.BufferGeometry) {
+  const idx = g.index
+  if (idx) { for (let i = 0; i < idx.count; i += 3) { const b = idx.getX(i + 1); idx.setX(i + 1, idx.getX(i + 2)); idx.setX(i + 2, b) } return }
+  const pos = g.getAttribute('position') as THREE.BufferAttribute
+  for (let i = 0; i < pos.count; i += 3) {
+    const x = pos.getX(i + 1), y = pos.getY(i + 1), z = pos.getZ(i + 1)
+    pos.setXYZ(i + 1, pos.getX(i + 2), pos.getY(i + 2), pos.getZ(i + 2)); pos.setXYZ(i + 2, x, y, z)
+  }
+  g.computeVertexNormals()
 }
 
 /* ---------- Pallet de madera (tablas, largueros y tacos) ---------- */

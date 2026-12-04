@@ -78,16 +78,17 @@ export const ZETA_STEP = 25
 /**
  * Vigas de Sistemas de Carga:
  *  - cajón conformada: de 7 a 22 cm de alto (los modelos de 100, 120, 140 y 160 son los que elige el automático);
- *  - sigma: perfil abierto, la tablilla va arriba;
+ *  - sigma (plano «Vigas sigma»): largueros V3, V2 y V1 de 100, 130 y 159 de alto × 55, abiertos hacia
+ *    adentro del rack, con garras de 220; la tablilla va arriba;
  *  - Z: con escalón, la tablilla va metida antes de la altura final de la viga.
- * (Medidas de sigma y Z provisorias hasta tener los planos; las capacidades son ILUSTRATIVAS.)
+ * (Medidas de la Z provisorias hasta tener los planos; las capacidades son ILUSTRATIVAS.)
  */
 export const BEAM_PROFILES: BeamProfile[] = [
   ...CAJON_HEIGHTS.map((h): BeamProfile => ({
     id: `V${h}`, name: `Viga cajón ${h} × ${h >= 160 ? 60 : 50}`, height: h, depth: h >= 160 ? 60 : 50, kind: 'cajon',
     capacityBySpan: capacityByHeight(h), ...(CAJON_TABLE[h] ? {} : { noAuto: true }),
   })),
-  ...[100, 120, 140].map((h): BeamProfile => ({ id: `S${h}`, name: `Viga sigma ${h} × 50`, height: h, depth: 50, kind: 'sigma', capacityBySpan: capacityByHeight(h, 0.85), noAuto: true })),
+  ...([[100, 'V3'], [130, 'V2'], [159, 'V1']] as const).map(([h, v]): BeamProfile => ({ id: `S${h}`, name: `Viga sigma ${h} × 55 (larguero ${v})`, height: h, depth: 55, kind: 'sigma', capacityBySpan: capacityByHeight(h, 0.85), noAuto: true })),
   ...[100, 120, 140].map((h): BeamProfile => ({ id: `Z${h}`, name: `Viga Z ${h} × 50`, height: h, depth: 50, kind: 'zeta', capacityBySpan: capacityByHeight(h, 0.8), noAuto: true })),
 ]
 
@@ -215,7 +216,8 @@ export const VISUAL = {
   connectorHeight: 240,
   /** Base de la columna: chapa de 4 mm (el resto de las medidas sale del ancho de la columna). */
   basePlate: { width: 150, depth: 95, thickness: 4 },
-  protector: { height: 400, thickness: 5 },
+  /** Protectores en V y en U (planos «Protector» y «Protector U»): 300 de alto, chapa de 4,75 (3/16"). */
+  protector: { height: 300, thickness: 4.75 },
   brace: { width: 50, thickness: 30 },
   guardrail: { height: 400, railHeight: 120, offset: 250 },
   sign: { width: 300, height: 200, elevation: 1500 },

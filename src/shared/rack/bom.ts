@@ -48,13 +48,16 @@ export function buildMaterials(s: RackStructure): MaterialLine[] {
   add({ code: 'DIST-ESP', group: 'Estructura', qty: counts.spacers, name: 'Distanciador espalda con espalda', detail: metros(DESIGN_RULES.backToBackGap) })
 
   const prot = {
-    angulo: ['PROT-ANG', 'Protector de columna en ángulo'], u: ['PROT-U', 'Protector de columna en U'],
+    angulo: ['PROT-ANG', 'Protector de columna en V (300 mm)'], u: ['PROT-U', 'Protector de columna en U (300 mm)'],
     poste: ['PROT-POSTE', 'Protector de columna tipo poste'], bajo: ['PROT-BAJO', 'Protector de columna bajo'],
   }[acc.protectorType]
   add({
     code: prot[0], group: 'Accesorios', qty: counts.protectors, name: prot[1],
     detail: `${acc.protectors === 'ends' ? 'En los extremos de cada fila' : 'En cada parante del lado del pasillo'} · ${colorName(acc.protectorColor).toLowerCase()}`,
   })
+  // los protectores en V y en U van al piso con 4 brocas de 12 × 70 cada uno
+  if (acc.protectorType === 'angulo' || acc.protectorType === 'u')
+    add({ code: 'BROCA-12X70', group: 'Fijación', qty: counts.protectors * 4, name: 'Broca de 12 × 70', detail: '4 por protector, al piso' })
   add(acc.guardrailType === 'arco'
     ? { code: 'DEF-ARCO', group: 'Accesorios', qty: counts.guardrails, name: 'Defensa de cabecera en arco', detail: `Para pórtico de ${metros(config.depth)}` }
     : { code: 'GUARD-CAB', group: 'Accesorios', qty: counts.guardrails, name: 'Guardarraíl de cabecera', detail: `Para pórtico de ${metros(config.depth)}` })
@@ -77,7 +80,7 @@ export function buildMaterials(s: RackStructure): MaterialLine[] {
   add({ code: 'TABLILLA-150', group: 'Accesorios', qty: counts.deckSlat150, name: 'Tablilla de selectivo 150 × 30 (chapa)', detail: slatDetail })
   add({ code: 'TABLILLA-200', group: 'Accesorios', qty: counts.deckSlat200, name: 'Tablilla de selectivo 200 × 30 (chapa)', detail: slatDetail })
   add({ code: 'TABLILLA-RAN', group: 'Accesorios', qty: counts.deckSlatRan, name: 'Tablilla ranurada 205 × 50 (pasarela)', detail: `${slatDetail} · ranuras de 25 × 175 cada 50 mm` })
-  add({ code: 'ANG-TABLILLA', group: 'Accesorios', qty: counts.slatAngles, name: 'Ángulo para tablillas', detail: 'Uno a lo largo de cada viga cajón o sigma con piso: sujeta la tablilla' })
+  add({ code: 'ANG-TABLILLA', group: 'Accesorios', qty: counts.slatAngles, name: 'Ángulo para tablillas', detail: 'Uno a lo largo de cada viga cajón o sigma con piso: sujeta la tablilla (28 × 28 × 2; con madera, 15 × 28 × 2)' })
   add({ code: 'TRAV-APOYO', group: 'Accesorios', qty: counts.palletSupports, name: 'Travesaño de apoyo de pallet', detail: acc.supportCount || acc.levels?.some((l) => l?.supports) ? 'Los elegidos para cada nivel, de viga a viga' : `${DESIGN_RULES.supportsPerPallet} por posición, de viga a viga` })
   return lines
 }

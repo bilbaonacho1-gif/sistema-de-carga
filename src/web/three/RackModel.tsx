@@ -11,7 +11,7 @@ import { pieceDrag } from './pieceDrag'
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { DESIGN_RULES, VISUAL } from '../../shared/rack/technicalSpecs'
-import type { BeamProfile, FrameLayout, LevelLayout, ModuleLayout, PositionSlot, RackStructure, RowLayout } from '../../shared/rack/types'
+import type { BeamProfile, DeckKind, FrameLayout, LevelLayout, ModuleLayout, PositionSlot, RackStructure, RowLayout } from '../../shared/rack/types'
 import { Animated, LightModel, StillModel } from './Animated'
 import {
   basePlateGeometry, beamGeometry, bracingGeometry, connectorGeometry, boxCenter, boxesGeometry, loadGeometry, palletGeometry, protectorGeometry,
@@ -283,7 +283,7 @@ function Module({ mod, structure: whole, pallets, slots, isNew, delay, prevLevel
               const t = m(VISUAL.deck.thickness), n = levelSlats(acc, plane)
               // en la viga Z la tablilla va metida en el escalón (más corta, entre los dos escalones)
               const pb = lv.beam ?? mod.beam, drop = m(slatDrop(pb)), Dz = drop > 0 ? D - 0.026 : D - 0.02
-              const angle = acc.slatAngle && drop === 0 && levelDecking(acc, plane) !== 'mesh' ? <SlatAngles W={W} D={D} beam={pb} color={acc.beamColor} /> : null
+              const angle = acc.slatAngle && drop === 0 && levelDecking(acc, plane) !== 'mesh' ? <SlatAngles W={W} D={D} beam={pb} color={acc.beamColor} deck={levelDecking(acc, plane)} /> : null
               // el piso de malla es la misma malla de alambre que la de fondo: cuadraditos de 5 × 5 cm
               if (levelDecking(acc, plane) === 'mesh') {
                 const pieces = Math.max(1, n), pitch = (W - 0.02) / pieces, gap = pieces > 1 ? Math.min(0.03, pitch * 0.12) : 0
@@ -567,11 +567,12 @@ function BeamLevel({ structure, mod, plane }: { structure: RackStructure; mod: M
 }
 
 /**
- * El ángulo que sujeta la tablilla arriba de una viga cajón o sigma: un ángulo de 30 × 30 a lo largo
+ * El ángulo que sujeta la tablilla arriba de una viga cajón o sigma: un ángulo de 28 de base a lo largo
  * de cada viga, apoyado arriba y con el ala parada del lado de afuera (pasillo adelante, fondo atrás).
  */
-function SlatAngles({ W, D, color }: { W: number; D: number; beam: BeamProfile; color: string }) {
-  const a = 0.03, e = 0.003, L = W - 0.02
+function SlatAngles({ W, D, color, deck }: { W: number; D: number; beam: BeamProfile; color: string; deck: DeckKind }) {
+  // plano «Vigas sigma y garras»: ángulo 15 × 28 × 2 para madera y 28 × 28 × 2 para tablilla (28 apoyado, el otro parado)
+  const a = 0.028, up = deck === 'wood' ? 0.015 : 0.028, e = 0.002, L = W - 0.02
   const mat = paintMaterial(color)
   // borde de afuera de cada viga (las vigas van 5 mm hacia afuera de la cara del parante)
   const zOut = [0.005, -D - 0.005]
@@ -580,7 +581,7 @@ function SlatAngles({ W, D, color }: { W: number; D: number; beam: BeamProfile; 
     return (
       <group key={i}>
         <mesh material={mat} position={[W / 2, e / 2, z + s * a / 2]} castShadow><boxGeometry args={[L, e, a]} /></mesh>
-        <mesh material={mat} position={[W / 2, a / 2, z + s * e / 2]} castShadow><boxGeometry args={[L, a, e]} /></mesh>
+        <mesh material={mat} position={[W / 2, up / 2, z + s * e / 2]} castShadow><boxGeometry args={[L, up, e]} /></mesh>
       </group>
     )
   })}</>
