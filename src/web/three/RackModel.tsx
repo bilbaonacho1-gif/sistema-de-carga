@@ -11,11 +11,12 @@ import { pieceDrag } from './pieceDrag'
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { DESIGN_RULES, VISUAL } from '../../shared/rack/technicalSpecs'
-import type { FrameLayout, LevelLayout, ModuleLayout, PositionSlot, RackStructure, RowLayout } from '../../shared/rack/types'
+import type { BeamProfile, FrameLayout, LevelLayout, ModuleLayout, PositionSlot, RackStructure, RowLayout } from '../../shared/rack/types'
 import { Animated, LightModel, StillModel } from './Animated'
 import {
   basePlateGeometry, beamGeometry, bracingGeometry, connectorGeometry, boxCenter, boxesGeometry, loadGeometry, palletGeometry, protectorGeometry,
 } from './geometry/parts'
+import { kindBeamGeometry, slatDrop } from './geometry/beams'
 import { detailedBaseGeometry, detailedUprightGeometry, useDetailedParts } from './geometry/detailed'
 import { lightUprightGeometry, slotTexture, uprightGeometry } from './geometry/upright'
 import { boxMaterial, braceMaterial, loadCard, MATERIALS, m, paintHex, paintMaterial, perforatedMaterial, PICK_BLUE, STEEL_DECK, wireMeshMaterial } from './materials'
@@ -273,6 +274,9 @@ function Module({ mod, structure: whole, pallets, slots, isNew, delay, prevLevel
             {/* el piso y los travesaños de este nivel (cada nivel puede llevar lo suyo) */}
             {levelDecking(acc, plane) !== 'none' && (() => {
               const t = m(VISUAL.deck.thickness), n = levelSlats(acc, plane)
+              // en la viga Z la tablilla va metida en el escalón (más corta, entre los dos escalones)
+              const pb = lv.beam ?? mod.beam, drop = m(slatDrop(pb)), Dz = drop > 0 ? D - 0.026 : D - 0.02
+              const angle = acc.slatAngle && drop === 0 && levelDecking(acc, plane) !== 'mesh' ? <SlatAngles W={W} D={D} beam={pb} color={acc.beamColor} /> : null
               // el piso de malla es la misma malla de alambre que la de fondo: cuadraditos de 5 × 5 cm
               if (levelDecking(acc, plane) === 'mesh') {
                 const pieces = Math.max(1, n), pitch = (W - 0.02) / pieces, gap = pieces > 1 ? Math.min(0.03, pitch * 0.12) : 0
@@ -284,12 +288,12 @@ function Module({ mod, structure: whole, pallets, slots, isNew, delay, prevLevel
               }
               const mat = levelDecking(acc, plane) === 'wood' ? MATERIALS.wood : STEEL_DECK
               // una sola pieza de punta a punta o, si se eligió la cantidad, esa cantidad de piezas una al lado de la otra
-              if (n < 2) return <mesh material={mat} position={[W / 2, t / 2, -D / 2]} receiveShadow><boxGeometry args={[W - 0.02, t, D - 0.02]} /></mesh>
+              if (n < 2) return <>{angle}<mesh material={mat} position={[W / 2, t / 2 - drop, -D / 2]} receiveShadow><boxGeometry args={[W - 0.02, t, Dz]} /></mesh></>
               // separadas: cada tablilla se ve por su lado (también mirando de arriba)
               const pitch = (W - 0.02) / n, gap = Math.max(0.02, Math.min(0.06, pitch * 0.22))
-              return Array.from({ length: n }, (_, i) => (
-                <mesh key={i} material={mat} position={[0.01 + pitch * (i + 0.5), t / 2, -D / 2]} receiveShadow castShadow><boxGeometry args={[pitch - gap, t, D - 0.02]} /></mesh>
-              ))
+              return <>{angle}{Array.from({ length: n }, (_, i) => (
+                <mesh key={i} material={mat} position={[0.01 + pitch * (i + 0.5), t / 2 - drop, -D / 2]} receiveShadow castShadow><boxGeometry args={[pitch - gap, t, Dz]} /></mesh>
+              ))}</>
             })()}
             {levelSupports(acc, plane) && (() => {
               // los que se eligieron para el nivel (donde se los ubicó, o repartidos); si no, dos por pallet
@@ -341,7 +345,9 @@ function Module({ mod, structure: whole, pallets, slots, isNew, delay, prevLevel
           ? delay + 0.4 + p.level * 0.08 + p.slot * 0.05
           : p.level >= prevLevels ? (p.level - prevLevels) * 0.15 + 0.3 : 0.05 + p.slot * 0.05
         const plane = mod.levels.slice(0, p.level).filter((l) => l.hasBeam).length
-        const deckLift = lv.hasBeam && levelDecking(acc, plane) !== 'none' ? m(VISUAL.deck.thickness) : 0
+        // el pallet apoya arriba del piso (en la viga Z el piso va metido en el escalón: apoya casi al ras)
+        const pb = lv.hasBeam ? mod.levels.filter((l) => l.hasBeam)[plane]?.beam ?? mod.beam : mod.beam
+        const deckLift = lv.hasBeam && levelDecking(acc, plane) !== 'none' ? Math.max(0, m(VISUAL.deck.thickness - slatDrop(pb))) : 0
         return (
           <Animated key={p.id} position={[m(p.x - mod.xStart), m(p.elevation) + deckLift, -D / 2]} appear="drop" delay={d} duration={0.45}>
             <PalletLoad structure={structure} loadHeight={lv.loadHeight} plane={lv.hasBeam ? plane : -1} slot={p.slot} shelf={lv.manual ? { width: mod.width } : undefined}
@@ -498,7 +504,9 @@ function BeamLevel({ structure, mod, plane }: { structure: RackStructure; mod: M
   const D = m(config.depth)
   const bh = m(beam.height)
   const bd = m(beam.depth)
-  const geo = beamGeometry(beam)
+  // las vigas de Sistemas de Carga (cajón, sigma, Z) con su corte; la de atrás, espejada (lo de adentro mira al frente)
+  const geo = beam.kind && !beam.shape ? kindBeamGeometry(beam) : beamGeometry(beam)
+  const geoBack = beam.kind && !beam.shape ? kindBeamGeometry(beam, true) : geo
   const acc = structure.accessories
   const claw = mod.levels.filter((l) => l.hasBeam)[plane]?.claw ?? 'normal'
   const left = connectorGeometry(-1, upright, beam, paintHex(acc.beamColor), claw)
@@ -531,7 +539,7 @@ function BeamLevel({ structure, mod, plane }: { structure: RackStructure; mod: M
       )}
       <mesh geometry={geo} material={beamMat} position={[W / 2, -bh / 2, zFront]} scale={[W - 0.01, 1, 1]} castShadow onClick={pick} {...dragHandlers}
         onPointerOver={(e) => { e.stopPropagation(); if (!drag.current) document.body.style.cursor = dragCtx ? 'ns-resize' : 'pointer' }} onPointerOut={() => { if (!drag.current) document.body.style.cursor = '' }} />
-      <mesh geometry={geo} material={beamMat} position={[W / 2, -bh / 2, zBack]} scale={[W - 0.01, 1, 1]} castShadow onClick={pick} {...dragHandlers} />
+      <mesh geometry={geoBack} material={beamMat} position={[W / 2, -bh / 2, zBack]} scale={[W - 0.01, 1, 1]} castShadow onClick={pick} {...dragHandlers} />
       <mesh geometry={left} material={MATERIALS.painted} />
       <mesh geometry={right} material={MATERIALS.painted} position={[W, 0, 0]} />
       {/* atrás: la pieza del lado opuesto girada 180° */}
@@ -539,6 +547,26 @@ function BeamLevel({ structure, mod, plane }: { structure: RackStructure; mod: M
       <mesh geometry={left} material={MATERIALS.painted} position={[W, 0, -D]} rotation-y={Math.PI} />
     </group>
   )
+}
+
+/**
+ * El ángulo que sujeta la tablilla arriba de una viga cajón o sigma: un ángulo de 30 × 30 a lo largo
+ * de cada viga, apoyado arriba y con el ala parada del lado de afuera (pasillo adelante, fondo atrás).
+ */
+function SlatAngles({ W, D, color }: { W: number; D: number; beam: BeamProfile; color: string }) {
+  const a = 0.03, e = 0.003, L = W - 0.02
+  const mat = paintMaterial(color)
+  // borde de afuera de cada viga (las vigas van 5 mm hacia afuera de la cara del parante)
+  const zOut = [0.005, -D - 0.005]
+  return <>{zOut.map((z, i) => {
+    const s = i === 0 ? -1 : 1   // hacia adentro del rack
+    return (
+      <group key={i}>
+        <mesh material={mat} position={[W / 2, e / 2, z + s * a / 2]} castShadow><boxGeometry args={[L, e, a]} /></mesh>
+        <mesh material={mat} position={[W / 2, a / 2, z + s * e / 2]} castShadow><boxGeometry args={[L, a, e]} /></mesh>
+      </group>
+    )
+  })}</>
 }
 
 /** false = los pallets se dibujan vacíos (sin las cajas ni la carga encima). */

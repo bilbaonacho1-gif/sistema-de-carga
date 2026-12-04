@@ -22,6 +22,7 @@ import { metros } from '../../../shared/units'
 import { PIECE_LIMITS, profilesOf, tableCapacity } from '../../../shared/rack/profiles'
 import { loadAt, loadOf, PALLET_TARE, stackBoxes, WHOLE_LOAD, palletKey, palletNote } from '../../../shared/rack/load'
 import { patchLoad, pickedScope, removePickedBox, setOwnLoad, setPickedBoxKg, setPalletOwn, removePicked, restorePallets, setGroupNote } from './boxEdit'
+import { BeamOptions } from './BeamOptions'
 
 const L = DESIGN_RULES.limits
 const mm = metros
@@ -400,7 +401,7 @@ export function BeamHeights({ s }: { s: RackStructure }) {
                   })()}>{(id) => (
                     <Select id={id} value={ownIds[i] && catalog.some((x) => x.id === ownIds[i]) ? ownIds[i]! : ''} onChange={(e) => setBeamAt(i, e.target.value)}>
                       <option value="">Como las demás ({s.beam.name})</option>
-                      {catalog.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                      <BeamOptions beams={catalog} />
                     </Select>
                   )}</Field>
                   <Field label="Garra" hint={claws[i] === 'tope' ? 'Tope: la garra sube desde la viga.' : 'Normal: la garra baja desde la viga.'}>{() => (
@@ -716,7 +717,7 @@ function StructureStep({ s }: { s: RackStructure }) {
       <Field label="Viga" hint={autoBeam ? `Automático: se elige por tramo según la luz y la carga del nivel (${kg(s.levelLoad)}).` : `Carga por nivel: ${kg(s.levelLoad)}.`}>{(id) => (
         <Select id={id} value={config.beamId ?? 'auto'} onChange={(e) => update({ beamId: e.target.value })}>
           <option value="auto">Automática (la más liviana que alcanza)</option>
-          {profilesOf(config).beams.map((b) => <option key={b.id} value={b.id}>{b.name} · {kg(beamCapacityForSpan(b, s.config.width))} con {mm(s.config.width)}</option>)}
+          <BeamOptions beams={profilesOf(config).beams} text={(b) => `${b.name} · ${kg(beamCapacityForSpan(b, s.config.width))} con ${mm(s.config.width)}`} />
         </Select>
       )}</Field>
       <NumberStepper label="Filas de rack" value={config.layout.rows} min={L.rows.min} max={L.rows.max} step={1} onChange={(rows) => updateLayout({ rows })} />
@@ -877,6 +878,13 @@ function DeckLevels({ s, hint }: { s: RackStructure; hint: string }) {
           onChange={(v) => updateAccessories({ deckSlats: v >= 1 ? v : undefined })}
           hint={`${each(a.deckSlats ?? 0)}. Opcional: con 0, una por pallet.${planes.length > 1 ? ' Cada nivel puede llevar otra cantidad (abajo).' : ''}`} />
       )}
+      {/* la tablilla va arriba de la viga cajón o sigma (con ángulo, si se quiere); en la Z va metida en el escalón */}
+      {withDeck > 0 && (() => {
+        const zetas = planes.filter((lv) => (lv.beam ?? s.beam).kind === 'zeta').length
+        if (zetas === planes.length) return <p className="field__hint">Con viga Z la tablilla va metida en el escalón, antes de la altura final de la viga (no lleva ángulo).</p>
+        return <Switch label="Ángulo en las vigas para la tablilla" checked={!!a.slatAngle} onChange={(v) => updateAccessories({ slatAngle: v || undefined })}
+          hint={`En la viga cajón y en la sigma la tablilla va arriba; el ángulo, a lo largo de cada viga, la sujeta.${zetas ? ' Los niveles con viga Z no lo llevan: ahí la tablilla va en el escalón.' : ''}`} />
+      })()}
       {planes.length > 1 && (
         <div className="deck-levels" role="group" aria-label="Piso de cada nivel">
           <span className="deck-levels__label">Piso de cada nivel <em>{withDeck} de {planes.length} con piso</em></span>

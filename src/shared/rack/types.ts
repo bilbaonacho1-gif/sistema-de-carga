@@ -160,6 +160,8 @@ export interface AccessoryConfig {
    * de 2 m son 8 piezas de 25 cm. Sin esto, una pieza por pallet. Cada nivel puede tener su cantidad.
    */
   deckSlats?: number
+  /** La tablilla arriba de una viga cajón o sigma lleva un ángulo en la viga que la sujeta (en la Z va metida en el escalón). */
+  slatAngle?: boolean
   /** Cuántos travesaños de apoyo lleva cada nivel, en cada módulo. Sin esto, dos por pallet. Cada nivel puede tener su cantidad. */
   supportCount?: number
   /** Lado del cuadradito de la malla de alambre (piso de malla y malla de fondo), en mm. Sin esto, 50 (5 × 5 cm). */
@@ -236,6 +238,10 @@ export interface BeamProfile {
   capacityBySpan: { maxSpan: number; capacity: number }[]
   /** Forma propia del corte (dibujada con puntos); si no, la caja de siempre. */
   shape?: SectionShape
+  /** Tipo de viga de Sistemas de Carga: cajón (la de siempre), sigma o Z (con escalón para la tablilla). */
+  kind?: 'cajon' | 'sigma' | 'zeta'
+  /** No la elige la selección automática (se elige a mano). */
+  noAuto?: boolean
 }
 
 /* ---------- Resultado del motor ---------- */
@@ -394,6 +400,8 @@ export interface ComponentCounts {
   backMesh: number
   /** Pisos por tipo (deckPanels es el total). */
   deckWood: number
+  /** Ángulos para tablillas: uno por viga con piso (cajón o sigma). */
+  slatAngles: number
   deckMesh: number
   deckSteel: number
   /** Mallas de fondo de un solo nivel (cuando no todos los niveles la llevan). */

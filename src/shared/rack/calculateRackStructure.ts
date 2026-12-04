@@ -72,6 +72,7 @@ function sanitizeAccessories(a: Partial<AccessoryConfig> | undefined): Accessory
     ...(Number.isFinite(x.meshCell) && x.meshCell !== 50 ? { meshCell: Math.max(20, Math.min(200, Math.round(x.meshCell as number))) } : {}),
     levels: sanitizeLevels(x.levels),
     ...(Number.isFinite(x.deckSlats) && (x.deckSlats as number) >= 1 ? { deckSlats: Math.min(MAX_SLATS, Math.round(x.deckSlats as number)) } : {}),
+    ...(x.slatAngle ? { slatAngle: true } : {}),
     ...(Number.isFinite(x.supportCount) && (x.supportCount as number) >= 1 ? { supportCount: Math.min(MAX_SUPPORTS, Math.round(x.supportCount as number)) } : {}),
     rowSigns: !!x.rowSigns,
     floorGuide: !!x.floorGuide,
@@ -371,7 +372,7 @@ export function calculateRackStructure(
       beamCapacity = beamCapacityForSpan(forcedBeam, sec.width)
       beamOk = beamCapacity >= levelLoad
     } else {
-      ({ beam, capacity: beamCapacity, ok: beamOk } = rules.selectBeam(catalog.beams, sec.width, levelLoad))
+      ({ beam, capacity: beamCapacity, ok: beamOk } = rules.selectBeam(catalog.beams.filter((b) => !b.noAuto), sec.width, levelLoad))
     }
     // perfil propio de cada plano de vigas (salvo en un tramo o módulo que tiene su propia viga)
     const ownBeams = !sec.beamId && config.levelBeamIds
@@ -533,15 +534,17 @@ export function calculateRackStructure(
   const pairs = layout.backToBack ? Math.floor(layout.rows / 2) : 0
   const beamCount = allModules.reduce((n, mod) => n + mod.levels.filter((l) => l.hasBeam).length * rules.beamsPerLevel(), 0)
   // lo de cada nivel de vigas: cuántas posiciones llevan cada piso y travesaños, y cuántas mallas de un nivel
-  const byLevel = { wood: 0, mesh: 0, steel: 0, supports: 0, meshPanels: 0 }
+  const byLevel = { wood: 0, mesh: 0, steel: 0, supports: 0, meshPanels: 0, angles: 0 }
   const rowAcc = acc
   for (const mod of allModules)
-    mod.levels.filter((l) => l.hasBeam).forEach((_, plane) => {
+    mod.levels.filter((l) => l.hasBeam).forEach((lv, plane) => {
       // cada módulo con sus accesorios (los de la fila, o los de su módulo del proyecto)
       const acc = mod.own?.accessories ?? rowAcc
       const d = levelDecking(acc, plane)
       // el piso va en las piezas que se eligieron para el nivel; si no, una por pallet
       if (d !== 'none') byLevel[d] += levelSlats(acc, plane) || mod.palletsPerModule
+      // el ángulo que sujeta la tablilla: en las dos vigas del nivel (la Z no lo lleva: la tablilla va en el escalón)
+      if (d !== 'none' && acc.slatAngle && (lv.beam ?? mod.beam).kind !== 'zeta') byLevel.angles += 2
       // travesaños: los que se eligieron para el nivel; si no, dos por pallet
       if (levelSupports(acc, plane)) byLevel.supports += levelSupportCount(acc, plane) || mod.palletsPerModule * R.supportsPerPallet
       if (levelBackMesh(acc, plane)) byLevel.meshPanels++
@@ -568,7 +571,7 @@ export function calculateRackStructure(
     capacitySigns: acc.capacitySigns ? layout.rows * totalModules : 0,
     // piso y travesaños: nivel por nivel (cada nivel puede tener lo suyo)
     deckPanels: byLevel.wood + byLevel.mesh + byLevel.steel,
-    deckWood: byLevel.wood, deckMesh: byLevel.mesh, deckSteel: byLevel.steel,
+    deckWood: byLevel.wood, deckMesh: byLevel.mesh, deckSteel: byLevel.steel, slatAngles: byLevel.angles,
     palletSupports: byLevel.supports,
     // una malla por módulo y por fila, en la cara de atrás; o, si se eligió nivel por nivel, una por nivel
     backMesh: !meshByLevel(acc) && acc.backMesh ? layout.rows * totalModules : 0,

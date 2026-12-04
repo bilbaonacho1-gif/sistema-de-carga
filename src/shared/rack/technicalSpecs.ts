@@ -48,24 +48,47 @@ export const UPRIGHT_PROFILES: UprightProfile[] = [
   { id: 'P120', name: 'Columna T-130', faceWidth: 130.6, depth: 64, thickness: 2.5, maxFrameLoad: 24_000 },
 ]
 
-/** Vigas caja, de menor a mayor. Capacidad por PAR de vigas (un plano de carga). */
+/** Capacidad por PAR de vigas (un plano de carga) de las cajón de siempre (100, 120, 140 y 160 mm): de acá salen las demás alturas. */
+const CAJON_TABLE: Record<number, number[]> = {
+  100: [2_600, 2_000, 1_600, 1_200],
+  120: [3_400, 3_000, 2_500, 2_000],
+  140: [4_500, 3_800, 3_200, 2_700],
+  160: [5_500, 4_800, 4_000, 3_400],
+}
+const SPANS = [1800, 2300, 2700, 3300]
+/** Capacidad de una viga de altura h: entre dos de la tabla, proporcional; fuera de la tabla, con el cuadrado de la altura. */
+function capacityByHeight(h: number, factor = 1): BeamProfile['capacityBySpan'] {
+  const keys = Object.keys(CAJON_TABLE).map(Number)
+  const at = (k: number) => CAJON_TABLE[k]
+  return SPANS.map((maxSpan, i) => {
+    let c: number
+    if (CAJON_TABLE[h]) c = at(h)[i]
+    else if (h < keys[0]) c = at(keys[0])[i] * (h / keys[0]) ** 2
+    else if (h > keys[keys.length - 1]) { const k = keys[keys.length - 1]; c = at(k)[i] * (h / k) ** 2 }
+    else { const lo = Math.max(...keys.filter((k) => k < h)), hi = Math.min(...keys.filter((k) => k > h)); c = at(lo)[i] + ((at(hi)[i] - at(lo)[i]) * (h - lo)) / (hi - lo) }
+    return { maxSpan, capacity: Math.round((c * factor) / 50) * 50 }
+  })
+}
+
+/** Alturas de la viga cajón: de 7 a 22 cm de a 1 cm (la máquina la regula a mano). */
+export const CAJON_HEIGHTS = Array.from({ length: 16 }, (_, k) => 70 + k * 10)
+/** Alto del escalón de la viga Z donde apoya la tablilla (la tablilla queda al ras de arriba). */
+export const ZETA_STEP = 25
+
+/**
+ * Vigas de Sistemas de Carga:
+ *  - cajón conformada: de 7 a 22 cm de alto (los modelos de 100, 120, 140 y 160 son los que elige el automático);
+ *  - sigma: perfil abierto, la tablilla va arriba;
+ *  - Z: con escalón, la tablilla va metida antes de la altura final de la viga.
+ * (Medidas de sigma y Z provisorias hasta tener los planos; las capacidades son ILUSTRATIVAS.)
+ */
 export const BEAM_PROFILES: BeamProfile[] = [
-  {
-    id: 'V100', name: 'Viga caja 100 × 50', height: 100, depth: 50,
-    capacityBySpan: [{ maxSpan: 1800, capacity: 2_600 }, { maxSpan: 2300, capacity: 2_000 }, { maxSpan: 2700, capacity: 1_600 }, { maxSpan: 3300, capacity: 1_200 }],
-  },
-  {
-    id: 'V120', name: 'Viga caja 120 × 50', height: 120, depth: 50,
-    capacityBySpan: [{ maxSpan: 1800, capacity: 3_400 }, { maxSpan: 2300, capacity: 3_000 }, { maxSpan: 2700, capacity: 2_500 }, { maxSpan: 3300, capacity: 2_000 }],
-  },
-  {
-    id: 'V140', name: 'Viga caja 140 × 50', height: 140, depth: 50,
-    capacityBySpan: [{ maxSpan: 1800, capacity: 4_500 }, { maxSpan: 2300, capacity: 3_800 }, { maxSpan: 2700, capacity: 3_200 }, { maxSpan: 3300, capacity: 2_700 }],
-  },
-  {
-    id: 'V160', name: 'Viga caja 160 × 60', height: 160, depth: 60,
-    capacityBySpan: [{ maxSpan: 1800, capacity: 5_500 }, { maxSpan: 2300, capacity: 4_800 }, { maxSpan: 2700, capacity: 4_000 }, { maxSpan: 3300, capacity: 3_400 }],
-  },
+  ...CAJON_HEIGHTS.map((h): BeamProfile => ({
+    id: `V${h}`, name: `Viga cajón ${h} × ${h >= 160 ? 60 : 50}`, height: h, depth: h >= 160 ? 60 : 50, kind: 'cajon',
+    capacityBySpan: capacityByHeight(h), ...(CAJON_TABLE[h] ? {} : { noAuto: true }),
+  })),
+  ...[100, 120, 140].map((h): BeamProfile => ({ id: `S${h}`, name: `Viga sigma ${h} × 50`, height: h, depth: 50, kind: 'sigma', capacityBySpan: capacityByHeight(h, 0.85), noAuto: true })),
+  ...[100, 120, 140].map((h): BeamProfile => ({ id: `Z${h}`, name: `Viga Z ${h} × 50`, height: h, depth: 50, kind: 'zeta', capacityBySpan: capacityByHeight(h, 0.8), noAuto: true })),
 ]
 
 /* ------------------------------------------------------------------------ */

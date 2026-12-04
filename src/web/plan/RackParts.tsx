@@ -23,6 +23,7 @@ import { Field, Select } from '../components/ui'
 import type { PlanRackLayer } from './PlanEditor'
 import { usePlan, type RackPiece } from './planStore'
 import { rackNames } from './PlanNotes'
+import { BeamOptions } from '../pages/designer/BeamOptions'
 
 const L = DESIGN_RULES.limits
 const OWN: (keyof RackPlacement)[] = ['beamLength', 'frameDepth', 'beamElevations', 'uprightId', 'beamId', 'height', 'mods', 'frameHeights', 'frameParts']
@@ -230,7 +231,7 @@ export function RackParts({ r, rackLayer, config, project = config }: { r: RackP
           <Field label="Perfil de las vigas de este módulo" hint={o?.beamId ? 'Propio de este módulo' : `Como el resto · ahora ${mod.beam.name}`}>{(id) => (
             <Select id={id} value={o?.beamId ?? ''} onChange={(e) => setMod(m, { beamId: e.target.value || undefined })}>
               <option value="">Como el resto</option>
-              {all.beams.map((p) => <option key={p.id} value={p.id}>{p.name}{isOwnProfile(config, p.id) ? ' (mía)' : ''}</option>)}
+              <BeamOptions beams={all.beams} text={(p) => `${p.name}${isOwnProfile(config, p.id) ? ' (mía)' : ''}`} />
             </Select>
           )}</Field>
           {ownPieces && <button type="button" className="link-btn" onClick={() => setMod(m, { width: undefined, beamId: undefined, beamElevations: undefined, noFloor: undefined })}>Dejar este módulo como el resto</button>}
@@ -328,7 +329,7 @@ export function RackParts({ r, rackLayer, config, project = config }: { r: RackP
             <Select id={id} value={r.beamId ?? ''} onChange={(e) => set({ beamId: e.target.value || undefined })}>
               <option value="">Como el resto</option>
               <option value="auto">Automática (la más liviana que alcanza)</option>
-              {all.beams.map((b) => <option key={b.id} value={b.id}>{b.name}{isOwnProfile(config, b.id) ? ' (mía)' : ''}</option>)}
+              <BeamOptions beams={all.beams} text={(b) => `${b.name}${isOwnProfile(config, b.id) ? ' (mía)' : ''}`} />
             </Select>
           )}</Field>
           <p className="rack-part__sub">Altura de cada viga (desde el piso)</p>

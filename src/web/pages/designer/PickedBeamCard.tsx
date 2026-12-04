@@ -12,6 +12,7 @@ import { NumberStepper } from '../../components/fields'
 import { Button, Field, Segmented, Select } from '../../components/ui'
 import { addBeam, newBeamSpot, removeBeam, setBeamElevation } from './beamEdit'
 import { useDesigner } from './designerStore'
+import { BeamOptions } from './BeamOptions'
 
 export function PickedBeamCard({ s }: { s: RackStructure }) {
   const { config, update, pickedBeam, pickBeam } = useDesigner()
@@ -47,7 +48,7 @@ export function PickedBeamCard({ s }: { s: RackStructure }) {
       <Field label="Perfil">{(id) => (
         <Select id={id} value={ownIds[i] && catalog.some((x) => x.id === ownIds[i]) ? ownIds[i]! : ''} onChange={(e) => setBeamAt(e.target.value)}>
           <option value="">Como las demás ({s.beam.name})</option>
-          {catalog.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          <BeamOptions beams={catalog} />
         </Select>
       )}</Field>
       <Field label="Garra">{() => (

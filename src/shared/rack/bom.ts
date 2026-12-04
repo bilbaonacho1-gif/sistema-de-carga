@@ -72,6 +72,7 @@ export function buildMaterials(s: RackStructure): MaterialLine[] {
   add({ code: 'PISO-MAD', group: 'Accesorios', qty: counts.deckWood, name: 'Entablillado de madera para nivel', detail: deckDetail })
   add({ code: 'PISO-MALLA', group: 'Accesorios', qty: counts.deckMesh, name: 'Piso de malla para nivel', detail: `${deckDetail} · ${cell}` })
   add({ code: 'PISO-CHAPA', group: 'Accesorios', qty: counts.deckSteel, name: 'Piso de chapa para nivel', detail: deckDetail })
+  add({ code: 'ANG-TABLILLA', group: 'Accesorios', qty: counts.slatAngles, name: 'Ángulo para tablillas', detail: 'Uno a lo largo de cada viga cajón o sigma con piso: sujeta la tablilla' })
   add({ code: 'TRAV-APOYO', group: 'Accesorios', qty: counts.palletSupports, name: 'Travesaño de apoyo de pallet', detail: acc.supportCount || acc.levels?.some((l) => l?.supports) ? 'Los elegidos para cada nivel, de viga a viga' : `${DESIGN_RULES.supportsPerPallet} por posición, de viga a viga` })
   return lines
 }
