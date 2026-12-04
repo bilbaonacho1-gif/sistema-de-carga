@@ -107,3 +107,19 @@
 .walk__pad { grid-template-columns: repeat(3, 58px) !important; grid-template-rows: repeat(2, 58px) !important; gap: 6px !important; user-select: none; -webkit-user-select: none; touch-action: none; }
 .walk__pad button { touch-action: none; -webkit-touch-callout: none; border-radius: 14px; }
 .walk__pad button:active { background: var(--red, #be1e30); }
+
+/* el 3D del módulo también se maneja con el dedo: que el navegador no haga zoom ni scroll */
+.designer__view canvas { touch-action: none; }
+.designer__view .zoom-btns { bottom: 14px; }
+@media (max-width: 760px) { .zoom-btns { bottom: 64px; } .designer__view .zoom-btns, .designer__view .fly { bottom: 14px; } }
+
+/* joystick de la vista a pie (celular): la perilla se arrastra hacia donde se camina */
+.stick { position: absolute; z-index: 7; left: 18px; bottom: 56px; width: 124px; height: 124px; border-radius: 50%; background: rgba(31, 35, 40, .35); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .55); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; display: grid; place-items: center; }
+.stick__knob { width: 56px; height: 56px; border-radius: 50%; background: rgba(255, 255, 255, .92); box-shadow: 0 4px 14px rgba(20, 24, 30, .35); pointer-events: none; transition: background .12s; }
+.stick__knob.is-on { background: var(--red, #be1e30); }
+@media (max-width: 760px) { .stick { bottom: 110px; } }
+
+/* ayuda corta con los gestos (celular): arriba del 3D, se va sola */
+.coach { position: absolute; z-index: 8; top: 12px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 24px); padding: 8px 14px; border: 0; border-radius: 999px; background: rgba(31, 35, 40, .88); color: #fff; font: 600 12.5px/1.3 var(--f-body); text-align: center; box-shadow: 0 6px 18px rgba(20, 24, 30, .25); animation: coach-in .3s ease-out; }
+.iso-pill ~ .coach, .walk .coach { top: 56px; }
+@keyframes coach-in { from { opacity: 0; transform: translate(-50%, -6px); } }

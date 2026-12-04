@@ -21,6 +21,8 @@ import { PlanPanel } from './PlanPanel'
 import { usePlan } from './planStore'
 import { flyBridge, isFlying, type FlyKey } from './fly'
 import { RackParts, removePickedPiece } from './RackParts'
+import { isTouchScreen } from '../three/touchNav'
+import { Joystick, TouchCoach } from '../three/TouchUi'
 import type { RackConfiguration } from '../../shared/rack/types'
 
 const Plan3D = lazy(() => import('./Plan3D').then((x) => ({ default: x.Plan3D })))
@@ -64,7 +66,7 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
   const [loads, setLoads] = useState<boolean | null>(null)
   // el 3D se maneja como un dron (el mouse apunta, "Adelante" va para allá), salvo a pie o viendo un rack solo
   // con pantalla táctil (celular o tablet) la ayuda habla de los dedos
-  const touchScreen = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches
+  const touchScreen = isTouchScreen()
   const fly = usePlan(isFlying)
   // con muchos racks el 3D va en lote y las cajas no pesan: se ven siempre; con pocos racks muy largos, sólo si no son demasiadas
   // viendo un rack solo, los pallets se ven siempre (son pocos)
@@ -132,26 +134,35 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
               <span>Vista a pie · ojos a 1,65 m</span>
               <button type="button" onClick={() => setWalk(null)}>Salir</button>
             </div>
-            {/* las flechas: mientras se las mantiene apretadas se camina (o se gira) sin parar */}
-            <div className="walk__pad">
-              <WalkBtn move={1} turn={0} label="Avanzar"><ArrowUp size={24} aria-hidden /></WalkBtn>
-              <WalkBtn move={0} turn={1} label="Girar a la izquierda"><ArrowLeft size={24} aria-hidden /></WalkBtn>
-              <WalkBtn move={-1} turn={0} label="Retroceder"><ArrowDown size={24} aria-hidden /></WalkBtn>
-              <WalkBtn move={0} turn={-1} label="Girar a la derecha"><ArrowRight size={24} aria-hidden /></WalkBtn>
-            </div>
-            <p className="plan-stage__hint">{touchScreen
-              ? 'Mantené apretadas las flechas para caminar o girar · arrastrá el dedo para mirar · pellizcá para avanzar o retroceder'
-              : 'Mantené apretadas las flechas (o WASD) para caminar · arrastrá para mirar · clic en el piso para ir hasta ahí · Esc sale'}</p>
+            {touchScreen
+              // en el celular: el joystick camina (adelante, atrás y de costado) y el otro dedo mira
+              ? <>
+                <Joystick label="Caminar: arrastrá la perilla hacia donde querés ir" onMove={(x, y, dt) => usePlan.getState().walkBy(y * 2200 * dt, 0, x * 1500 * dt)} />
+                <TouchCoach id="pie">Joystick para caminar · arrastrá el dedo para mirar</TouchCoach>
+              </>
+              // con mouse: las flechas, que mientras se las mantiene apretadas caminan (o giran) sin parar
+              : <>
+                <div className="walk__pad">
+                  <WalkBtn move={1} turn={0} label="Avanzar"><ArrowUp size={24} aria-hidden /></WalkBtn>
+                  <WalkBtn move={0} turn={1} label="Girar a la izquierda"><ArrowLeft size={24} aria-hidden /></WalkBtn>
+                  <WalkBtn move={-1} turn={0} label="Retroceder"><ArrowDown size={24} aria-hidden /></WalkBtn>
+                  <WalkBtn move={0} turn={-1} label="Girar a la derecha"><ArrowRight size={24} aria-hidden /></WalkBtn>
+                </div>
+                <p className="plan-stage__hint">Mantené apretadas las flechas (o WASD) para caminar · arrastrá para mirar · clic en el piso para ir hasta ahí · Esc sale</p>
+              </>}
           </div>
         )}
         {view3d && fly && <>
-          {/* hacia dónde se va con "Adelante" */}
-          <span className="fly__aim" aria-hidden />
+          {/* con mouse: la cruz del medio marca hacia dónde se va con "Adelante"; con el dedo se gira, se pellizca y se arrastra, sin botones */}
+          {!touchScreen && <span className="fly__aim" aria-hidden />}
           <div className="fly" role="group" aria-label="Vuelo por el depósito">
-            <FlyBtn k="forward" label="Adelante: hacia donde estás mirando"><ArrowUp size={18} aria-hidden /> Adelante</FlyBtn>
-            <FlyBtn k="back" label="Atrás"><ArrowDown size={18} aria-hidden /> Atrás</FlyBtn>
+            {!touchScreen && <>
+              <FlyBtn k="forward" label="Adelante: hacia donde estás mirando"><ArrowUp size={18} aria-hidden /> Adelante</FlyBtn>
+              <FlyBtn k="back" label="Atrás"><ArrowDown size={18} aria-hidden /> Atrás</FlyBtn>
+            </>}
             <button type="button" className="fly__home" onClick={() => flyBridge.home?.()} title="Volver a ver todo el depósito">Ver todo</button>
           </div>
+          {touchScreen && !isoOn && <TouchCoach id="deposito">Un dedo gira · dos dedos acercan y mueven · doble toque va hasta ahí</TouchCoach>}
         </>}
         {placing && <p className="plan-stage__hint plan-stage__hint--place">Tocá el piso donde va {placing === 'persona' ? 'la persona' : 'el autoelevador'}{view3d ? '' : ' (después miralo en 3D)'} · Esc termina</p>}
         {notice && <p className="plan-stage__notice" role="alert"><AlertTriangle size={15} aria-hidden /> {notice}</p>}
@@ -161,7 +172,7 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
         {tool === 'object' && view3d && <p className="plan-stage__hint plan-stage__hint--place">Tocá el piso donde va el objeto (podés poner varios) · Esc termina</p>}
         {view3d && !isoOn && !walk && !placing && tool !== 'rackpaste' && tool !== 'object' && tool !== 'brace' && tool !== 'text' && (
           <p className="plan-stage__hint">{touchScreen
-            ? 'Un dedo: girar · dos dedos: pellizcá para acercar y arrastrá para moverte · doble toque: ir hasta ahí'
+            ? 'Un dedo gira alrededor de lo que tocás · dos dedos: pellizcá para acercar y arrastrá para mover · doble toque va hasta ahí'
             : viewOnly || lock3d
             ? 'Arrastrá para apuntar (también para arriba) · Adelante (o W) va hacia la cruz · la rueda avanza hacia el mouse · doble clic en un rack para ir hasta él'
             : 'Tocá algo para elegirlo y arrastralo para moverlo · con el rack elegido, otro toque elige una viga o un parante (Supr la saca) · arrastrá el fondo para apuntar · Adelante (o W) va hacia la cruz'}</p>

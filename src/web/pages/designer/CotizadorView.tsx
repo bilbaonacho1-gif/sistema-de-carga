@@ -14,6 +14,8 @@ import { PickedBox } from './CotizadorPanel'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, Redo2, Undo2 } from 'lucide-react'
 import type { DroneBridge } from '../../three/DroneControls'
+import { isTouchScreen } from '../../three/touchNav'
+import { TouchCoach } from '../../three/TouchUi'
 import type { RackStructure, RackWarning } from '../../../shared/rack/types'
 import { fmt, plural } from '../../lib/format'
 import { useIsMobile } from '../../lib/useMediaQuery'
@@ -55,6 +57,7 @@ export function Viewport({ s }: { s: RackStructure }) {
   const labels = useMemo(() => sceneLabels(s, showDimensions, view), [s, showDimensions, view])
   const delta = useStructureDelta(s)
   const isMobile = useIsMobile()
+  const touchScreen = isTouchScreen()
   // se maneja como el 3D del depósito: arrastrar apunta, Adelante y Atrás van hacia la cruz
   const drone = useRef<DroneBridge | null>(null)
   // con o sin pallets (sin pallets se ven bien las vigas, las garras y los pisos)
@@ -115,12 +118,22 @@ export function Viewport({ s }: { s: RackStructure }) {
         ? <aside className="picked-float" aria-label="Lo elegido" onPointerDown={(e) => e.stopPropagation()}><PickedBox s={s} /></aside>
         : pickedBeam !== null ? <aside className="picked-float" aria-label="La viga elegida" onPointerDown={(e) => e.stopPropagation()}><PickedBeamCard s={s} /></aside>
         : pickedFrame && <aside className="picked-float" aria-label="La estructura elegida" onPointerDown={(e) => e.stopPropagation()}><PickedFrameCard s={s} /></aside>}
-      <span className="fly__aim" aria-hidden />
+      {/* con mouse: la cruz marca hacia dónde va "Adelante"; con el dedo se gira alrededor de lo tocado, se pellizca y se arrastra */}
+      {!touchScreen && <span className="fly__aim" aria-hidden />}
       <div className="fly" role="group" aria-label="Moverse por la vista">
-        <DroneBtn bridge={drone} k="forward" label="Adelante: hacia donde estás mirando"><ArrowUp size={18} aria-hidden /> Adelante</DroneBtn>
-        <DroneBtn bridge={drone} k="back" label="Atrás"><ArrowDown size={18} aria-hidden /> Atrás</DroneBtn>
+        {!touchScreen && <>
+          <DroneBtn bridge={drone} k="forward" label="Adelante: hacia donde estás mirando"><ArrowUp size={18} aria-hidden /> Adelante</DroneBtn>
+          <DroneBtn bridge={drone} k="back" label="Atrás"><ArrowDown size={18} aria-hidden /> Atrás</DroneBtn>
+        </>}
         <button type="button" className="fly__home" onClick={() => setView('iso')} title="Volver a ver todo el rack">Ver todo</button>
       </div>
+      {touchScreen && <>
+        <div className="zoom-btns" role="group" aria-label="Zoom">
+          <button type="button" onClick={() => drone.current?.nudge(1)} aria-label="Acercar" title="Acercar">+</button>
+          <button type="button" onClick={() => drone.current?.nudge(-1)} aria-label="Alejar" title="Alejar">−</button>
+        </div>
+        <TouchCoach id="modulo">Un dedo gira · dos dedos acercan y mueven · doble toque va hasta la pieza</TouchCoach>
+      </>}
       <div className="label-layer" aria-hidden="true">
         {labels.map((l) => l.kind === 'dim' ? (
           <div key={l.id} ref={bindLabel(l.id)} className={`dim-label dim-label--${l.spec.tone}`}>

@@ -132,7 +132,8 @@ interface PlanState {
   walk: Walk | null
   setWalk(w: Walk | null): void
   /** Camina `move` mm hacia donde mira y gira `turn` radianes. */
-  walkBy(move: number, turn: number): void
+  /** Caminar `move` mm hacia donde se mira, girar `turn` rad y dar `side` mm de costado (a la derecha). */
+  walkBy(move: number, turn: number, side?: number): void
   /** En el 3D, edición bloqueada: se puede girar y elegir, pero nada se mueve arrastrando (así no se corre algo sin querer). */
   lock3d: boolean
   setLock3d(v: boolean): void
@@ -249,10 +250,12 @@ export const usePlan = create<PlanState>()(
       setClipRacks: (clipRacks) => set({ clipRacks }),
       walk: null,
       setWalk: (walk) => set({ walk }),
-      walkBy: (move, turn) => set((s) => {
+      walkBy: (move, turn, side = 0) => set((s) => {
         if (!s.walk) return s
         const yaw = s.walk.yaw + turn
-        return { walk: { ...s.walk, yaw, x: Math.round(s.walk.x - Math.sin(yaw) * move), y: Math.round(s.walk.y - Math.cos(yaw) * move) } }
+        // adelante es hacia donde se mira; de costado, perpendicular (a la derecha de la mirada)
+        const fx = -Math.sin(yaw), fy = -Math.cos(yaw)
+        return { walk: { ...s.walk, yaw, x: Math.round(s.walk.x + fx * move - fy * side), y: Math.round(s.walk.y + fy * move + fx * side) } }
       }),
       symbolKind: 'matafuego',
       rackDrawPair: true,

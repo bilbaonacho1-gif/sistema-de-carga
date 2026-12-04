@@ -9,6 +9,7 @@
  * para que esa animación se corte, como cuando el usuario toma el control.
  */
 import { pieceDrag } from './pieceDrag'
+import { attachTouchNav } from './touchNav'
 import { useThree } from '@react-three/fiber'
 import { useEffect, type MutableRefObject } from 'react'
 import * as THREE from 'three'
@@ -82,7 +83,8 @@ export function DroneControls({ bounds, bridge }: { bounds: THREE.Box3; bridge?:
 
     // arrastrar: apuntar
     let drag: { x: number; y: number } | null = null
-    const down = (e: PointerEvent) => { if (e.button === 0) drag = { x: e.clientX, y: e.clientY } }
+    // (con el dedo no se apunta: los gestos del celular giran alrededor de lo tocado, más abajo)
+    const down = (e: PointerEvent) => { if (e.button === 0 && e.pointerType !== 'touch') drag = { x: e.clientX, y: e.clientY } }
     const move = (e: PointerEvent) => {
       // si se está arrastrando una pieza, ese movimiento no es para apuntar la cámara
       if (pieceDrag.active) { drag = null; return }
@@ -125,6 +127,12 @@ export function DroneControls({ bounds, bridge }: { bounds: THREE.Box3; bridge?:
       }
       tween = requestAnimationFrame(step)
     }
+    // con el dedo (celular o tablet): un dedo gira alrededor de la pieza tocada, dos acercan y corren la vista, doble toque va hasta ahí
+    const detachTouch = attachTouchNav({
+      el, camera: camera as THREE.PerspectiveCamera, scene, span, center: () => center,
+      active: () => !pieceDrag.active, keep, onStart: took, onChange: () => { syncTarget(); invalidate() },
+      goTo: (p) => glide(p, Math.max(1.5, span * 0.25)), minPitch: -0.7, minDist: 0.6,
+    })
     const KEYS: Record<string, 'forward' | 'back'> = { arrowup: 'forward', w: 'forward', arrowdown: 'back', s: 'back' }
     const typing = (e: KeyboardEvent) => !!(e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable]')
     const kd = (e: KeyboardEvent) => { const k = KEYS[e.key.toLowerCase()]; if (!k || e.ctrlKey || e.metaKey || e.altKey || typing(e)) return; e.preventDefault(); fast = e.shiftKey; hold(k, true) }
@@ -140,6 +148,7 @@ export function DroneControls({ bounds, bridge }: { bounds: THREE.Box3; bridge?:
     window.addEventListener('blur', blur)
     return () => {
       if (bridge) bridge.current = null
+      detachTouch()
       cancelAnimationFrame(raf); cancelAnimationFrame(tween)
       el.removeEventListener('pointerdown', down)
       window.removeEventListener('pointermove', move)
