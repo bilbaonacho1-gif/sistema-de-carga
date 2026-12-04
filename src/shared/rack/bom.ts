@@ -7,6 +7,7 @@ import { colorName, DESIGN_RULES, PRICE_LIST } from './technicalSpecs'
 import type { MaterialLine, RackStructure } from './types'
 import { metros } from '../units'
 import { diagonalLength, horizontalLength } from './bracingPlan'
+import { backToBackGapOf, spacerSpec, wallTieSpec } from './connectors'
 
 const fmt = (n: number) => n.toLocaleString('es-AR')
 
@@ -47,7 +48,8 @@ export function buildMaterials(s: RackStructure): MaterialLine[] {
 
   add({ code: 'PAS-SEG', group: 'Fijación', qty: counts.safetyPins, name: 'Pasador de seguridad', detail: '2 por viga' })
   add({ code: 'ANC-M12', group: 'Fijación', qty: counts.anchorBolts, name: 'Anclaje al piso M12', detail: `${DESIGN_RULES.anchorBoltsPerPlate} por placa base` })
-  add({ code: 'DIST-ESP', group: 'Estructura', qty: counts.spacers, name: `Conector entre racks de ${DESIGN_RULES.backToBackGap} mm`, detail: 'Espalda con espalda: C de 110 con alas de 40 y 2 bulones por columna' })
+  const sp = spacerSpec(acc, Math.max(0, ...s.rows.flatMap((r) => r.frames.map((f) => f.height))))
+  add({ code: 'DIST-ESP', group: 'Estructura', qty: counts.spacers, name: `Conector entre racks de ${sp.length} mm`, detail: `Espalda con espalda: C de ${sp.width} con alas de 40 y 2 bulones por columna${sp.manual ? `, a ${sp.heights.map((h) => metros(h)).join(', ')} del piso` : ', dos por pórtico'}` })
 
   const prot = {
     angulo: ['PROT-ANG', 'Protector de columna en V (300 mm)'], u: ['PROT-U', 'Protector de columna en U (300 mm)'],
@@ -66,9 +68,9 @@ export function buildMaterials(s: RackStructure): MaterialLine[] {
   if (acc.guardrailType !== 'arco' && counts.guardrails) {
     const pairs = config.layout.backToBack ? Math.floor(config.layout.rows / 2) : 0
     const single = counts.guardrails - pairs * 2
-    const pairLen = 2 * config.depth + DESIGN_RULES.backToBackGap
+    const gap = backToBackGapOf(acc), pairLen = 2 * config.depth + gap
     add({ code: `GUARD-${config.depth}`, group: 'Accesorios', qty: single, name: `Guardarraíl de ${config.depth} mm`, detail: '300 de alto, baranda en C de 150 y postes con base, en cada cabecera de fila simple' })
-    add({ code: `GUARD-${pairLen}`, group: 'Accesorios', qty: pairs * 2, name: `Guardarraíl de ${pairLen} mm`, detail: `300 de alto: ${config.depth} + ${DESIGN_RULES.backToBackGap} + ${config.depth}, con apoyo en el medio, en cada cabecera del par espalda con espalda` })
+    add({ code: `GUARD-${pairLen}`, group: 'Accesorios', qty: pairs * 2, name: `Guardarraíl de ${pairLen} mm`, detail: `300 de alto: ${config.depth} + ${gap} + ${config.depth}, con apoyo en el medio, en cada cabecera del par espalda con espalda` })
   }
   add({ code: 'CART-FILA', group: 'Accesorios', qty: counts.rowSigns, name: 'Cartel de fila', detail: 'Uno en cada cabecera' })
   add({ code: 'GUIA-PISO', group: 'Accesorios', qty: counts.floorGuides, name: 'Guía de piso para autoelevador', detail: `Una por fila, de ${metros(s.totalWidth)}` })
@@ -76,7 +78,9 @@ export function buildMaterials(s: RackStructure): MaterialLine[] {
   add({ code: 'MALLA-FONDO-NIVEL', group: 'Accesorios', qty: counts.backMeshLevels, name: 'Malla de fondo anticaída (de un nivel)', detail: `${cell} · ` + 'Una por módulo en cada nivel que la lleva, en la cara de atrás' })
   add({ code: 'MALLA-FONDO', group: 'Accesorios', qty: counts.backMesh, name: 'Malla de fondo anticaída', detail: `Una por módulo, en la cara de atrás · ${cell}` })
   add({ code: 'CONEC-SUP', group: 'Accesorios', qty: counts.topTies, name: 'Conector superior', detail: config.layout.backToBack ? 'Une las filas espalda con espalda por arriba' : `Une las filas por arriba del pasillo (${metros(config.layout.aisleWidth)})` })
-  add({ code: 'CONEC-PARED', group: 'Accesorios', qty: counts.wallTies, name: 'Conector regulable a pared', detail: 'Chapa de 350 × 130 con ala de 40 y ojales: uno por pórtico de espaldas a una pared, arriba de la columna de atrás' })
+  const wt = wallTieSpec(acc, Math.max(0, ...s.rows.flatMap((r) => r.frames.map((f) => f.columns[1]))))
+  const ends = wt.ends.length === 2 ? 'las dos puntas' : wt.ends[0] === 'left' ? 'la punta izquierda' : 'la punta derecha'
+  add({ code: 'CONEC-PARED', group: 'Accesorios', qty: counts.wallTies, name: 'Conector regulable a pared', detail: `Chapa de ${wt.length} × ${wt.width} con ala de 40 y ojales: uno por pórtico de espaldas a una pared${wt.ends.length ? ` y en ${ends} de cada fila` : ''}, ${wt.manual ? `a ${wt.heights.map((h) => metros(h)).join(', ')} del piso` : 'arriba de la columna'}` })
   add({ code: 'CRUZ-ARR', group: 'Accesorios', qty: counts.crossBraces, name: 'Cruz de arriostramiento posterior', detail: `Una cada ${DESIGN_RULES.modulesPerCrossBrace} módulos` })
   add({ code: 'CART-CAP', group: 'Accesorios', qty: counts.capacitySigns, name: 'Cartel de capacidad', detail: `Hasta ${fmt(s.levelLoad)} kg por nivel` })
   // pisos: una línea por tipo (cada nivel puede llevar el suyo)

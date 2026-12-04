@@ -1,13 +1,15 @@
 /**
- * Conector regulable a pared (plano «Conector entre racks y a pared regulable»): la chapa de 350 va
- * abulonada a la columna de atrás y llega con su ala hasta la pared. Sólo sirve donde el rack queda
- * de espaldas a una pared (del contorno o un tabique), a menos de WALL_TIE_REACH de ella.
+ * Conector regulable a pared (plano «Conector entre racks y a pared regulable»): la chapa (350 de largo, si
+ * no se cambia) va abulonada a la columna y llega con su ala hasta la pared. Sólo sirve donde el rack queda
+ * contra una pared (del contorno o un tabique), a menos de lo que alcanza (el largo menos el solape, más la
+ * regulación): de espaldas, en la columna de atrás; y, si se eligió, en las puntas de la fila.
  */
 import { outlinePolygon, rayToPolygon } from './geometry'
 import type { Plan, PlanPoint, PlanWall, RackPlacement } from './types'
-import type { RackStructure } from '../rack/types'
+import type { RackStructure, RowEnd } from '../rack/types'
+import { wallTieSpec } from '../rack/connectors'
 
-/** Hasta cuánto llega el conector desde la cara de atrás de la columna (mm): 350 − 50 de solape, más la regulación. */
+/** Hasta cuánto llega el conector del plano desde la cara de la columna (mm): 350 − 50 de solape, más la regulación. */
 export const WALL_TIE_REACH = 450
 
 /** El rectángulo que ocupa un tabique en el plano. */
@@ -17,24 +19,46 @@ function wallPolygon(w: PlanWall): PlanPoint[] {
   return [{ x: w.a.x + nx, y: w.a.y + ny }, { x: w.b.x + nx, y: w.b.y + ny }, { x: w.b.x - nx, y: w.b.y - ny }, { x: w.a.x - nx, y: w.a.y - ny }]
 }
 
+/** Cuánto hay desde un punto del plano, en una dirección, hasta la pared más cercana (el contorno, descontando su espesor, o un tabique). */
+function wallGap(plan: Plan, pt: PlanPoint, dir: PlanPoint): number {
+  const poly = outlinePolygon(plan.outline)
+  const toOutline = rayToPolygon(pt, dir, poly)
+  let gap = toOutline === null ? Infinity : toOutline - plan.wallThickness / 2
+  for (const w of plan.walls) { const d = rayToPolygon(pt, dir, wallPolygon(w)); if (d !== null && d < gap) gap = d }
+  return gap
+}
+
 /**
  * Los pórticos de un rack ubicado que quedan contra una pared por atrás (por su `index` en la fila).
  * Un par espalda con espalda no da a la pared con ninguna de sus dos filas.
  */
 export function wallTieFrames(plan: Plan, p: RackPlacement, s: RackStructure): number[] {
   if (p.pair || !s.accessories.wallTies || plan.outline.points.length < 3) return []
-  const poly = outlinePolygon(plan.outline)
-  const half = plan.wallThickness / 2
-  const walls = plan.walls.map(wallPolygon)
+  const reach = wallTieSpec(s.accessories, 0).reach
   // la fila corre a lo largo de +x (o de +y, girada): la espalda queda arriba (o a la derecha)
   const dir = p.orientation === 'x' ? { x: 0, y: -1 } : { x: 1, y: 0 }
   const row = s.rows[0]
   if (!row) return []
   return row.frames.filter((f) => {
     const pt = p.orientation === 'x' ? { x: p.x + f.x, y: p.y } : { x: p.x + p.depth, y: p.y + f.x }
-    const toOutline = rayToPolygon(pt, dir, poly)
-    let gap = toOutline === null ? Infinity : toOutline - half
-    for (const w of walls) { const d = rayToPolygon(pt, dir, w); if (d !== null && d < gap) gap = d }
-    return gap <= WALL_TIE_REACH
+    return wallGap(plan, pt, dir) <= reach
   }).map((f) => f.index)
+}
+
+/**
+ * Las puntas de un rack ubicado que quedan contra una pared de costado (y se eligió ponerles conector):
+ * 'left' es la cabecera del principio de la fila y 'right' la del final.
+ */
+export function wallTieEnds(plan: Plan, p: RackPlacement, s: RackStructure): RowEnd[] {
+  const spec = wallTieSpec(s.accessories, 0)
+  if (!s.accessories.wallTies || !spec.ends.length || plan.outline.points.length < 3) return []
+  const row = s.rows[0]
+  if (!row) return []
+  const last = row.frames[row.frames.length - 1]
+  const along = p.orientation === 'x' ? { x: 1, y: 0 } : { x: 0, y: 1 }
+  const at = (x: number): PlanPoint => (p.orientation === 'x' ? { x: p.x + x, y: p.y + p.depth / 2 } : { x: p.x + p.depth / 2, y: p.y + x })
+  const out: RowEnd[] = []
+  if (spec.ends.includes('left') && wallGap(plan, at(0), { x: -along.x, y: -along.y }) <= spec.reach) out.push('left')
+  if (spec.ends.includes('right') && last && wallGap(plan, at(last.x), along) <= spec.reach) out.push('right')
+  return out
 }

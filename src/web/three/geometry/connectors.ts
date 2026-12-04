@@ -39,13 +39,13 @@ function plate(outline: P[], t: number, at: number) {
   return toCreasedNormals(g, (35 * Math.PI) / 180)
 }
 
-/** Conector entre racks: z = 0 en la cara de la columna de atrás de la fila de adelante, hacia -z hasta la otra. */
-export function spacerGeometry(gapMm: number, color: string) {
-  return cached(store, `spacer-${gapMm}-${color}`, () => {
-    const H = 110, wing = 40, t = 2.5
+/** Conector entre racks: z = 0 en la cara de la columna de atrás de la fila de adelante, hacia -z hasta la otra. `H` = el alto de la C (110 en el plano). */
+export function spacerGeometry(gapMm: number, color: string, H = 110) {
+  return cached(store, `spacer-${gapMm}-${H}-${color}`, () => {
+    const wing = 40, t = 2.5
     // la C vista desde arriba: el alma a un costado (x = +20) y las alas de 40 contra las dos columnas
     const parts = [paint(rise(sheetOutline([[-wing / 2, -gapMm], [wing / 2, -gapMm], [wing / 2, 0], [-wing / 2, 0]], t), H), color)]
-    for (const y of [H - 17, 18]) {
+    for (const y of H >= 70 ? [H - 17, 18] : [H / 2]) {
       parts.push(...bolt(0, y, -t, 'z', -1))
       parts.push(...bolt(0, y, -gapMm + t, 'z', 1))
     }
@@ -53,18 +53,56 @@ export function spacerGeometry(gapMm: number, color: string) {
   })
 }
 
-/** Conector regulable a pared: z = 0 en la cara de atrás de la columna de atrás (la columna queda hacia +z). */
-export function wallTieGeometry(profile: UprightProfile, color: string) {
-  return cached(store, `walltie-${profile.id}-${color}`, () => {
-    const L = 350, H = 130, wing = 40, t = 3, overlap = 50
+/**
+ * Conector regulable a pared (de espaldas): z = 0 en la cara de atrás de la columna de atrás (la columna
+ * queda hacia +z); la chapa de `L` × `H` va al costado de la columna y sale hacia -z hasta la pared.
+ */
+export function wallTieGeometry(profile: UprightProfile, color: string, L = 350, H = 130) {
+  return cached(store, `walltie-${profile.id}-${L}x${H}-${color}`, () => {
+    const wing = 40, t = 3, overlap = 50
     const xs = profile.faceWidth / 2 + 1
     const parts = [paint(rise(sheetOutline([[xs, overlap], [xs, overlap - L], [xs + wing, overlap - L]], t), H), color)]
     // dos bulones al costado de la columna y dos tarugos en los ojales del ala de la pared
-    for (const y of [H / 2 - 37.5, H / 2 + 37.5]) parts.push(...bolt(xs + t, y, 25, 'x', 1))
-    for (const y of [H / 2 - 30, H / 2 + 30]) {
+    for (const y of H >= 100 ? [H / 2 - 37.5, H / 2 + 37.5] : [H / 2]) parts.push(...bolt(xs + t, y, 25, 'x', 1))
+    for (const y of H >= 90 ? [H / 2 - 30, H / 2 + 30] : [H / 2]) {
       // el ojal (vertical, para regular la altura) con el tarugo
       parts.push(paint(plate([[-4, -9], [4, -9], [4, 9], [-4, 9]].map(([a, b]) => [xs + wing / 2 + 4 + a, y + b] as P), 0.6, overlap - L + t), '#26292d'))
       parts.push(...bolt(xs + wing / 2 + 4, y, overlap - L + t, 'z', 1))
+    }
+    return merge(parts)
+  })
+}
+
+/** Una chapa plana parada en el plano z–y (contorno en z, y) de espesor `t`, desde x = `at` hacia -x. */
+function plateX(outline: P[], t: number, at: number) {
+  const g = plate(outline, t, 0)
+  g.rotateY(-Math.PI / 2)
+  g.translate(m(at), 0, 0)
+  return g
+}
+
+/**
+ * Conector a pared en la punta de la fila: la misma chapa, abulonada a la cara del frente de la columna
+ * de la cabecera y saliendo hacia afuera de la fila (`side` = -1 a la izquierda, +1 a la derecha) hasta
+ * la pared de costado, con el ala de 40 doblada hacia atrás, contra la pared. x = 0 en el eje de la
+ * columna, z = 0 en su cara del frente.
+ */
+export function endTieGeometry(profile: UprightProfile, color: string, side: 1 | -1, L = 350, H = 130) {
+  return cached(store, `endtie-${profile.id}-${side}-${L}x${H}-${color}`, () => {
+    const wing = 40, t = 3, overlap = 50
+    const x0 = side * (profile.faceWidth / 2 - overlap), x1 = side * (profile.faceWidth / 2 - overlap + L)
+    // la chapa queda entre z = 1 y z = 1 + t (el espesor va a la izquierda del recorrido)
+    const zf = side > 0 ? 1 : 1 + t
+    const chain: P[] = side > 0 ? [[x0, zf], [x1, zf], [x1, zf - wing]] : [[x1, zf - wing], [x1, zf], [x0, zf]]
+    const parts = [paint(rise(sheetOutline(chain, t), H), color)]
+    // dos bulones a la columna (en su columna de ranuras), con la cabeza hacia el pasillo
+    const xb = side * (profile.faceWidth / 2 - VISUAL.holes.frontColumnFromEdge)
+    for (const y of H >= 100 ? [H / 2 - 37.5, H / 2 + 37.5] : [H / 2]) parts.push(...bolt(xb, y, 1 + t, 'z', 1))
+    // los ojales (verticales, para regular la altura) con sus tarugos, en el ala contra la pared
+    const zc = 1 - wing / 2 - 2
+    for (const y of H >= 90 ? [H / 2 - 30, H / 2 + 30] : [H / 2]) {
+      parts.push(paint(plateX([[-4, -9], [4, -9], [4, 9], [-4, 9]].map(([a, b]) => [zc + a, y + b] as P), 0.6, side > 0 ? x1 + t + 0.6 : x1 - t), '#26292d'))
+      parts.push(...bolt(x1 + side * t, y, zc, 'x', side))
     }
     return merge(parts)
   })

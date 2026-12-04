@@ -884,3 +884,8 @@
 /* los seis pisos (sin, madera, malla, chapa, tablilla, ranurada) en dos filas de tres: no entran en una */
 .deck-seg .segmented { display: grid; grid-template-columns: repeat(3, 1fr); overflow: visible; }
 .deck-seg .segmented__item { justify-content: center; }
+
+/* alturas de los conectores (Accesorios → Refuerzos): una fila por altura, con su botón de quitar */
+.heights { display: flex; flex-direction: column; gap: 8px; }
+.heights__row { display: flex; align-items: flex-end; gap: 4px; }
+.heights__row > :first-child { flex: 1; min-width: 0; }

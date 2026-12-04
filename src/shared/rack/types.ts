@@ -129,6 +129,23 @@ export interface RackSection {
   kind?: string
 }
 
+/** Una punta de la fila (mirando desde el pasillo): la cabecera de la izquierda o la de la derecha. */
+export type RowEnd = 'left' | 'right'
+
+/** Lo editable de un conector: largo y alto de la chapa (mm) y a qué alturas va (mm desde el piso; sin esto, la del plano). */
+export interface ConnectorSpec {
+  length?: number
+  width?: number
+  heights?: number[]
+}
+
+export interface ConnectorsConfig {
+  /** Conector entre racks (par espalda con espalda): su largo es la separación entre las dos filas. */
+  spacer?: ConnectorSpec
+  /** Conector regulable a pared: atrás, en la fila que da a la pared, y también en las puntas de la fila que se elijan. */
+  wall?: ConnectorSpec & { ends?: RowEnd[] }
+}
+
 export interface AccessoryConfig {
   /** Protectores de columna del lado del pasillo. */
   protectors: 'none' | 'ends' | 'all'
@@ -138,6 +155,8 @@ export interface AccessoryConfig {
   topTies: boolean
   /** Conector regulable a pared: uno por pórtico, arriba de la columna de atrás de la fila que da a la pared. */
   wallTies?: boolean
+  /** Medidas y ubicación de los conectores escritas a mano (sin esto, las del plano). */
+  connectors?: ConnectorsConfig
   /** Cruces de arriostramiento en la cara posterior. */
   crossBracing: boolean
   /** Carteles de capacidad (uno por módulo). */

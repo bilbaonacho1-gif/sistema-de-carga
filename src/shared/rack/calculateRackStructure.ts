@@ -15,6 +15,7 @@ import {
   BEAM_PROFILES, DEFAULT_ACCESSORIES, DESIGN_RULES, OFFICIAL_REFERENCE, PAINT_COLORS, PALLET_TYPES, UPRIGHT_PROFILES,
 } from './technicalSpecs'
 import { beamCapacityForSpan, defaultRules, type StructuralRules } from './rules'
+import { backToBackGapOf, sanitizeConnectors, wallTieSpec } from './connectors'
 import { profilesOf, sanitizeProfiles } from './profiles'
 import { metros } from '../units'
 import type {
@@ -56,6 +57,10 @@ function sanitizePalletLoads(v: unknown): RackConfiguration['palletLoads'] {
   return Object.keys(out).length ? out : undefined
 }
 
+/** Cuántos conectores a pared lleva cada columna (una altura o varias). */
+const wallTieCount = (acc: AccessoryConfig, frames: { columns: [number, number] | number[] }[]) =>
+  Math.max(1, wallTieSpec(acc, frames.length ? Math.max(...frames.map((f) => f.columns[1])) : 0).heights.length)
+
 function sanitizeAccessories(a: Partial<AccessoryConfig> | undefined): AccessoryConfig {
   const x = { ...DEFAULT_ACCESSORIES, ...(a && typeof a === 'object' ? a : {}) }
   return {
@@ -63,6 +68,7 @@ function sanitizeAccessories(a: Partial<AccessoryConfig> | undefined): Accessory
     guardrails: !!x.guardrails,
     topTies: !!x.topTies,
     ...(x.wallTies ? { wallTies: true } : {}),
+    ...(sanitizeConnectors(x.connectors) ? { connectors: sanitizeConnectors(x.connectors) } : {}),
     crossBracing: !!x.crossBracing,
     capacitySigns: !!x.capacitySigns,
     decking: DECK_KINDS.includes(x.decking) ? x.decking : 'none',
@@ -450,9 +456,10 @@ export function calculateRackStructure(
     let facing: 1 | -1 = 1
     if (layout.backToBack) {
       const pair = Math.floor(r / 2)
-      const z0 = -pair * (2 * D + R.backToBackGap + layout.aisleWidth)
+      const gap = backToBackGapOf(acc)
+      const z0 = -pair * (2 * D + gap + layout.aisleWidth)
       if (r % 2 === 0) zFront = z0
-      else { zFront = z0 - 2 * D - R.backToBackGap; facing = -1 }
+      else { zFront = z0 - 2 * D - gap; facing = -1 }
     } else {
       zFront = -r * (D + layout.aisleWidth)
     }
@@ -573,11 +580,14 @@ export function calculateRackStructure(
     basePlates: basePlates,
     anchorBolts: basePlates * R.anchorBoltsPerPlate,
     protectors: layout.rows * protectorsPerRow,
-    spacers: pairs * rules.spacersPerPair(framesPerRow),
+    // conectores entre racks: los de cada pórtico del par (a las alturas elegidas, o dos por pórtico)
+    spacers: pairs * rules.spacersPerPair(framesPerRow, allFrames.length ? Math.max(...allFrames.map((f) => f.height)) : 0, acc),
     guardrails: acc.guardrails ? rowBlocks * 2 : 0,
     topTies: acc.topTies ? tiedJoins * framesPerRow : 0,
     // la fila que da a la pared: la última (o la que queda sola en un depósito de pares espalda con espalda)
-    wallTies: acc.wallTies ? (layout.backToBack ? layout.rows % 2 : 1) * framesPerRow : 0,
+    wallTies: acc.wallTies ? (layout.backToBack ? layout.rows % 2 : 1) * framesPerRow * wallTieCount(acc, allFrames)
+      // y en las puntas de la fila que se eligieron: uno por fila en cada punta
+      + layout.rows * wallTieSpec(acc, 0).ends.length * wallTieCount(acc, allFrames) : 0,
     crossBraces: acc.crossBracing ? layout.rows * Math.max(1, Math.ceil(totalModules / R.modulesPerCrossBrace)) : 0,
     capacitySigns: acc.capacitySigns ? layout.rows * totalModules : 0,
     // piso y travesaños: nivel por nivel (cada nivel puede tener lo suyo)

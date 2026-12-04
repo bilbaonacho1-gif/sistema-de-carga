@@ -11,7 +11,7 @@ import { PRODUCT_TYPES, type ProductGroup } from '../../../shared/catalog'
 import { materialsTotal } from '../../../shared/rack/bom'
 import { beamCapacityForSpan } from '../../../shared/rack/rules'
 import { colorName, DESIGN_RULES, GALVANIZED, OFFICIAL_REFERENCE, PAINT_COLORS, PALLET_TYPES } from '../../../shared/rack/technicalSpecs'
-import type { AccessoryConfig, ComponentCounts, LevelAccessories, MaterialLine, RackStructure } from '../../../shared/rack/types'
+import type { AccessoryConfig, ComponentCounts, ConnectorSpec, ConnectorsConfig, LevelAccessories, MaterialLine, RackStructure, RowEnd } from '../../../shared/rack/types'
 import { deckName, levelBackMesh, levelDecking, levelSlats, slatPieceWidth, levelSupportCount, levelSupports, MAX_SLATS, MAX_SUPPORTS } from '../../../shared/rack/levelAccessories'
 
 import { NumberStepper, Switch } from '../../components/fields'
@@ -23,6 +23,7 @@ import { PIECE_LIMITS, profilesOf, tableCapacity } from '../../../shared/rack/pr
 import { loadAt, loadOf, PALLET_TARE, stackBoxes, WHOLE_LOAD, palletKey, palletNote } from '../../../shared/rack/load'
 import { patchLoad, pickedScope, removePickedBox, setOwnLoad, setPickedBoxKg, setPalletOwn, removePicked, restorePallets, setGroupNote } from './boxEdit'
 import { BeamSelect } from './BeamOptions'
+import { CONNECTOR_DEFAULTS, CONNECTOR_LIMITS, spacerSpec, wallTieSpec } from '../../../shared/rack/connectors'
 
 const L = DESIGN_RULES.limits
 const mm = metros
@@ -800,7 +801,8 @@ export function AccessoriesStep({ s, counts, multiRow, closed }: { s: RackStruct
         <Switch label="Conectores superiores" checked={a.topTies} onChange={(topTies) => set({ topTies })}
           hint={(multiRow ?? config.layout.rows > 1) ? `Unen las filas por arriba y les dan rigidez${qty(c.topTies)}.` : 'Unen filas entre sí: sirven con dos filas o más.'} />
         <Switch label="Conector regulable a pared" checked={!!a.wallTies} onChange={(v) => set({ wallTies: v || undefined })}
-          hint={`Ata arriba la fila que queda de espaldas a una pared: uno por pórtico, con ojales para regular. En el depósito va sólo en los pórticos a menos de 45 cm de una pared o tabique${qty(c.wallTies)}.`} />
+          hint={`Ata la fila que queda de espaldas a una pared: uno por pórtico, con ojales para regular. En el depósito va sólo en los pórticos a menos de ${Math.round(wallTieSpec(a, 0).reach / 10)} cm de una pared o tabique${qty(c.wallTies)}.`} />
+        <ConnectorsEditor a={a} s={s} set={set} />
         <Switch label="Cruces de arriostramiento" checked={a.crossBracing} onChange={(crossBracing) => set({ crossBracing })}
           hint={`Cruz en la cara posterior, una cada ${DESIGN_RULES.modulesPerCrossBrace} módulos${qty(c.crossBraces)}.`} />
       </AccGroup>
@@ -822,6 +824,91 @@ export function AccessoriesStep({ s, counts, multiRow, closed }: { s: RackStruct
       </AccGroup>
       {c.spacers > 0 && <p className="note note--blue">Las filas espalda con espalda llevan {plural(c.spacers, 'distanciador', 'distanciadores')} (se suman solos).</p>}
     </div>
+  )
+}
+
+/**
+ * Medidas y ubicación de los conectores (plano «Conector entre racks y a pared regulable»): el largo y el
+ * alto de cada chapa, a qué alturas van y, el de pared, si va también en las puntas de la fila.
+ */
+function ConnectorsEditor({ a, s, set }: { a: AccessoryConfig; s: RackStructure; set(patch: Partial<AccessoryConfig>): void }) {
+  const frames = s.rows.flatMap((r) => r.frames)
+  const frameH = frames.length ? Math.max(...frames.map((f) => f.height)) : s.config.height
+  const colH = frames.length ? Math.max(...frames.map((f) => f.columns[1])) : s.config.height
+  const sp = spacerSpec(a, frameH), wt = wallTieSpec(a, colH)
+  const cfg = a.connectors ?? {}
+  const put = (next: ConnectorsConfig) => {
+    const clean: ConnectorsConfig = {}
+    if (next.spacer && Object.keys(next.spacer).length) clean.spacer = next.spacer
+    if (next.wall && Object.keys(next.wall).length) clean.wall = next.wall
+    set({ connectors: Object.keys(clean).length ? clean : undefined })
+  }
+  const patch = (k: 'spacer' | 'wall', p: Partial<ConnectorSpec & { ends?: RowEnd[] }>) => {
+    const cur = { ...(cfg[k] ?? {}), ...p } as ConnectorSpec & { ends?: RowEnd[] }
+    for (const key of Object.keys(cur) as (keyof typeof cur)[]) if (cur[key] === undefined) delete cur[key]
+    put({ ...cfg, [k]: cur })
+  }
+  const endsValue: 'none' | 'left' | 'right' | 'both' = wt.ends.length === 2 ? 'both' : wt.ends[0] ?? 'none'
+  const L = CONNECTOR_LIMITS
+  const edited = !!a.connectors
+  return (
+    <details className="plan-more" open={edited}>
+      <summary>Medidas y ubicación de los conectores{edited ? ' (cambiadas)' : ''}</summary>
+      <div className="cot-section">
+        <div className="cot-section__head"><strong>Conector entre racks</strong><span className="muted small">par espalda con espalda</span></div>
+        <NumberStepper label="Largo (separación entre las dos filas)" value={sp.length} min={L.length.min} max={L.length.max} step={50} typedStep={10} unit="mm"
+          onChange={(v) => patch('spacer', { length: v === CONNECTOR_DEFAULTS.spacer.length ? undefined : v })}
+          hint="El conector es del largo de la separación: cambiarlo mueve las dos filas del par. El del plano es de 300." />
+        <NumberStepper label="Alto de la C" value={sp.width} min={L.width.min} max={L.width.max} step={10} unit="mm"
+          onChange={(v) => patch('spacer', { width: v === CONNECTOR_DEFAULTS.spacer.width ? undefined : v })} />
+        <HeightsEditor label="Dónde van (altura desde el piso)" heights={cfg.spacer?.heights} auto={sp.heights} max={Math.max(L.height.min, frameH - sp.width)}
+          autoText="Dos por pórtico, a 35 % y 70 % del alto (y uno arriba con conectores superiores)." onChange={(heights) => patch('spacer', { heights })} />
+      </div>
+      {a.wallTies && (
+        <div className="cot-section">
+          <div className="cot-section__head"><strong>Conector a pared</strong></div>
+          <NumberStepper label="Largo de la chapa" value={wt.length} min={L.length.min} max={L.length.max} step={50} typedStep={10} unit="mm"
+            onChange={(v) => patch('wall', { length: v === CONNECTOR_DEFAULTS.wall.length ? undefined : v })}
+            hint={`Llega hasta ${Math.round(wt.reach / 10)} cm de la columna, con la regulación de los ojales. La del plano es de 350.`} />
+          <NumberStepper label="Alto de la chapa" value={wt.width} min={L.width.min} max={L.width.max} step={10} unit="mm"
+            onChange={(v) => patch('wall', { width: v === CONNECTOR_DEFAULTS.wall.width ? undefined : v })} />
+          <HeightsEditor label="Dónde van (altura desde el piso)" heights={cfg.wall?.heights} auto={wt.heights} max={Math.max(L.height.min, colH - wt.width + 50)}
+            autoText="Uno por columna, a 20 cm del tope." onChange={(heights) => patch('wall', { heights })} />
+          <Field label="También en la punta de la fila" hint="La cabecera que queda contra una pared de costado: el conector sale del frente de la columna hacia la pared. En el depósito va sólo si esa punta queda cerca de una pared.">{() => (
+            <Segmented<'none' | 'left' | 'right' | 'both'> label="Conector a pared en la punta de la fila" value={endsValue}
+              onChange={(v) => patch('wall', { ends: v === 'none' ? undefined : v === 'both' ? ['left', 'right'] : [v] })}
+              options={[{ value: 'none', label: 'No' }, { value: 'left', label: 'Izquierda' }, { value: 'right', label: 'Derecha' }, { value: 'both', label: 'Las dos' }]} />
+          )}</Field>
+        </div>
+      )}
+    </details>
+  )
+}
+
+/** Una lista de alturas (mm desde el piso): automáticas, o las que se escriban, de a una. */
+function HeightsEditor({ label, heights, auto, max, autoText, onChange }: { label: string; heights: number[] | undefined; auto: number[]; max: number; autoText: string; onChange(h: number[] | undefined): void }) {
+  const manual = !!heights?.length
+  const list = manual ? heights! : auto
+  const min = CONNECTOR_LIMITS.height.min
+  const update = (next: number[]) => onChange(next.length ? [...new Set(next.map((h) => Math.min(max, Math.max(min, h))))].sort((x, y) => x - y) : undefined)
+  return (
+    <Field label={label} hint={manual ? 'Escribí cada altura; con «Automático» vuelven a las del plano.' : autoText}>{() => (
+      <div className="heights">
+        <Segmented label={label} value={manual ? 'manual' : 'auto'} onChange={(v) => (v === 'auto' ? onChange(undefined) : onChange(auto.length ? auto : [Math.min(max, 1500)]))}
+          options={[{ value: 'auto', label: 'Automático' }, { value: 'manual', label: 'A mano' }]} />
+        {manual && list.map((h, i) => (
+          <div key={i} className="heights__row">
+            <NumberStepper label={`Altura ${i + 1}`} meters value={h} min={min} max={max} step={50} typedStep={10} onChange={(v) => update(list.map((x, k) => (k === i ? v : x)))} />
+            {list.length > 1 && <button type="button" className="icon-btn" onClick={() => update(list.filter((_, k) => k !== i))} aria-label={`Quitar altura ${i + 1}`} title="Quitar"><Trash2 size={15} /></button>}
+          </div>
+        ))}
+        {manual && list.length < CONNECTOR_LIMITS.maxHeights && <Button icon={Plus} onClick={() => {
+          // la nueva, un metro arriba de la última; si no entra, un metro abajo de la primera
+          const top = list[list.length - 1] + 1000, bottom = list[0] - 1000
+          update([...list, top <= max ? top : bottom >= min ? bottom : Math.round((min + max) / 2)])
+        }} block>Agregar otra altura</Button>}
+      </div>
+    )}</Field>
   )
 }
 

@@ -11,7 +11,7 @@ import { pieceDrag } from './pieceDrag'
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { DESIGN_RULES, VISUAL } from '../../shared/rack/technicalSpecs'
-import type { BeamProfile, DeckKind, FrameLayout, LevelLayout, ModuleLayout, PositionSlot, RackStructure, RowLayout } from '../../shared/rack/types'
+import type { BeamProfile, DeckKind, FrameLayout, LevelLayout, ModuleLayout, PositionSlot, RackStructure, RowLayout, RowEnd } from '../../shared/rack/types'
 import { Animated, LightModel, StillModel } from './Animated'
 import {
   basePlateGeometry, beamGeometry, bracingGeometry, connectorGeometry, boxCenter, boxesGeometry, loadGeometry, palletGeometry, protectorGeometry,
@@ -19,7 +19,8 @@ import {
 import { kindBeamGeometry, slatDrop } from './geometry/beams'
 import { slatGeometry } from './geometry/slats'
 import { riendasBoltsGeometry, riendasGeometry } from './geometry/bracing'
-import { guardrailGeometry, spacerGeometry, wallTieGeometry } from './geometry/connectors'
+import { endTieGeometry, guardrailGeometry, spacerGeometry, wallTieGeometry } from './geometry/connectors'
+import { backToBackGapOf, spacerSpec, wallTieSpec } from '../../shared/rack/connectors'
 import { detailedBaseGeometry, detailedUprightGeometry, useDetailedParts } from './geometry/detailed'
 import { lightUprightGeometry, slotTexture, uprightGeometry } from './geometry/upright'
 import { boxMaterial, braceMaterial, loadCard, MATERIALS, m, paintHex, paintMaterial, perforatedMaterial, PICK_BLUE, STEEL_DECK, wireMeshMaterial } from './materials'
@@ -38,8 +39,12 @@ export type PickedPart = { kind: 'beam'; module: number; plane: number } | { kin
  * solo). Si no, se usa la elección de vigas del cotizador de un rack.
  */
 export const RackPickContext = createContext<{ picked: PickedPart | null; onPick(p: PickedPart): void } | null>(null)
-/** En el depósito: los pórticos (índice en la fila) que quedan contra una pared y llevan conector a pared. null = el módulo solo: la fila de atrás entera. */
-export const WallTieFramesContext = createContext<number[] | null>(null)
+/**
+ * En el depósito: los pórticos (índice en la fila) que quedan contra una pared y llevan conector a pared, y
+ * las puntas de la fila que quedan contra una pared de costado. null = el módulo solo: la fila de atrás entera
+ * y las puntas que se eligieron.
+ */
+export const WallTieFramesContext = createContext<{ frames: number[]; ends: RowEnd[] } | null>(null)
 const hover = {
   onPointerOver: (e: { stopPropagation(): void }) => { e.stopPropagation(); document.body.style.cursor = 'pointer' },
   onPointerOut: () => { document.body.style.cursor = '' },
@@ -153,12 +158,16 @@ function Frame({ frame, row, structure, isNew, delay }: {
   const hasProtector = acc.protectors === 'all' || (acc.protectors === 'ends' && isEnd)
   const { backToBack, aisleWidth } = config.layout
   const pairedBehind = backToBack && row.facing === 1 && row.index + 1 < structure.rows.length
-  const gap = m(DESIGN_RULES.backToBackGap)
+  // conector entre racks: su largo es la separación del par, y va a las alturas elegidas (o a 35 % y 70 %)
+  const spacer = spacerSpec(acc, frame.height)
+  const gapMm = backToBackGapOf(acc), gap = m(gapMm)
   // conectores superiores: unen el par espalda con espalda, o cruzan el pasillo hasta la fila siguiente
   const tieAcross = acc.topTies && !backToBack && row.index + 1 < structure.rows.length
-  // conector regulable a pared: en la fila que no tiene otra detrás
-  const wallFrames = useContext(WallTieFramesContext)
-  const wallTie = !!acc.wallTies && (wallFrames ? wallFrames.includes(frame.index) : backToBack ? row.facing === 1 && row.index + 1 >= structure.rows.length : row.index === structure.rows.length - 1)
+  // conector regulable a pared: en la fila que no tiene otra detrás, y en las puntas elegidas
+  const wallCtx = useContext(WallTieFramesContext)
+  const wall = wallTieSpec(acc, frame.columns[1])
+  const wallTie = !!acc.wallTies && (wallCtx ? wallCtx.frames.includes(frame.index) : backToBack ? row.facing === 1 && row.index + 1 >= structure.rows.length : row.index === structure.rows.length - 1)
+  const endTie: RowEnd | null = !acc.wallTies ? null : frame.index === 0 && (wallCtx ? wallCtx.ends : wall.ends).includes('left') ? 'left' : frame.index === last && (wallCtx ? wallCtx.ends : wall.ends).includes('right') ? 'right' : null
   // el conector superior va arriba de la columna de atrás (la que mira a la otra fila)
   const tieY = m(frame.columns[1]) - 0.12
   // guardarraíl de cabecera: uno por bloque (el par espalda con espalda comparte uno)
@@ -199,10 +208,12 @@ function Frame({ frame, row, structure, isNew, delay }: {
       {frame.bases[1] && <mesh geometry={plateGeo} material={MATERIALS.painted} position={[0, 0, -D]} rotation-y={Math.PI} />}
       {hasProtector && <mesh geometry={protectorGeometry(upright, acc.protectorType, paintHex(acc.protectorColor))} material={MATERIALS.painted} castShadow />}
       {/* conectores entre racks (plano «Conector entre racks»): C de 110 abulonada a las dos columnas */}
-      {pairedBehind && [...[0.35, 0.7].map((k) => Math.round((H * k) / 0.05) * 0.05), ...(acc.topTies ? [tieY] : [])].map((y) => (
-        <mesh key={y} geometry={spacerGeometry(DESIGN_RULES.backToBackGap, paintHex(acc.beamColor))} material={MATERIALS.painted} position={[0, y - 0.055, -D]} castShadow />
+      {pairedBehind && [...spacer.heights.map((h) => m(h)), ...(acc.topTies && !spacer.manual ? [tieY - m(spacer.width) / 2] : [])].map((y) => (
+        <mesh key={y} geometry={spacerGeometry(gapMm, paintHex(acc.beamColor), spacer.width)} material={MATERIALS.painted} position={[0, y, -D]} castShadow />
       ))}
-      {wallTie && <mesh geometry={wallTieGeometry(upright, paintHex(acc.beamColor))} material={MATERIALS.painted} position={[0, m(frame.columns[1]) - 0.2, -D]} castShadow />}
+      {wallTie && wall.heights.map((h) => <mesh key={h} geometry={wallTieGeometry(upright, paintHex(acc.beamColor), wall.length, wall.width)} material={MATERIALS.painted} position={[0, m(h), -D]} castShadow />)}
+      {/* en la punta de la fila: la misma chapa, del frente de la columna de la cabecera hacia la pared de costado */}
+      {endTie && wall.heights.map((h) => <mesh key={h} geometry={endTieGeometry(upright, paintHex(acc.beamColor), endTie === 'left' ? -1 : 1, wall.length, wall.width)} material={MATERIALS.painted} position={[0, m(h), 0]} castShadow />)}
       {tieAcross && <Bar a={[0, tieY, -D + 0.03]} b={[0, tieY, -D - m(aisleWidth) - 0.03]} size={0.05} material={paintMaterial(acc.beamColor)} />}
       {/* cartel de fila en cada cabecera: chapa blanca con una franja, mirando hacia afuera */}
       {acc.rowSigns && isEnd && (
@@ -212,7 +223,7 @@ function Frame({ frame, row, structure, isNew, delay }: {
         </group>
       )}
       {guard && (acc.guardrailType === 'arco' ? <ArchGuard x={gOff} depth={guardDepth} material={guardMat} />
-        : <mesh geometry={guardrailGeometry(config.depth, pairedBehind ? DESIGN_RULES.backToBackGap : null, frame.index === 0 ? -1 : 1, paintHex(acc.protectorColor))} material={MATERIALS.painted} castShadow />)}
+        : <mesh geometry={guardrailGeometry(config.depth, pairedBehind ? gapMm : null, frame.index === 0 ? -1 : 1, paintHex(acc.protectorColor))} material={MATERIALS.painted} castShadow />)}
     </Animated>
   )
 }

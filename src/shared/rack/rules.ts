@@ -9,9 +9,10 @@
  * Esquema de una fila:  BASTIDOR | MÓDULO | BASTIDOR | MÓDULO | BASTIDOR
  * Los módulos vecinos COMPARTEN el bastidor del medio.
  */
+import { spacerSpec } from './connectors'
 import { bracingPlan } from './bracingPlan'
 import { DESIGN_RULES } from './technicalSpecs'
-import type { BeamProfile, PalletType, UprightProfile } from './types'
+import type { BeamProfile, PalletType, UprightProfile, AccessoryConfig } from './types'
 
 export interface StructuralRules {
   /** Bastidores de una fila con `modules` módulos. */
@@ -29,7 +30,7 @@ export interface StructuralRules {
   /** Protectores de una fila. */
   protectorsPerRow(framesPerRow: number): number
   /** Distanciadores entre dos filas espalda con espalda. */
-  spacersPerPair(framesPerRow: number): number
+  spacersPerPair(framesPerRow: number, frameHeight: number, acc: { connectors?: AccessoryConfig['connectors'] }): number
   /** Elige la viga más liviana que soporta la carga del plano. */
   selectBeam(beams: BeamProfile[], span: number, levelLoad: number): { beam: BeamProfile; capacity: number; ok: boolean }
   /** Elige el parante más liviano que soporta la carga del bastidor. */
@@ -66,7 +67,7 @@ export const defaultRules: StructuralRules = {
     }
   },
 
-  spacersPerPair: (framesPerRow) => framesPerRow * DESIGN_RULES.spacersPerFrame,
+  spacersPerPair: (framesPerRow, frameHeight, acc) => framesPerRow * Math.max(1, spacerSpec(acc, frameHeight).heights.length),
 
   selectBeam: (beams, span, levelLoad) => {
     for (const beam of beams) {
