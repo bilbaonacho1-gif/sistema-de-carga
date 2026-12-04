@@ -18,6 +18,7 @@ import { placementRect } from '../shared/plan/layout'
 import { addRack, freezeRacks, rackSelection, moduleTypeAt } from '../shared/plan/racks'
 import { calculateRackStructure } from '../shared/rack/calculateRackStructure'
 import { beamCapacityForSpan } from '../shared/rack/rules'
+import { diagonalLength, horizontalLength } from '../shared/rack/bracingPlan'
 import { CONTACT, DEFAULT_CONFIGURATION, DESIGN_RULES, OFFICIAL_REFERENCE } from '../shared/rack/technicalSpecs'
 import { moduleKits } from '../shared/rack/kits'
 import { activeModuleId, addModule, addSavedModule, defaultModuleId, MAX_MODULES, moduleColor, moduleList, packModule, readSavedModule, removeModule, renameModule, selectModule, beamLevelsOf, levelsLabel } from '../shared/rack/modules'
@@ -893,7 +894,7 @@ function SummaryStep({ depot }: { depot: Depot }) {
             {b.frameGroups.map((g) => (
               <li key={`${g.front}-${g.back}-${g.depth}-${g.upright}`}>
                 <strong>{fmt(g.frames)} × {g.front === g.back ? mm(g.front) : `${mm(g.front)} / ${mm(g.back)}`} de alto · {mm(g.depth)} de fondo</strong>
-                <span>{g.upright} · {fmt(g.columns)} columnas · {fmt(g.bases)} bases · {fmt(g.diagonals)} riendas diagonales · {fmt(g.horizontals)} horizontales</span>
+                <span>{g.upright} · {fmt(g.columns)} columnas · {fmt(g.bases)} bases · {fmt(g.diagonals)} riendas diagonales de {diagonalLength(g.depth)} mm · {fmt(g.horizontals)} horizontales de {horizontalLength(g.depth)} mm</span>
               </li>
             ))}
           </ul>

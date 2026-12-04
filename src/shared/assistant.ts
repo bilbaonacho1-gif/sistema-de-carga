@@ -9,7 +9,7 @@ import { ROOF_CLEARANCE } from './plan/checks'
 import type { LayoutOptions } from './plan/layout'
 import { addObject, newId } from './plan/edit'
 import type { Plan, SymbolKind } from './plan/types'
-import { DESIGN_RULES, OBJECT_COLORS } from './rack/technicalSpecs'
+import { BEAM_PROFILES, CAJON_RANGE, DESIGN_RULES, OBJECT_COLORS } from './rack/technicalSpecs'
 import type { AccessoryConfig, FrameParts, RackConfiguration } from './rack/types'
 import { deckName } from './rack/levelAccessories'
 import { metros } from './units'
@@ -64,6 +64,8 @@ export interface Order {
   beamAt?: { n: number; h: number }[]
   /** Los pórticos: riendas y alto de cada columna. */
   frame?: FrameParts
+  /** El tipo de viga: Z96 / Z83 (Z para tablilla o madera), S100…S159 (sigma), V70…V220 (cajón, alto a mano) o 'auto'. */
+  beamId?: string
 }
 
 const NUM = '(\\d+(?:[.,]\\d+)?)'
@@ -152,8 +154,11 @@ export function parseOrder(text: string): Order {
   // los textos se leen antes que nada, tal como se escribieron (con sus mayúsculas)
   text = text.replace(new RegExp(`textos?\\s*["“'«]([^"”'»\\n]{1,40})["”'»]\\s*en\\s*${NUM}\\s*(?:,|\\by\\b)\\s*${NUM}`, 'gi'), (_m, words, x, y) => { shapes.push({ kind: 'text', text: String(words).trim(), at: { x: mm(x), y: mm(y) } }); return ' ' })
   // renglón por renglón: primero lo que se dibuja; con lo que sobra, las medidas generales
-  const t = text.split(/\n|;|\.(?=\s|$)/).filter((raw) => plain(raw)).map((raw) => takeShapes(takeParts(metric(plain(raw))), shapes, /\(([^)]{1,40})\)/.exec(raw)?.[1].trim())).join(' , ')
+  let t = text.split(/\n|;|\.(?=\s|$)/).filter((raw) => plain(raw)).map((raw) => takeShapes(takeParts(metric(plain(raw))), shapes, /\(([^)]{1,40})\)/.exec(raw)?.[1].trim())).join(' , ')
   if (shapes.length) o.shapes = shapes.slice(0, 80)
+  // el tipo de viga va antes que las medidas: "viga cajón de 15 cm" es el alto de la viga, no del rack
+  const beam = takeBeam(t)
+  if (beam) { o.beamId = beam.id; t = beam.rest }
   if (beamAt.length) o.beamAt = beamAt
   if (Object.keys(frame).length) o.frame = frame
   const modules = first(t, ['(\\d+)\\s*modulos?\\b'])
@@ -235,6 +240,30 @@ export function parseOrder(text: string): Order {
   return o
 }
 
+/**
+ * El tipo de viga que pide el texto: "vigas Z" (para tablilla; "para madera" → la Z83), "vigas sigma 130" (o v1/v2/v3),
+ * "viga cajón de 15 cm" (el alto a mano, de 7 a 22 cm; en cm, mm o metros) o "viga automática". Devuelve el texto sin esa frase.
+ */
+function takeBeam(t: string): { id: string; rest: string } | null {
+  const V = 'vigas?\\s*(?:en\\s+|tipo\\s+|de\\s+|perfil\\s+)?'
+  const z = new RegExp(`${V}(?:z|zetas?)\\b([^,]*)`).exec(t)
+  if (z) return { id: /madera/.test(z[1]) ? 'Z83' : 'Z96', rest: t.replace(z[0], ' ') }
+  const sg = new RegExp(`${V}sigmas?\\s*(?:v\\s*)?(100|130|159|1|2|3)?\\b`).exec(t)
+  if (sg) return { id: { '100': 'S100', '1': 'S100', '130': 'S130', '2': 'S130', '159': 'S159', '3': 'S159' }[sg[1] ?? '100'] ?? 'S100', rest: t.replace(sg[0], ' ') }
+  const cj = new RegExp(`${V}cajon(?:es)?\\s*(?:conformadas?\\s*)?(?:de\\s*|con\\s*)?(?:(?:un\\s*)?(?:alto|altura)\\s*(?:de\\s*)?)?(?:${NUM}(?:\\s*(?:m|mts?|metros?)\\b)?)?`).exec(t)
+  if (cj) {
+    // "15" solo es en cm; "0,15 m" (lo que quedó de "15 cm") y "150" son mm
+    const v = cj[1] ? num(cj[1]) : NaN
+    const h = Number.isNaN(v) ? 100 : Math.round(v < 1 ? v * 1000 : v < 30 ? v * 10 : v)
+    return { id: `V${clamp(h, CAJON_RANGE)}`, rest: t.replace(cj[0], ' ') }
+  }
+  if (new RegExp(`${V}automaticas?\\b|viga la que (?:elija|convenga)`).test(t)) return { id: 'auto', rest: t }
+  return null
+}
+
+/** Cómo se llama una viga por su id (para contar lo que se entendió). */
+export const beamName = (id: string) => (id === 'auto' ? 'Viga automática (la más liviana que alcanza)' : BEAM_PROFILES.find((b) => b.id === id)?.name ?? `Viga ${id}`)
+
 export const isEmptyOrder = (o: Order) => Object.keys(o).length === 0
 
 /** Las alturas de las vigas con las que pide el pedido: sin pasar el tope y sin pisar a las vecinas. */
@@ -284,6 +313,7 @@ export function describeOrder(o: Order): string[] {
   if (o.frame?.frontHeight) out.push(`Columna de adelante de ${metros(o.frame.frontHeight)}`)
   if (o.frame?.backHeight) out.push(`Columna de atrás de ${metros(o.frame.backHeight)}`)
   if (o.width) out.push(`Vigas de ${metros(o.width)}`)
+  if (o.beamId) out.push(beamName(o.beamId))
   if (o.depth) out.push(`Profundidad de ${metros(o.depth)}`)
   if (o.palletWeight) out.push(`Pallets de ${o.palletWeight.toLocaleString('es-AR')} kg`)
   if (o.floorStorage !== undefined) out.push(o.floorStorage ? 'Con pallets en el piso' : 'Sin pallets en el piso')

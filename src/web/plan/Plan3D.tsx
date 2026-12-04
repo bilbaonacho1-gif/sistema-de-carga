@@ -19,7 +19,7 @@ import { snapRack } from '../../shared/plan/guides'
 import { isPicked, moveItems, toggleItem } from '../../shared/plan/selection'
 import type { Plan, PlanPoint, PlanSelection, RackPlacement } from '../../shared/plan/types'
 import { fmt } from '../lib/format'
-import { BeamDragContext, LoadCardsContext, ShowNotesContext, ShowWeightsContext, RackModel, RackPickContext, SupportDragContext, type PickedPart } from '../three/RackModel'
+import { BeamDragContext, LoadCardsContext, ShowNotesContext, ShowWeightsContext, RackModel, RackPickContext, SupportDragContext, WallTieFramesContext, type PickedPart } from '../three/RackModel'
 import { pieceDrag } from '../three/pieceDrag'
 import { useDesigner } from '../pages/designer/designerStore'
 import { withSupportPositions } from '../../shared/rack/levelAccessories'
@@ -559,10 +559,11 @@ function Legend({ plan, issues }: { plan: Plan; issues?: Record<string, string> 
 const PlacedRackModel = memo(function PlacedRackModel({ rack, showLoads }: { rack: PlacedRack; showLoads: boolean }) {
   const { placement: p, structure } = rack
   const s = useMemo(() => (showLoads ? structure : { ...structure, pallets: [] }), [structure, showLoads])
+  const model = <WallTieFramesContext.Provider value={rack.wallFrames ?? []}><RackModel structure={s} /></WallTieFramesContext.Provider>
   return p.orientation === 'x'
-    ? <group position={[m(p.x), 0, m(p.y + p.depth)]}><RackModel structure={s} /></group>
-    : <group position={[m(p.x), 0, m(p.y)]} rotation-y={-Math.PI / 2}><RackModel structure={s} /></group>
-}, (a, b) => a.showLoads === b.showLoads && a.rack.structure === b.rack.structure
+    ? <group position={[m(p.x), 0, m(p.y + p.depth)]}>{model}</group>
+    : <group position={[m(p.x), 0, m(p.y)]} rotation-y={-Math.PI / 2}>{model}</group>
+}, (a, b) => a.showLoads === b.showLoads && a.rack.structure === b.rack.structure && (a.rack.wallFrames ?? []).join() === (b.rack.wallFrames ?? []).join()
   && a.rack.placement.x === b.rack.placement.x && a.rack.placement.y === b.rack.placement.y
   && a.rack.placement.orientation === b.rack.placement.orientation && a.rack.placement.depth === b.rack.placement.depth)
 

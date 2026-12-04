@@ -231,7 +231,7 @@ export const VISUAL = {
   lowProtector: { height: 220 },
   rowSign: { width: 300, height: 300, elevation: 2200 },
   floorGuide: { height: 100, offset: 300 },
-  arch: { height: 450, tube: 60 },
+  arch: { height: 450, tube: 60, offset: 250 },
 } as const
 
 export const DEFAULT_CONFIGURATION: RackConfiguration = {

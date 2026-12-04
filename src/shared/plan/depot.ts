@@ -7,6 +7,7 @@ import { calculateRackStructure, sanitizeConfiguration } from '../rack/calculate
 import { DESIGN_RULES } from '../rack/technicalSpecs'
 import type { ComponentCounts, MaterialLine, RackConfiguration, RackSection, RackStructure } from '../rack/types'
 import { planArea } from './geometry'
+import { wallTieFrames } from './wallTies'
 import { autoLayout, type LayoutOptions, type LayoutResult, type RackModuleSize } from './layout'
 import { manualLayout, rackIssues } from './racks'
 import type { Plan, RackPlacement } from './types'
@@ -15,7 +16,12 @@ import { profilesOf } from '../rack/profiles'
 import { topSlats } from '../rack/levelAccessories'
 import { braceLines } from './braces'
 
-export interface PlacedRack { placement: RackPlacement; structure: RackStructure }
+export interface PlacedRack {
+  placement: RackPlacement
+  structure: RackStructure
+  /** Pórticos (índice en la fila) que quedan contra una pared y llevan conector regulable a pared. */
+  wallFrames?: number[]
+}
 
 export interface Depot {
   layout: LayoutResult
@@ -169,9 +175,17 @@ function sumCounts(list: ComponentCounts[], zero: ComponentCounts): ComponentCou
 export function buildDepot(plan: Plan, config: RackConfiguration, options: LayoutOptions): Depot {
   const { size, sample } = moduleSize(config)
   const layout = plan.racks ? manualLayout(plan.racks, size) : autoLayout(plan, size, options)
-  const racks = layout.placements.map((placement) => ({ placement, structure: cachedStructure(config, placement) }))
+  const racks: PlacedRack[] = layout.placements.map((placement) => {
+    const structure = cachedStructure(config, placement)
+    const wallFrames = wallTieFrames(plan, placement, structure)
+    return { placement, structure, ...(wallFrames.length ? { wallFrames } : {}) }
+  })
   const positions = racks.reduce((n, r) => n + r.structure.positionsAvailable, 0)
+  // los conectores a pared van sólo en los pórticos que quedan contra una pared del plano
+  const wallTies = racks.reduce((n, r) => n + (r.wallFrames?.length ?? 0), 0)
   const braceList = plan.racks ? braceLines(plan, racks, size).map((b) => ({ length: b.length, name: b.brace.name })) : []
+  const materials = mergeMaterials([...racks.map((r) => r.structure.materials), braceMaterials(braceList)])
+    .map((l) => (l.code === 'CONEC-PARED' ? { ...l, qty: wallTies } : l)).filter((l) => l.qty > 0)
   const braces = braceList.map((b) => b.length)
   return {
     layout, racks, sample, positions,
@@ -179,9 +193,9 @@ export function buildDepot(plan: Plan, config: RackConfiguration, options: Layou
     issues: rackIssues(plan, layout.placements),
     // cada rack con la carga de su módulo
     capacity: racks.reduce((n, r) => n + r.structure.totalCapacity, 0),
-    materials: mergeMaterials([...racks.map((r) => r.structure.materials), braceMaterials(braceList)]),
+    materials,
     braces,
-    counts: sumCounts(racks.map((r) => r.structure.counts), sample.counts),
+    counts: { ...sumCounts(racks.map((r) => r.structure.counts), sample.counts), wallTies },
   }
 }
 

@@ -38,6 +38,8 @@ export type PickedPart = { kind: 'beam'; module: number; plane: number } | { kin
  * solo). Si no, se usa la elección de vigas del cotizador de un rack.
  */
 export const RackPickContext = createContext<{ picked: PickedPart | null; onPick(p: PickedPart): void } | null>(null)
+/** En el depósito: los pórticos (índice en la fila) que quedan contra una pared y llevan conector a pared. null = el módulo solo: la fila de atrás entera. */
+export const WallTieFramesContext = createContext<number[] | null>(null)
 const hover = {
   onPointerOver: (e: { stopPropagation(): void }) => { e.stopPropagation(); document.body.style.cursor = 'pointer' },
   onPointerOut: () => { document.body.style.cursor = '' },
@@ -155,13 +157,14 @@ function Frame({ frame, row, structure, isNew, delay }: {
   // conectores superiores: unen el par espalda con espalda, o cruzan el pasillo hasta la fila siguiente
   const tieAcross = acc.topTies && !backToBack && row.index + 1 < structure.rows.length
   // conector regulable a pared: en la fila que no tiene otra detrás
-  const wallTie = !!acc.wallTies && (backToBack ? row.facing === 1 && row.index + 1 >= structure.rows.length : row.index === structure.rows.length - 1)
+  const wallFrames = useContext(WallTieFramesContext)
+  const wallTie = !!acc.wallTies && (wallFrames ? wallFrames.includes(frame.index) : backToBack ? row.facing === 1 && row.index + 1 >= structure.rows.length : row.index === structure.rows.length - 1)
   // el conector superior va arriba de la columna de atrás (la que mira a la otra fila)
   const tieY = m(frame.columns[1]) - 0.12
   // guardarraíl de cabecera: uno por bloque (el par espalda con espalda comparte uno)
   const guard = acc.guardrails && isEnd && row.facing === 1
   const guardDepth = D + (pairedBehind ? D + gap : 0)
-  const gOff = m(250) * (frame.index === 0 ? -1 : 1)
+  const gOff = m(VISUAL.arch.offset) * (frame.index === 0 ? -1 : 1)
   // en el plano del depósito, con el rack visto solo, los parantes se tocan para editarlos
   const pc = useContext(RackPickContext)
   // en el módulo (sin plano): tocar un parante o sus riendas elige la estructura, para editarla a la derecha
@@ -196,7 +199,7 @@ function Frame({ frame, row, structure, isNew, delay }: {
       {frame.bases[1] && <mesh geometry={plateGeo} material={MATERIALS.painted} position={[0, 0, -D]} rotation-y={Math.PI} />}
       {hasProtector && <mesh geometry={protectorGeometry(upright, acc.protectorType, paintHex(acc.protectorColor))} material={MATERIALS.painted} castShadow />}
       {/* conectores entre racks (plano «Conector entre racks»): C de 110 abulonada a las dos columnas */}
-      {pairedBehind && [...[0.35, 0.7].map((k) => H * k), ...(acc.topTies ? [tieY] : [])].map((y) => (
+      {pairedBehind && [...[0.35, 0.7].map((k) => Math.round((H * k) / 0.05) * 0.05), ...(acc.topTies ? [tieY] : [])].map((y) => (
         <mesh key={y} geometry={spacerGeometry(DESIGN_RULES.backToBackGap, paintHex(acc.beamColor))} material={MATERIALS.painted} position={[0, y - 0.055, -D]} castShadow />
       ))}
       {wallTie && <mesh geometry={wallTieGeometry(upright, paintHex(acc.beamColor))} material={MATERIALS.painted} position={[0, m(frame.columns[1]) - 0.2, -D]} castShadow />}

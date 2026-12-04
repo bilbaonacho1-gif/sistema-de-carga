@@ -101,7 +101,7 @@ function suggest(): Msg {
 }
 
 /** Las medidas que son de un rack (y no del depósito): se pueden cambiar en uno solo. */
-const hasRackChange = (o: Order) => !!(o.height || o.levels || o.width || o.depth || o.modules || o.beamAt || o.pair !== undefined)
+const hasRackChange = (o: Order) => !!(o.height || o.levels || o.width || o.depth || o.modules || o.beamAt || o.beamId || o.pair !== undefined)
 const beamsOf = (st: RackStructure) => (st.rows[0]?.modules[0]?.levels ?? []).filter((l) => l.hasBeam).map((l) => l.elevation)
 
 /** Hace lo que dice el pedido y cuenta cómo quedó. */
@@ -126,6 +126,8 @@ function applyOrder(o: Order, text = ''): string {
       const next = {
         ...r, ...(o.height ? { height: o.height } : {}), ...(o.levels ? { levels: o.levels } : {}), ...(o.width ? { beamLength: o.width } : {}),
         ...(o.depth ? { frameDepth: o.depth } : {}), ...(o.modules ? { modules: o.modules } : {}), ...(o.pair !== undefined ? { pair: o.pair } : {}),
+        // la viga automática en un rack es "la del proyecto"
+        ...(o.beamId ? { beamId: o.beamId === 'auto' ? undefined : o.beamId } : {}),
       }
       if (o.beamAt && st && !o.levels) next.beamElevations = withBeams(beamsOf(st), o.beamAt, next.height ?? config.height)
       return fitPlacement(next, size)
@@ -135,6 +137,8 @@ function applyOrder(o: Order, text = ''): string {
     const rack: Partial<RackConfiguration> = {
       ...(o.height ? { height: o.height, beamElevations: undefined } : {}), ...(o.levels ? { levels: o.levels, beamElevations: undefined } : {}),
       ...(o.width ? { width: o.width } : {}), ...(o.depth ? { depth: o.depth } : {}),
+      // un tipo de viga para todo el rack: se van las que se eligieron nivel por nivel
+      ...(o.beamId ? { beamId: o.beamId, levelBeamIds: undefined } : {}),
     }
     if (Object.keys(rack).length) d.update(rack)
     if (o.beamAt) {

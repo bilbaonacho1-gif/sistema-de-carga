@@ -800,7 +800,7 @@ export function AccessoriesStep({ s, counts, multiRow, closed }: { s: RackStruct
         <Switch label="Conectores superiores" checked={a.topTies} onChange={(topTies) => set({ topTies })}
           hint={(multiRow ?? config.layout.rows > 1) ? `Unen las filas por arriba y les dan rigidez${qty(c.topTies)}.` : 'Unen filas entre sí: sirven con dos filas o más.'} />
         <Switch label="Conector regulable a pared" checked={!!a.wallTies} onChange={(v) => set({ wallTies: v || undefined })}
-          hint={`Ata arriba la fila que da a la pared: uno por pórtico, con ojales para regular${qty(c.wallTies)}.`} />
+          hint={`Ata arriba la fila que queda de espaldas a una pared: uno por pórtico, con ojales para regular. En el depósito va sólo en los pórticos a menos de 45 cm de una pared o tabique${qty(c.wallTies)}.`} />
         <Switch label="Cruces de arriostramiento" checked={a.crossBracing} onChange={(crossBracing) => set({ crossBracing })}
           hint={`Cruz en la cara posterior, una cada ${DESIGN_RULES.modulesPerCrossBrace} módulos${qty(c.crossBraces)}.`} />
       </AccGroup>
