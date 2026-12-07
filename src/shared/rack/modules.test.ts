@@ -418,10 +418,11 @@ describe('estantería de carga manual (sin pallets)', () => {
     // la carga del nivel es la del estante (no por la cantidad de pallets)
     expect(s.levelLoad).toBe(400)
     expect(s.totalCapacity).toBe(s.positions.length * 400)
-    // piso de chapa en todos los estantes
-    expect(s.accessories.decking).toBe('steel')
-    expect(s.counts.deckSteel).toBe(s.modules.length * s.modules[0].levels.length)
-    expect(s.materials.some((l) => l.code === 'PISO-CHAPA')).toBe(true)
+    // estantería: viga Z con tablillas en todos los estantes
+    expect(s.beam.kind).toBe('zeta')
+    expect(s.accessories.decking).toBe('tablilla')
+    expect(s.counts.deckSlat200 + s.counts.deckSlat150).toBeGreaterThan(0)
+    expect(s.materials.some((l) => l.code.startsWith('TAB') || /tablilla/i.test(l.name))).toBe(true)
     // sin avisos de pallet (voladizo, holguras, altura libre para el pallet)
     expect(s.warnings.filter((w) => ['depth', 'overhang', 'clearance', 'pallet-weight'].includes(w.code) || w.code.startsWith('ppm') || w.code.startsWith('width'))).toEqual([])
     // se puede elegir otro piso; y viaja con el módulo
@@ -493,5 +494,26 @@ describe('altura de la mercadería', () => {
     // sólo un nivel con otra altura
     const one = calculateRackStructure({ ...base, levelLoads: [null, { ...DEFAULT_LOAD, height: 2500 }] })
     expect(one.modules[0].levels.map((l) => !!l.over)).toEqual([false, false, true, false])
+  })
+})
+
+describe('pallets propios de un nivel', () => {
+  it('un nivel puede llevar menos pallets que los demás: sólo cambia ese nivel, sus lugares y su carga', async () => {
+    const { calculateRackStructure } = await import('./calculateRackStructure')
+    const base: RackConfiguration = { ...DEFAULT_CONFIGURATION, levels: 3, floorStorage: false, palletsPerModule: 3, width: 3600, positions: 9 }
+    const all = calculateRackStructure(base)
+    const one = calculateRackStructure({ ...base, levelLoads: [null, { mode: 'block', pallets: 1 }] })
+    const slots = (s: typeof all, level: number) => s.pallets.filter((p) => p.module === 0 && p.level === level)
+    expect(slots(all, 1)).toHaveLength(3)
+    expect(slots(one, 1)).toHaveLength(1)
+    expect(slots(one, 0)).toHaveLength(3)
+    expect(slots(one, 2)).toHaveLength(3)
+    // el único pallet queda en el medio del módulo
+    expect(slots(one, 1)[0].x).toBeCloseTo(slots(one, 0)[1].x, 0)
+    // la carga del plano con un pallet es la de un pallet; el rack sigue con sus 3 por módulo
+    expect(one.palletsPerModule).toBe(3)
+    expect(one.levelLoad).toBe(3 * base.palletWeight)
+    // nunca más que los que entran
+    expect(slots(calculateRackStructure({ ...base, levelLoads: [{ mode: 'block', pallets: 9 }] }), 0)).toHaveLength(3)
   })
 })

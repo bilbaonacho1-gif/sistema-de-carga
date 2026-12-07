@@ -10,7 +10,7 @@ import { Calculator, ChevronLeft, ChevronRight, Copy, Download, Lightbulb, Plus,
 import { PRODUCT_TYPES, type ProductGroup } from '../../../shared/catalog'
 import { materialsTotal } from '../../../shared/rack/bom'
 import { beamCapacityForSpan } from '../../../shared/rack/rules'
-import { colorName, DESIGN_RULES, GALVANIZED, OFFICIAL_REFERENCE, PAINT_COLORS, PALLET_TYPES } from '../../../shared/rack/technicalSpecs'
+import { colorName, DEFAULT_CONFIGURATION, DESIGN_RULES, GALVANIZED, OFFICIAL_REFERENCE, PAINT_COLORS, PALLET_TYPES } from '../../../shared/rack/technicalSpecs'
 import type { AccessoryConfig, ComponentCounts, ConnectorSpec, ConnectorsConfig, LevelAccessories, MaterialLine, RackStructure, RowEnd } from '../../../shared/rack/types'
 import { deckName, levelBackMesh, levelDecking, levelSlats, slatPieceWidth, levelSupportCount, levelSupports, MAX_SLATS, MAX_SUPPORTS } from '../../../shared/rack/levelAccessories'
 
@@ -205,17 +205,18 @@ export function LoadStep({ s }: { s: RackStructure }) {
   const setKind = (v: 'pallet' | 'manual') => {
     if ((v === 'manual') === manual) return
     if (v === 'manual') {
-      // sin pallets en el piso: el nivel del piso pasa a ser un estante bajo (misma cantidad de niveles) y los estantes llevan piso de chapa
-      update({ loadKind: 'manual', floorStorage: false })
-      if (config.accessories?.decking === undefined || config.accessories.decking === 'none') updateAccessories({ decking: 'steel' })
-    } else update({ loadKind: undefined })
+      // estantería: sin pallets en el piso (el nivel del piso pasa a ser un estante bajo, misma cantidad de niveles),
+      // estantes de tablillas sobre viga Z y una carga por estante de estantería (la de pallets es demasiada para la Z)
+      update({ loadKind: 'manual', floorStorage: false, ...(config.palletWeight > 800 ? { palletWeight: 500 } : {}) })
+      if (config.accessories?.decking === undefined || config.accessories.decking === 'none') updateAccessories({ decking: 'tablilla' })
+    } else update({ loadKind: undefined, ...(config.palletWeight < 800 ? { palletWeight: DEFAULT_CONFIGURATION.palletWeight } : {}) })
   }
   // la carga puede ser la de todos los niveles o la propia de uno
   const { loadLevel, setLoadLevel } = useDesigner()
   const planes = s.modules[0]?.levels.filter((l) => l.hasBeam) ?? []
   const scope = loadLevel !== null && loadLevel < planes.length ? loadLevel : null
   const kind = (
-    <Field label="¿Qué guarda este módulo?" hint={manual ? 'Estantería: cada nivel es un estante con piso y se carga a mano. No lleva pallets.' : 'Rack selectivo: los pallets apoyan sobre las vigas.'}>{() => (
+    <Field label="¿Qué guarda este módulo?" hint={manual ? 'Estantería: cada nivel es un estante de tablillas sobre viga Z y se carga a mano. No lleva pallets. Si la carga por estante es mucha para la Z, pasa a viga de rack.' : 'Rack selectivo: los pallets apoyan sobre las vigas.'}>{() => (
       <Segmented label="Qué guarda este módulo" value={manual ? 'manual' : 'pallet'} onChange={setKind}
         options={[{ value: 'pallet', label: 'Pallets' }, { value: 'manual', label: 'Carga manual (estantes)' }]} />
     )}</Field>
@@ -261,10 +262,10 @@ export function LoadStep({ s }: { s: RackStructure }) {
         hint={config.palletWeight > OFFICIAL_REFERENCE.maxPalletWeight ? <span className="late">Supera la referencia de {kg(OFFICIAL_REFERENCE.maxPalletWeight)}.</span> : `Referencia publicada: hasta ${kg(OFFICIAL_REFERENCE.maxPalletWeight)} por pallet.`} />}
         <LevelWeights s={s} />
       </> : <LevelLoad s={s} plane={scope} />}
-      <Field label="Pallets por nivel" hint={`Cuántos pallets van uno al lado del otro en cada nivel del módulo · ${plural(s.palletsPerLevel, 'pallet', 'pallets')} por nivel en todo el rack`}>{() => (
+      {scope === null && !manual && <Field label="Pallets por nivel" hint={`Cuántos pallets van uno al lado del otro en cada nivel del módulo · ${plural(s.palletsPerLevel, 'pallet', 'pallets')} por nivel en todo el rack. Tocá un nivel arriba para que uno lleve menos.`}>{() => (
         <Segmented label="Pallets por nivel" value={String(config.palletsPerModule)} onChange={(v) => update({ palletsPerModule: v === 'auto' ? 'auto' : Number(v) })}
           options={[{ value: 'auto', label: 'Auto' }, ...[1, 2, 3, 4].map((n) => ({ value: String(n), label: String(n) }))]} />
-      )}</Field>
+      )}</Field>}
     </div>
   )
 }
@@ -657,6 +658,13 @@ function LevelLoad({ s, plane }: { s: RackStructure; plane: number }) {
     )}</Field>
     {mode === 'boxes' && <LoadEditor s={s} plane={plane} />}
     {mode === 'block' && <LoadHeight s={s} plane={plane} />}
+    {mode !== 'manual' && config.loadKind !== 'manual' && (
+      <Field label={`Pallets en el nivel ${plane + 1}`} hint={own?.pallets ? `Sólo este nivel lleva ${plural(Math.min(s.palletsPerModule, own.pallets), 'pallet', 'pallets')}; los demás, ${s.palletsPerModule}.` : `Como los demás niveles: ${plural(s.palletsPerModule, 'pallet', 'pallets')} por módulo (se cambia en Todos).`}>{() => (
+        <Segmented label={`Pallets en el nivel ${plane + 1}`} value={own?.pallets ? String(Math.min(s.palletsPerModule, own.pallets)) : 'igual'}
+          onChange={(v) => { const pallets = v === 'igual' ? undefined : Number(v); if (own) patchLoad(plane, { pallets }); else setOwnLoad(plane, true, undefined, { pallets }) }}
+          options={[{ value: 'igual', label: 'Como los demás' }, ...Array.from({ length: s.palletsPerModule }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }))]} />
+      )}</Field>
+    )}
     {(mode === 'block' || mode === 'manual') && (
       <NumberStepper label={mode === 'manual' ? 'Carga de este estante' : 'Carga por pallet de este nivel'} unit="kg" value={w} min={L.palletWeight.min} max={L.palletWeight.max} step={50} onChange={setWeight}
         hint={mode === 'manual' ? `Todo lo que carga el estante. Lleva piso de ${deckName(levelDecking(s.accessories, plane))} (se cambia en Accesorios → Pisos y niveles).` : `El par de vigas lleva ${kg(w * s.palletsPerModule)}.`} />

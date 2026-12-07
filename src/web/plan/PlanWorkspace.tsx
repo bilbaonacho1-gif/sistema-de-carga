@@ -9,7 +9,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'rea
 import type { PlacedRack } from '../../shared/plan/depot'
 import { hideDim, rotateFigure, removeItem, removeVertex, setEdgeHeight } from '../../shared/plan/edit'
 import { removeItems } from '../../shared/plan/selection'
-import { duplicateWithin, fitPlacement, freezeRacks, joinRacks, mapRacks, rackSelection, removeRacks, selectedRackIds, guarded, moveRack, rotateRack, setRackModules, setRackPair, splitRack, typeOf } from '../../shared/plan/racks'
+import { duplicateWithin, fitPlacement, freezeRacks, joinRacks, mapRacks, rackSelection, removeRacks, selectedRackIds, moveRack, rotateRack, setRackModules, setRackPair, splitRack, typeOf } from '../../shared/plan/racks'
 import { outlinePolygon, planBounds, pointInPolygon } from '../../shared/plan/geometry'
 import { placementRect } from '../../shared/plan/layout'
 import { metros } from '../../shared/units'
@@ -320,9 +320,8 @@ export function RackEditor({ rackLayer, defaults: all }: { rackLayer: PlanRackLa
   const placements = rackLayer.racks
   const size = rackLayer.size
   const base = freezeRacks(plan, placements)
-  // cada cambio se prueba antes: si el rack terminaría en una zona libre, un pasillo o fuera de la
-  // zona de racks, el botón queda apagado
-  const tryEdit = (fn: (p: Plan) => Plan) => { const after = guarded(base, fn(base), r.id, size); return after === base ? null : after }
+  // el cambio se aplica siempre: si el rack queda pisando algo o afuera, se ve en rojo con el motivo
+  const tryEdit = (fn: (p: Plan) => Plan): Plan | null => fn(base)
   const pair = tryEdit((p) => setRackPair(p, r.id, !r.pair))
   const rotated = tryEdit((p) => rotateRack(p, r.id))
   const dup = duplicateWithin(base, r.id, layout.aisle, size)
@@ -434,12 +433,12 @@ export function MultiRackEditor({ rackLayer, defaults }: { rackLayer: PlanRackLa
   if (racks.length < 2) return null
   const size = rackLayer.size
   const base = freezeRacks(plan, rackLayer.racks)
-  /** Aplica el cambio rack por rack; los que quedarían en un lugar prohibido no se cambian. */
+  /** Aplica el cambio rack por rack (el que quede pisando algo o afuera se ve en rojo). */
   const each = (fn: (p: Plan, id: string) => Plan) => {
-    let p = base, skipped = 0
-    for (const id of ids) { const next = guarded(p, fn(p, id), id, size); if (next === p) skipped++; p = next }
+    let p = base
+    for (const id of ids) p = fn(p, id)
     commit(() => p)
-    setNote(skipped ? `${skipped} ${skipped === 1 ? 'rack no entraba y quedó' : 'racks no entraban y quedaron'} como estaba${skipped === 1 ? '' : 'n'}.` : null)
+    setNote(null)
   }
   const modules = racks.every((r) => r.modules === racks[0].modules) ? racks[0].modules : undefined
   const joined = joinRacks(base, ids, size)
@@ -479,7 +478,8 @@ function RackItem({ r, name, rackLayer, defaults, ids }: { r: RackPlacement; nam
   const open = focusRack === r.id
   const size = rackLayer.size
   const base = freezeRacks(plan, rackLayer.racks)
-  const tryEdit = (fn: (p: Plan) => Plan) => { const after = guarded(base, fn(base), r.id, size); return after === base ? null : after }
+  // el cambio se aplica siempre: si el rack queda pisando algo o afuera, se ve en rojo con el motivo
+  const tryEdit = (fn: (p: Plan) => Plan): Plan | null => fn(base)
   const rot = open ? tryEdit((p) => rotateRack(p, r.id)) : null
   const pair = open ? tryEdit((p) => setRackPair(p, r.id, !r.pair)) : null
   const dup = open ? duplicateWithin(base, r.id, layout.aisle, size) : null

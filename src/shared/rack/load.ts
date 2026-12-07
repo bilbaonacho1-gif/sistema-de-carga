@@ -28,6 +28,8 @@ export interface LoadSpec {
   weights?: Record<string, number>
   /** Comentario sobre esta carga (qué es, de quién, cómo se manipula…). Se ve en el 3D del módulo. */
   note?: string
+  /** Cuántos pallets lleva ESTE nivel (sólo como carga propia de un nivel): de 1 hasta los que entran en el módulo. */
+  pallets?: number
 }
 
 /** En el 3D, el "número de caja" con el que se elige la carga entera (el bloque), no una caja. */
@@ -104,6 +106,13 @@ export type { PalletType }
 
 /** ¿Ese plano de vigas es un estante de carga manual (sin pallets)? Lo es todo el módulo, o sólo ese nivel. */
 export const manualAt = (c: RackConfiguration, plane: number): boolean => c.loadKind === 'manual' || (plane >= 0 && c.levelLoads?.[plane]?.mode === 'manual')
+
+/** Los pallets que van en ese plano de vigas: los propios del nivel (hasta los que entran en el módulo), o los del módulo. Un estante manual lleva uno. */
+export function palletsAt(c: RackConfiguration, plane: number, ppm: number): number {
+  if (manualAt(c, plane)) return 1
+  const own = plane >= 0 ? c.levelLoads?.[plane]?.pallets : undefined
+  return Number.isFinite(own) && (own as number) >= 1 ? Math.min(ppm, Math.round(own as number)) : ppm
+}
 
 /** La clave de un pallet en `palletLoads`: su plano de vigas (-1 = el piso) y su lugar en el nivel. */
 export const palletKey = (plane: number, slot: number) => `${plane}:${slot}`

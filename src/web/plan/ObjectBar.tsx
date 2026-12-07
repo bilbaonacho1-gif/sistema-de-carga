@@ -8,7 +8,7 @@ import { AlignStartHorizontal, AlignStartVertical, ClipboardCopy, Combine, Copy,
 import type { ReactNode } from 'react'
 import { addObject, objectFootprint, removeItem, removeVertex, rotateFigure, setTotal, updateObject } from '../../shared/plan/edit'
 import { placementRect, type RackModuleSize } from '../../shared/plan/layout'
-import { duplicateWithin, fitPlacement, freezeRacks, guarded, joinRacks, mapRacks, rackSelection, removeRacks, rotateRack, selectedRackIds, setRackModules, setRackPair, splitRack } from '../../shared/plan/racks'
+import { duplicateWithin, fitPlacement, freezeRacks, joinRacks, mapRacks, rackSelection, removeRacks, rotateRack, selectedRackIds, setRackModules, setRackPair, splitRack } from '../../shared/plan/racks'
 import { fitToDepot, growRect, growWall, rotatePlan, rotateRect, rotateWall, type Rect } from '../../shared/plan/transform'
 import type { Plan, RackPlacement } from '../../shared/plan/types'
 import { metros } from '../../shared/units'
@@ -171,9 +171,9 @@ export function ObjectBar({ vb, size, layer, onFit, reserveRight = 0 }: Props & 
       if (!r || !layer) return null
       const b = placementRect(r)
       box = { x: b.x, y: b.y, w: b.w, h: b.h }
-      // cada cambio se prueba antes: si el rack quedaría en un lugar prohibido, el botón se apaga
       const base = freezeRacks(plan, layer.racks)
-      const tryEdit = (fn: (p: Plan) => Plan) => { const after = guarded(base, fn(base), r.id, layer.size); return after === base ? null : after }
+      // el cambio se aplica siempre: si el rack queda pisando algo o afuera, se ve en rojo con el motivo
+      const tryEdit = (fn: (p: Plan) => Plan): Plan | null => fn(base)
       const more = tryEdit((p) => setRackModules(p, r.id, r.modules + 1)), less = r.modules > 1 ? tryEdit((p) => setRackModules(p, r.id, r.modules - 1)) : null
       const rot = tryEdit((p) => rotateRack(p, r.id)), pair = tryEdit((p) => setRackPair(p, r.id, !r.pair))
       const dup = duplicateWithin(base, r.id, layout.aisle, layer.size)
@@ -205,7 +205,7 @@ export function ObjectBar({ vb, size, layer, onFit, reserveRight = 0 }: Props & 
       const base = freezeRacks(plan, layer.racks)
       const each = (fn: (p: Plan, id: string) => Plan) => {
         let p = base
-        for (const id of ids) p = guarded(p, fn(p, id), id, layer.size)
+        for (const id of ids) p = fn(p, id)
         commit(() => p)
       }
       const allPair = rs.every((r) => r.pair)

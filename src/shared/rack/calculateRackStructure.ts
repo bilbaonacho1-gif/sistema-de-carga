@@ -8,7 +8,7 @@
  * Una fila se arma tramo por tramo: cada tramo tiene su altura, largo de viga y niveles.
  * Los módulos vecinos comparten el pórtico del medio, que toma la altura mayor.
  */
-import { loadAt, manualAt, palletKg, palletOff, stackBoxes } from './load'
+import { loadAt, manualAt, palletKg, palletOff, palletsAt, stackBoxes } from './load'
 import { DECK_KINDS, levelBackMesh, levelDecking, levelPieces, levelSupportCount, levelSupports, MAX_SLATS, MAX_SUPPORTS, meshByLevel, sanitizeLevels } from './levelAccessories'
 import { buildMaterials } from './bom'
 import {
@@ -90,8 +90,8 @@ function sanitizeAccessories(a: Partial<AccessoryConfig> | undefined): Accessory
   }
 }
 
-/** En una estantería de carga manual todos los estantes llevan piso: si no se eligió ninguno, de chapa. */
-const manualDeck = (a: AccessoryConfig, manual: boolean): AccessoryConfig => (manual && a.decking === 'none' ? { ...a, decking: 'steel' } : a)
+/** En una estantería de carga manual todos los estantes llevan piso: si no se eligió ninguno, de tablillas (las de la viga Z). */
+const manualDeck = (a: AccessoryConfig, manual: boolean): AccessoryConfig => (manual && a.decking === 'none' ? { ...a, decking: 'tablilla' } : a)
 
 /** Lleva cualquier entrada a valores válidos (el usuario puede tipear cualquier cosa). */
 export function sanitizeConfiguration(c: RackConfiguration): RackConfiguration {
@@ -370,8 +370,8 @@ export function calculateRackStructure(
     const nBeams = floor ? sec.levels - 1 : sec.levels
     // carga de cada plano de vigas (cada nivel puede llevar su peso); las vigas van con el más cargado
     // (un estante de carga manual lleva su carga entera, no por pallet)
-    // (cada pallet puede tener su propio peso: el plano lleva la suma de los suyos)
-    const planeLoads = Array.from({ length: Math.max(1, nBeams) }, (_, k) => (manualAt(config, k) ? weightAt(k) : Array.from({ length: ppm }, (_, slot) => palletKg(config, k, slot)).reduce((a, b) => a + b, 0)))
+    // (cada pallet puede tener su propio peso, y un nivel puede llevar menos pallets: el plano lleva la suma de los suyos)
+    const planeLoads = Array.from({ length: Math.max(1, nBeams) }, (_, k) => (manualAt(config, k) ? weightAt(k) : Array.from({ length: palletsAt(config, k, ppm) }, (_, slot) => palletKg(config, k, slot)).reduce((a, b) => a + b, 0)))
     const levelLoad = Math.max(...planeLoads)
     const planesTotal = nBeams > 0 ? planeLoads.reduce((a, b) => a + b, 0) : 0
     let beam: BeamProfile, beamCapacity: number, beamOk: boolean
@@ -380,7 +380,10 @@ export function calculateRackStructure(
       beamCapacity = beamCapacityForSpan(forcedBeam, sec.width)
       beamOk = beamCapacity >= levelLoad
     } else {
-      ({ beam, capacity: beamCapacity, ok: beamOk } = rules.selectBeam(catalog.beams.filter((b) => !b.noAuto), sec.width, levelLoad))
+      // estantería de carga manual: primero la viga Z (la del plano «Vigas zetas», con el ángulo para la tablilla); si no alcanza, las del rack
+      const auto = catalog.beams.filter((b) => !b.noAuto)
+      const pool = config.loadKind === 'manual' ? [...catalog.beams.filter((b) => b.kind === 'zeta' && !b.shape), ...auto] : auto
+      ;({ beam, capacity: beamCapacity, ok: beamOk } = rules.selectBeam(pool, sec.width, levelLoad))
     }
     // perfil propio de cada plano de vigas (salvo en un tramo o módulo que tiene su propia viga)
     const ownBeams = !sec.beamId && config.levelBeamIds
@@ -515,20 +518,25 @@ export function calculateRackStructure(
     for (const row of rows) {
       const mod = row.modules[m]
       const pallet = mod.own?.pallet ?? rowPallet
-      const gap = (mod.width - mod.palletsPerModule * pallet.front) / (mod.palletsPerModule + 1)
-      for (const lv of mod.levels)
-        // un estante de carga manual es un solo lugar, en el medio del módulo
-        for (let s = 0; s < (lv.manual ? 1 : mod.palletsPerModule); s++) {
+      const cfg = mod.own?.config ?? config
+      for (const lv of mod.levels) {
+        const plane = lv.hasBeam ? mod.levels.slice(0, lv.index).filter((l) => l.hasBeam).length : -1
+        // un estante de carga manual es un solo lugar, en el medio del módulo; un nivel puede llevar
+        // menos pallets que los demás (quedan repartidos a lo ancho igual)
+        const n = lv.manual ? 1 : palletsAt(cfg, plane, mod.palletsPerModule)
+        const gap = (mod.width - n * pallet.front) / (n + 1)
+        for (let s = 0; s < n; s++) {
           positions.push({
             id: `${mod.id}-l${lv.index}-s${s}`, order, row: row.index, module: m, level: lv.index, slot: s,
             x: lv.manual ? mod.xStart + mod.width / 2 : mod.xStart + gap + s * (pallet.front + gap) + pallet.front / 2,
             elevation: lv.elevation,
             // con tramos se dibuja el rack lleno; el uniforme se llena hasta las posiciones pedidas
             // (un pallet que se sacó deja su lugar vacío)
-            occupied: (multi || order < config.positions) && !palletOff(mod.own?.config ?? config, lv.hasBeam ? mod.levels.slice(0, lv.index).filter((l) => l.hasBeam).length : -1, s),
+            occupied: (multi || order < config.positions) && !palletOff(cfg, plane, s),
           })
           order++
         }
+      }
     }
   const pallets = positions.filter((p) => p.occupied)
 

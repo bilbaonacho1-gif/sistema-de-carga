@@ -36,10 +36,10 @@ export function patchLoad(plane: number | null, patch: Partial<LoadSpec>) {
 }
 
 /** Le da (o le saca) carga propia a un nivel. Arranca como copia de la del módulo. */
-export function setOwnLoad(plane: number, on: boolean, mode?: LoadSpec['mode']) {
+export function setOwnLoad(plane: number, on: boolean, mode?: LoadSpec['mode'], extra?: Partial<LoadSpec>) {
   const st = useDesigner.getState(), c = st.config
   const n = Math.max(c.levelLoads?.length ?? 0, plane + 1)
-  const levelLoads = Array.from({ length: n }, (_, i) => (i === plane ? (on ? { ...DEFAULT_LOAD, ...c.load, removed: undefined, weights: undefined, ...(mode ? { mode } : {}) } : null) : c.levelLoads?.[i] ?? null))
+  const levelLoads = Array.from({ length: n }, (_, i) => (i === plane ? (on ? { ...DEFAULT_LOAD, ...c.load, removed: undefined, weights: undefined, ...(mode ? { mode } : {}), ...extra } : null) : c.levelLoads?.[i] ?? null))
   st.update({ levelLoads: levelLoads.some(Boolean) ? levelLoads : undefined })
   st.pickBox(null)
 }
