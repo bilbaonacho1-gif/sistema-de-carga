@@ -4,7 +4,41 @@
  *    mientras el otro dedo mira;
  *  - la ayuda corta que aparece al abrir el 3D, con los gestos; se va sola y deja de salir después de verla unas veces.
  */
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronsDown, ChevronsUp } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+
+export type PadKey = 'forward' | 'back' | 'turnLeft' | 'turnRight' | 'up' | 'down'
+const PAD: { k: PadKey; label: string; icon: ReactNode }[] = [
+  { k: 'forward', label: 'Adelante', icon: <ArrowUp size={24} aria-hidden /> },
+  { k: 'turnLeft', label: 'Girar a la izquierda', icon: <ArrowLeft size={24} aria-hidden /> },
+  { k: 'back', label: 'Atrás', icon: <ArrowDown size={24} aria-hidden /> },
+  { k: 'turnRight', label: 'Girar a la derecha', icon: <ArrowRight size={24} aria-hidden /> },
+  { k: 'up', label: 'Subir', icon: <ChevronsUp size={24} aria-hidden /> },
+  { k: 'down', label: 'Bajar', icon: <ChevronsDown size={24} aria-hidden /> },
+]
+
+/**
+ * Flechitas para moverse por el 3D con el dedo (celular o tablet): mientras se mantiene apretada una,
+ * la cámara avanza, retrocede, gira o sube; al soltar, para. `hold(k, true/false)` es lo que hace
+ * cada botón; va junto a los gestos (un dedo gira, dos acercan), no en lugar de ellos.
+ */
+export function TouchPad({ hold, label = 'Moverse por el 3D' }: { hold: (k: PadKey, on: boolean) => void; label?: string }) {
+  const on = useRef<PadKey | null>(null)
+  const stop = () => { if (on.current) hold(on.current, false); on.current = null }
+  useEffect(() => stop, []) // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div className="touch-pad" role="group" aria-label={label}>
+      {PAD.map(({ k, label, icon }) => (
+        <button key={k} type="button" className={`touch-pad__${k}`} aria-label={label} title={label}
+          onPointerDown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); stop(); on.current = k; hold(k, true) }}
+          onPointerUp={stop} onPointerCancel={stop} onLostPointerCapture={stop} onContextMenu={(e) => e.preventDefault()}
+          onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { hold(k, true); window.setTimeout(() => hold(k, false), 220) } }}>
+          {icon}
+        </button>
+      ))}
+    </div>
+  )
+}
 
 /** Joystick: `onMove(x, y)` con cada eje entre -1 y 1 (x a la derecha, y hacia arriba), muchas veces por segundo mientras se lo tiene agarrado. */
 export function Joystick({ onMove, label = 'Caminar', radius = 42 }: { onMove: (x: number, y: number, dt: number) => void; label?: string; radius?: number }) {

@@ -12,10 +12,10 @@ import { useDock } from '../../components/dock'
 import { removePicked } from './boxEdit'
 import { PickedBox } from './CotizadorPanel'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowDown, ArrowUp, Redo2, Undo2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Crosshair, Redo2, Undo2 } from 'lucide-react'
 import type { DroneBridge } from '../../three/DroneControls'
 import { isTouchScreen } from '../../three/touchNav'
-import { TouchCoach } from '../../three/TouchUi'
+import { TouchCoach, TouchPad } from '../../three/TouchUi'
 import type { RackStructure, RackWarning } from '../../../shared/rack/types'
 import { fmt, plural } from '../../lib/format'
 import { useIsMobile } from '../../lib/useMediaQuery'
@@ -125,6 +125,7 @@ export function Viewport({ s }: { s: RackStructure }) {
           <DroneBtn bridge={drone} k="forward" label="Adelante: hacia donde estás mirando"><ArrowUp size={18} aria-hidden /> Adelante</DroneBtn>
           <DroneBtn bridge={drone} k="back" label="Atrás"><ArrowDown size={18} aria-hidden /> Atrás</DroneBtn>
         </>}
+        {touchScreen && <button type="button" className="fly__aimbtn" onClick={() => drone.current?.aim?.()} title="Quedar mirando el rack"><Crosshair size={18} aria-hidden /> Apuntar al rack</button>}
         <button type="button" className="fly__home" onClick={() => setView('iso')} title="Volver a ver todo el rack">Ver todo</button>
       </div>
       {touchScreen && <>
@@ -132,7 +133,9 @@ export function Viewport({ s }: { s: RackStructure }) {
           <button type="button" onClick={() => drone.current?.nudge(1)} aria-label="Acercar" title="Acercar">+</button>
           <button type="button" onClick={() => drone.current?.nudge(-1)} aria-label="Alejar" title="Alejar">−</button>
         </div>
-        <TouchCoach id="modulo">Un dedo gira · dos dedos acercan y mueven · doble toque va hasta la pieza</TouchCoach>
+        {/* flechitas: más fáciles que los gestos; van junto con ellos */}
+        <TouchPad hold={(k, on) => drone.current?.hold(k, on)} label="Moverse por la vista" />
+        <TouchCoach id="modulo">Flechas para moverte · "Apuntar al rack" lo centra · un dedo gira · dos dedos acercan</TouchCoach>
       </>}
       <div className="label-layer" aria-hidden="true">
         {labels.map((l) => l.kind === 'dim' ? (

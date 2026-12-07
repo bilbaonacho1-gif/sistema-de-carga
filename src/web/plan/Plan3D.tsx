@@ -629,7 +629,7 @@ export function Plan3D(props: Props) {
       <Scene {...props} span={span} onStats={setStats} />
       {/* la rueda acerca hacia donde está el puntero y el clic derecho corre la vista sobre el piso: así se llega a cualquier rincón */}
       <OrbitControls makeDefault target={center} enableDamping zoomToCursor screenSpacePanning={false} maxPolarAngle={Math.PI / 2 - 0.02} minDistance={2} maxDistance={span * 6} />
-      <FlyControls center={center} span={span} half={half} />
+      <FlyControls center={center} span={span} half={half} racks={props.racks} />
       <WalkControls center={center} span={span} />
       <ZoomBridge zoomRef={zoomRef} min={2} max={span * 6} />
       <IsolateCamera racks={props.racks} center={center} span={span} />
@@ -1122,8 +1122,10 @@ function CameraMemory({ stamp }: { stamp: number }) {
   return null
 }
 
-function FlyControls({ center, span, half }: { center: THREE.Vector3; span: number; half: { x: number; z: number } }) {
+function FlyControls({ center, span, half, racks }: { center: THREE.Vector3; span: number; half: { x: number; z: number }; racks?: PlacedRack[] }) {
   const camera = useThree((s) => s.camera)
+  // (los racks al día, sin rearmar los controles cada vez que cambian)
+  const racksRef = useRef(racks); racksRef.current = racks
   const gl = useThree((s) => s.gl)
   const scene = useThree((s) => s.scene)
   const controls = useThree((s) => s.controls) as unknown as { enabled: boolean; target: THREE.Vector3; update(): void } | null
@@ -1295,6 +1297,30 @@ function FlyControls({ center, span, half }: { center: THREE.Vector3; span: numb
       off.setLength(Math.max(Math.min(off.length(), 8), off.length() * 0.5))
       glide(to, to.clone().add(off))
     }
+    // "Apuntar al rack" (celular): va hasta el rack elegido, o hasta todos los racks si no hay ninguno
+    // elegido (o al medio del depósito si no hay racks), y queda mirándolo desde arriba, no muy lejos
+    const aim = () => {
+      const all = racksRef.current ?? []
+      const sel = new Set(selectedRackIds(usePlan.getState().selection))
+      const chosen = all.filter((r) => sel.has(r.placement.id))
+      const use = chosen.length ? chosen : all
+      let to = center.clone(), reach = span * 0.6
+      if (use.length) {
+        const rs = use.map((r) => placementRect(r.placement))
+        const minX = Math.min(...rs.map((r) => r.x)), maxX = Math.max(...rs.map((r) => r.x + r.w))
+        const minY = Math.min(...rs.map((r) => r.y)), maxY = Math.max(...rs.map((r) => r.y + r.h))
+        const h = Math.max(...use.map((r) => r.structure.config.height)) / 1000
+        to = new THREE.Vector3((minX + maxX) / 2000, Math.min(3, h / 2), (minY + maxY) / 2000)
+        reach = chosen.length ? Math.max(6, h * 1.6) : Math.max(12, Math.max(maxX - minX, maxY - minY) / 1000 * 1.1)
+      }
+      const off = camera.position.clone().sub(to)
+      if (off.lengthSq() < 1e-4) off.set(1, 0.6, 1)
+      // con un rack elegido se queda donde está (si no está lejos); con todos, a la distancia justa para verlos enteros
+      off.setLength(chosen.length ? Math.max(5, Math.min(off.length(), reach)) : reach)
+      // un poco desde arriba, que se vea entero
+      off.y = Math.max(off.y, reach * 0.35)
+      glide(to, to.clone().add(off))
+    }
     const detachTouch = attachTouchNav({
       el, camera: camera as THREE.PerspectiveCamera, scene, span, center: () => center,
       active: () => isFlying() && !flyBridge.moving && !pieceDrag.active,
@@ -1311,7 +1337,7 @@ function FlyControls({ center, span, half }: { center: THREE.Vector3; span: numb
     }
     const up = (e: KeyboardEvent) => { const k = KEYS[e.key.toLowerCase()]; if (k) hold(k, false); fast = e.shiftKey }
     const blur = () => { held.clear(); dragging = null }
-    flyBridge.hold = hold; flyBridge.home = home; flyBridge.nudge = nudge
+    flyBridge.hold = hold; flyBridge.home = home; flyBridge.nudge = nudge; flyBridge.aim = aim
     el.addEventListener('dblclick', dbl)
     el.addEventListener('pointerdown', pdown)
     window.addEventListener('pointermove', pmove)
@@ -1321,7 +1347,7 @@ function FlyControls({ center, span, half }: { center: THREE.Vector3; span: numb
     window.addEventListener('keyup', up)
     window.addEventListener('blur', blur)
     return () => {
-      flyBridge.hold = null; flyBridge.home = null; flyBridge.nudge = null
+      flyBridge.hold = null; flyBridge.home = null; flyBridge.nudge = null; flyBridge.aim = null
       events.removeEventListener('change', onChange)
       cancelAnimationFrame(raf); cancelAnimationFrame(tween)
       el.removeEventListener('dblclick', dbl)

@@ -18,6 +18,8 @@ export const flyBridge: {
   home: (() => void) | null
   /** Un empujón hacia donde se mira (1) o para atrás (-1): lo usan los botones + y −. */
   nudge: ((sign: number) => void) | null
+  /** Apuntar al rack: ir hasta el rack elegido (o hasta los racks, si no hay ninguno elegido) y quedar mirándolo. */
+  aim: (() => void) | null
   /** Se está arrastrando algo del depósito (un rack, una columna): el arrastre no es para mirar. */
   moving: boolean
-} = { hold: null, home: null, nudge: null, moving: false }
+} = { hold: null, home: null, nudge: null, aim: null, moving: false }

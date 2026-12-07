@@ -3,7 +3,7 @@
  * se arrastra), con los racks ubicados si los hay. Lo seleccionado tiene su barra de acciones.
  */
 import { configFor, moduleList, beamLevelsOf, levelsLabel } from '../../shared/rack/modules'
-import { Ruler, AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Box, Lock, LockOpen, ChevronDown, ChevronRight, Combine, Copy, Focus, Footprints, Forklift, Link2, MessageSquare, PersonStanding, Scissors, Map as MapIcon, Maximize2, Package, RotateCw, Trash2 } from 'lucide-react'
+import { Ruler, AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Box, Crosshair, Lock, LockOpen, ChevronDown, ChevronRight, Combine, Copy, Focus, Footprints, Forklift, Link2, MessageSquare, PersonStanding, Scissors, Map as MapIcon, Maximize2, Package, RotateCw, Trash2 } from 'lucide-react'
 import { rackNames } from './PlanNotes'
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { PlacedRack } from '../../shared/plan/depot'
@@ -22,7 +22,7 @@ import { DIM_KINDS, usePlan } from './planStore'
 import { flyBridge, isFlying, type FlyKey } from './fly'
 import { RackParts, removePickedPiece } from './RackParts'
 import { isTouchScreen } from '../three/touchNav'
-import { Joystick, TouchCoach } from '../three/TouchUi'
+import { Joystick, TouchCoach, TouchPad } from '../three/TouchUi'
 import type { RackConfiguration } from '../../shared/rack/types'
 
 const Plan3D = lazy(() => import('./Plan3D').then((x) => ({ default: x.Plan3D })))
@@ -161,9 +161,12 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
               <FlyBtn k="forward" label="Adelante: hacia donde estás mirando"><ArrowUp size={18} aria-hidden /> Adelante</FlyBtn>
               <FlyBtn k="back" label="Atrás"><ArrowDown size={18} aria-hidden /> Atrás</FlyBtn>
             </>}
+            {touchScreen && <button type="button" className="fly__aimbtn" onClick={() => flyBridge.aim?.()} title={selIds.length ? 'Ir hasta el rack elegido y mirarlo' : 'Mirar los racks'}><Crosshair size={18} aria-hidden /> Apuntar al rack</button>}
             <button type="button" className="fly__home" onClick={() => flyBridge.home?.()} title="Volver a ver todo el depósito">Ver todo</button>
           </div>
-          {touchScreen && !isoOn && <TouchCoach id="deposito">Un dedo gira · dos dedos acercan y mueven · doble toque va hasta ahí</TouchCoach>}
+          {/* con el dedo: flechitas para moverse (más fáciles que los gestos), junto con los gestos */}
+          {touchScreen && <TouchPad hold={(k, on) => flyBridge.hold?.(k, on)} label="Moverse por el depósito" />}
+          {touchScreen && !isoOn && <TouchCoach id="deposito">Flechas para moverte · "Apuntar al rack" te lleva hasta él · un dedo gira · dos dedos acercan</TouchCoach>}
         </>}
         {placing && <p className="plan-stage__hint plan-stage__hint--place">Tocá el piso donde va {placing === 'persona' ? 'la persona' : 'el autoelevador'}{view3d ? '' : ' (después miralo en 3D)'} · Esc termina</p>}
         {notice && <p className="plan-stage__notice" role="alert"><AlertTriangle size={15} aria-hidden /> {notice}</p>}
@@ -173,7 +176,7 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
         {tool === 'object' && view3d && <p className="plan-stage__hint plan-stage__hint--place">Tocá el piso donde va el objeto (podés poner varios) · Esc termina</p>}
         {view3d && !isoOn && !walk && !placing && tool !== 'rackpaste' && tool !== 'object' && tool !== 'brace' && tool !== 'text' && (
           <p className="plan-stage__hint">{touchScreen
-            ? 'Un dedo gira alrededor de lo que tocás · dos dedos: pellizcá para acercar y arrastrá para mover · doble toque va hasta ahí'
+            ? 'Mantené apretadas las flechas para moverte · "Apuntar al rack" te lleva hasta el rack · un dedo gira · dos dedos acercan · doble toque va hasta ahí'
             : viewOnly || lock3d
             ? 'Arrastrá para apuntar (también para arriba) · Adelante (o W) va hacia la cruz · la rueda avanza hacia el mouse · doble clic en un rack para ir hasta él'
             : 'Tocá algo para elegirlo y arrastralo para moverlo · con el rack elegido, otro toque elige una viga o un parante (Supr la saca) · arrastrá el fondo para apuntar · Adelante (o W) va hacia la cruz'}</p>

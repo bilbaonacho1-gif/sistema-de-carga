@@ -113,6 +113,20 @@
 .designer__view .zoom-btns { bottom: 14px; }
 @media (max-width: 760px) { .zoom-btns { bottom: 64px; } .designer__view .zoom-btns, .designer__view .fly { bottom: 14px; } }
 
+/* flechitas del 3D con el dedo (celular y tablet): una cruz (adelante, atrás, girar) y, aparte, subir y bajar; arriba de la barra */
+.touch-pad { position: absolute; z-index: 7; left: 50%; bottom: 68px; transform: translateX(-50%); display: grid; grid-template-columns: repeat(3, 50px) 12px 50px; grid-template-rows: repeat(2, 50px); gap: 6px; user-select: none; -webkit-user-select: none; touch-action: none; }
+.touch-pad button { display: grid; place-items: center; border: 0; border-radius: 14px; background: rgba(31, 35, 40, .82); color: #fff; cursor: pointer; touch-action: none; -webkit-touch-callout: none; }
+.touch-pad button:active { background: var(--red, #be1e30); }
+.touch-pad__forward { grid-column: 2; grid-row: 1; }
+.touch-pad__turnLeft { grid-column: 1; grid-row: 2; }
+.touch-pad__back { grid-column: 2; grid-row: 2; }
+.touch-pad__turnRight { grid-column: 3; grid-row: 2; }
+.touch-pad__up { grid-column: 5; grid-row: 1; }
+.touch-pad__down { grid-column: 5; grid-row: 2; }
+.fly .fly__aimbtn { background: var(--red, #be1e30); }
+@media (max-width: 760px) { .touch-pad { bottom: 118px; } .designer__view .touch-pad { bottom: 68px; } }
+@media (max-width: 640px) { .touch-pad { grid-template-columns: repeat(3, 46px) 10px 46px; grid-template-rows: repeat(2, 46px); bottom: 112px; } .designer__view .touch-pad { bottom: 62px; } }
+
 /* joystick de la vista a pie (celular): la perilla se arrastra hacia donde se camina */
 .stick { position: absolute; z-index: 7; left: 18px; bottom: 56px; width: 124px; height: 124px; border-radius: 50%; background: rgba(31, 35, 40, .35); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .55); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; display: grid; place-items: center; }
 .stick__knob { width: 56px; height: 56px; border-radius: 50%; background: rgba(255, 255, 255, .92); box-shadow: 0 4px 14px rgba(20, 24, 30, .35); pointer-events: none; transition: background .12s; }

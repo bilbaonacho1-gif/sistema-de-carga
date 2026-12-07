@@ -14,13 +14,16 @@ import { useThree } from '@react-three/fiber'
 import { useEffect, type MutableRefObject } from 'react'
 import * as THREE from 'three'
 
+export type DroneKey = 'forward' | 'back' | 'turnLeft' | 'turnRight' | 'up' | 'down'
 export interface DroneBridge {
-  /** Mantener apretado (true) o soltar (false) Adelante o Atrás. */
-  hold(key: 'forward' | 'back', on: boolean): void
+  /** Mantener apretado (true) o soltar (false) un movimiento: adelante, atrás, girar, subir o bajar. */
+  hold(key: DroneKey, on: boolean): void
   /** Un empujón hacia donde se mira (1) o para atrás (-1). */
   nudge(sign: number): void
   /** Acercarse a un punto (por ejemplo, el pallet elegido) y quedar mirándolo, a `dist` metros. */
   goTo?(to: THREE.Vector3, dist?: number): void
+  /** Apuntar al rack: quedar mirándolo entero desde donde se está (acercándose si está lejos). */
+  aim?(): void
 }
 
 interface Controls extends THREE.EventDispatcher<{ start: object; change: object; end: object }> {
@@ -43,7 +46,7 @@ export function DroneControls({ bounds, bridge }: { bounds: THREE.Box3; bridge?:
     const center = bounds.getCenter(new THREE.Vector3()), size = bounds.getSize(new THREE.Vector3())
     const span = Math.max(size.x, size.y, size.z, 3)
     const ROOM = Math.max(12, span * 1.5)
-    const held = new Set<'forward' | 'back'>()
+    const held = new Set<DroneKey>()
     let raf = 0, last = 0, tween = 0, fast = false
     const view = () => camera.getWorldDirection(new THREE.Vector3())
     /** Que la cámara no se vaya lejísimos ni se meta bajo el piso. */
@@ -71,15 +74,23 @@ export function DroneControls({ bounds, bridge }: { bounds: THREE.Box3; bridge?:
       const d = view()
       const go = (held.has('forward') ? 1 : 0) - (held.has('back') ? 1 : 0)
       camera.position.addScaledVector(d, go * speed(d) * (fast ? 2.5 : 1) * dt)
+      const rise = (held.has('up') ? 1 : 0) - (held.has('down') ? 1 : 0)
+      if (rise) camera.position.y += rise * speed(d) * 0.7 * dt
+      const turn = (held.has('turnLeft') ? 1 : 0) - (held.has('turnRight') ? 1 : 0)
+      if (turn) look(turn * 1.2 * dt, 0)
       keep(); syncTarget(); invalidate()
       raf = requestAnimationFrame(tick)
     }
-    const hold = (key: 'forward' | 'back', on: boolean) => {
+    const hold = (key: DroneKey, on: boolean) => {
       if (on) { held.add(key); took() } else held.delete(key)
       if (on && !raf) { last = performance.now(); raf = requestAnimationFrame(tick) }
     }
     const nudge = (sign: number) => { took(); const d = view(); camera.position.addScaledVector(d, sign * speed(d) * 0.5); keep(); syncTarget(); invalidate() }
-    if (bridge) bridge.current = { hold, nudge, goTo: (to, dist = 3) => glide(to.clone(), dist) }
+    if (bridge) bridge.current = {
+      hold, nudge, goTo: (to, dist = 3) => glide(to.clone(), dist),
+      // mirar el rack desde donde se está; metido adentro o lejísimos, a una distancia en la que se lo vea
+      aim: () => glide(center.clone(), Math.min(Math.max(camera.position.distanceTo(center), span * 0.9), span * 2), true),
+    }
 
     // arrastrar: apuntar
     let drag: { x: number; y: number } | null = null
@@ -112,11 +123,11 @@ export function DroneControls({ bounds, bridge }: { bounds: THREE.Box3; bridge?:
       if (!hit) return
       glide(hit.point.clone(), Math.max(1.5, span * 0.25))
     }
-    /** Va hasta `to` (queda a `reach` metros como mucho, desde donde está mirando) y lo mira. */
-    const glide = (to: THREE.Vector3, reach: number) => {
+    /** Va hasta `to` (queda a `reach` metros como mucho, o justo a `reach` con `exact`, desde donde está mirando) y lo mira. */
+    const glide = (to: THREE.Vector3, reach: number, exact = false) => {
       took()
       const from = camera.position.clone()
-      const back = from.clone().sub(to); back.setLength(Math.min(back.length(), reach))
+      const back = from.clone().sub(to); if (back.lengthSq() < 1e-6) back.set(1, 0.5, 1); back.setLength(exact ? reach : Math.min(back.length(), reach))
       const dest = to.clone().add(back)
       const t0 = performance.now()
       const step = (now: number) => {
@@ -133,7 +144,7 @@ export function DroneControls({ bounds, bridge }: { bounds: THREE.Box3; bridge?:
       active: () => !pieceDrag.active, keep, onStart: took, onChange: () => { syncTarget(); invalidate() },
       goTo: (p) => glide(p, Math.max(1.5, span * 0.25)), minPitch: -0.7, minDist: 0.6,
     })
-    const KEYS: Record<string, 'forward' | 'back'> = { arrowup: 'forward', w: 'forward', arrowdown: 'back', s: 'back' }
+    const KEYS: Record<string, DroneKey> = { arrowup: 'forward', w: 'forward', arrowdown: 'back', s: 'back', q: 'turnLeft', e: 'turnRight', r: 'up', f: 'down' }
     const typing = (e: KeyboardEvent) => !!(e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable]')
     const kd = (e: KeyboardEvent) => { const k = KEYS[e.key.toLowerCase()]; if (!k || e.ctrlKey || e.metaKey || e.altKey || typing(e)) return; e.preventDefault(); fast = e.shiftKey; hold(k, true) }
     const ku = (e: KeyboardEvent) => { const k = KEYS[e.key.toLowerCase()]; if (k) hold(k, false); fast = e.shiftKey }
