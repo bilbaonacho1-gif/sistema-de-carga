@@ -21,6 +21,8 @@ export interface DimSpec {
   tone: 'main' | 'accent' | 'plain'
   /** La medida ÚTIL de lo mismo (lo que queda libre para usar), para mostrarla junto a la entera. */
   useful?: { caption: string; value: number }
+  /** Cómo se llama la medida principal cuando hay otra (si no, «ENTERA»); con esto la principal va primero. */
+  mainCaption?: string
 }
 
 export const DIM_COLORS = { main: '#1f2328', plain: '#1f2328', accent: '#b82134' } as const
@@ -107,19 +109,24 @@ function allDimensions(s: RackStructure, view: CameraView): DimSpec[] {
       dims.push({ id: 'aisle', a: [0, 0.002, m(aisle.from)], b: [0, 0.002, m(aisle.to)], offset: [-g, 0, 0], value: aisleWidth, caption: 'PASILLO', arrow, tone: 'plain' })
   }
 
+  // el alto de la viga de cada nivel (la propia del nivel, o la del módulo)
+  const beamH = (i: number) => levels[i].beam?.height ?? lastModule.beam.height
   supports.slice(1).forEach((e, i) => {
+    // la cota de cada nivel es la LUZ LIBRE: de arriba de la viga de abajo (o del piso) hasta abajo de la
+    // viga de arriba; la medida de viga a viga (arriba de una a arriba de la otra) va como dato aparte
+    const clear = Number.isFinite(levels[i].clearHeight) ? Math.round(levels[i].clearHeight) : e - beamH(i + 1) - supports[i]
     dims.push({
       id: `level-${i + 1}`,
       a: [L, m(supports[i]), 0],
-      b: [L, m(e), 0],
+      b: [L, m(supports[i] + clear), 0],
       offset: [g * 0.7, 0, 0],
-      value: e - supports[i],
+      value: clear,
       // se cuentan las vigas (el piso no): «piso – viga 1», «viga 1 – viga 2»…
       caption: `${levelName(i)} – ${levelName(i + 1)}`,
       arrow: arrow * 0.8,
       tone: 'accent',
-      // lo útil: lo que queda libre hasta la viga de arriba (sin contar el alto de esa viga)
-      ...(Number.isFinite(levels[i].clearHeight) ? { useful: { caption: 'ÚTIL', value: Math.round(levels[i].clearHeight) } } : {}),
+      mainCaption: 'LUZ LIBRE',
+      useful: { caption: 'VIGA A VIGA', value: e - supports[i] },
     })
   })
   return dims

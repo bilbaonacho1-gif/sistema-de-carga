@@ -140,10 +140,15 @@ export function Viewport({ s }: { s: RackStructure }) {
             <span className="dim-label__caption">{l.spec.caption}</span>
             {/* las dos medidas: la útil (lo que se puede usar) y la entera */}
             {l.spec.useful
-              ? <>
-                <span className="dim-label__value dim-label__value--useful"><em>{l.spec.useful.caption}</em> {metros(l.spec.useful.value)}</span>
-                <span className="dim-label__value"><em>ENTERA</em> {metros(l.spec.value)}</span>
-              </>
+              ? l.spec.mainCaption
+                ? <>
+                  <span className="dim-label__value dim-label__value--useful"><em>{l.spec.mainCaption}</em> {metros(l.spec.value)}</span>
+                  <span className="dim-label__value"><em>{l.spec.useful.caption}</em> {metros(l.spec.useful.value)}</span>
+                </>
+                : <>
+                  <span className="dim-label__value dim-label__value--useful"><em>{l.spec.useful.caption}</em> {metros(l.spec.useful.value)}</span>
+                  <span className="dim-label__value"><em>ENTERA</em> {metros(l.spec.value)}</span>
+                </>
               : <span className="dim-label__value">{metros(l.spec.value)}</span>}
           </div>
         ) : <div key={l.id} ref={bindLabel(l.id)} className="warehouse-label">{l.text}</div>)}

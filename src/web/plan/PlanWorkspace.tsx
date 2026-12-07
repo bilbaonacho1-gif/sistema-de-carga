@@ -18,7 +18,7 @@ import type { Plan, PlanSelection, RackPlacement } from '../../shared/plan/types
 import { Field, Segmented, Select, Spinner } from '../components/ui'
 import { PlanEditor, type PlanRackLayer } from './PlanEditor'
 import { PlanPanel } from './PlanPanel'
-import { usePlan } from './planStore'
+import { DIM_KINDS, usePlan } from './planStore'
 import { flyBridge, isFlying, type FlyKey } from './fly'
 import { RackParts, removePickedPiece } from './RackParts'
 import { isTouchScreen } from '../three/touchNav'
@@ -87,6 +87,7 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
             title="Ver todas las medidas: el largo, el alto y el fondo de cada rack, los pasillos y lo libre en cada punta hasta el rack siguiente o la pared">
             <Ruler size={14} aria-hidden /> Cotas
           </button>}
+          {view3d && <DimKindsMenu />}
           {!viewOnly && <>
           <button type="button" className={`vp-btn vp-btn--icon${placing === 'persona' ? ' is-active' : ''}`} aria-pressed={placing === 'persona'} onClick={() => place('persona')} title="Poner una persona para ver la escala" aria-label="Poner una persona para ver la escala"><PersonStanding size={16} aria-hidden /></button>
           <button type="button" className={`vp-btn${tool === 'text' ? ' is-active' : ''}`} aria-pressed={tool === 'text'} onClick={() => { setTool(tool === 'text' ? 'select' : 'text'); setWalk(null) }}
@@ -299,6 +300,39 @@ function useKeys3d(active: boolean, layer?: PlanRackLayer, racks?: PlacedRack[])
   }, [active, layer, racks])
 }
 
+/** Qué cotas se ven en el 3D: una lista para prender y apagar cada tipo (paredes, tabiques, pasillos, largo, fondo, alto, libre, propias). */
+function DimKindsMenu() {
+  const { dimKinds, setDimKind, showCotas, setShowCotas, allDims, setAllDims } = usePlan()
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const close = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
+    window.addEventListener('pointerdown', close)
+    return () => window.removeEventListener('pointerdown', close)
+  }, [open])
+  const on = (k: string) => dimKinds[k as keyof typeof dimKinds] !== false
+  const rackKind = (k: string) => ['largo', 'fondo', 'alto', 'libre'].includes(k)
+  return (
+    <div className="dim-menu" ref={ref}>
+      <button type="button" className="vp-btn vp-btn--icon" aria-haspopup="true" aria-expanded={open} onClick={() => setOpen(!open)} title="Elegir qué cotas se ven" aria-label="Elegir qué cotas se ven"><ChevronDown size={14} aria-hidden /></button>
+      {open && (
+        <div className="dim-menu__pop" role="group" aria-label="Qué cotas se ven">
+          <label className="dim-menu__row dim-menu__row--all"><input type="checkbox" checked={showCotas} onChange={() => setShowCotas(!showCotas)} /><span>Todas las cotas</span></label>
+          {DIM_KINDS.map((k) => (
+            <label key={k.id} className="dim-menu__row">
+              <input type="checkbox" checked={showCotas && on(k.id) && (!rackKind(k.id) || allDims)} disabled={!showCotas}
+                onChange={(e) => { setDimKind(k.id, e.target.checked); if (e.target.checked && rackKind(k.id) && !allDims) setAllDims(true) }} />
+              <span>{k.label}</span>
+            </label>
+          ))}
+          <p className="muted small">Cada cota también se puede tocar y eliminar sola.</p>
+        </div>
+      )}
+    </div>
+  )
+}
+
 /**
  * Lo que se puede hacer con el rack seleccionado: módulos, simple o doble, girar, duplicar y borrar.
  * Va en el panel de la izquierda (arriba de todo) mientras el rack está seleccionado.
@@ -326,7 +360,7 @@ export function RackEditor({ rackLayer, defaults: all }: { rackLayer: PlanRackLa
   const rotated = tryEdit((p) => rotateRack(p, r.id))
   const dup = duplicateWithin(base, r.id, layout.aisle, size)
   const apply = (next: Plan | null) => { if (next) commit(() => next) }
-  const noRoom = 'No entra: pisaría una zona libre, un pasillo o saldría de la zona de racks'
+  const noRoom = 'No entra: pisaría una zona libre o un pasillo'
   const issue = rackLayer.issues?.[r.id]
   // el módulo del proyecto con el que está armado: sus medidas son "las de siempre" de este rack
   const mods = all.config ? moduleList(all.config) : []
@@ -351,9 +385,9 @@ export function RackEditor({ rackLayer, defaults: all }: { rackLayer: PlanRackLa
           hint={`1 inicial${r.modules > 1 ? ` + ${r.modules - 1} ${r.modules === 2 ? 'adicional' : 'adicionales'}` : ''}${r.pair ? ' en cada fila' : ''}`} />
         <div className="plan-xy">
           <NumberStepper label="X" meters value={r.x} min={-500_000} max={500_000} step={1000} typedStep={10}
-            onChange={(x) => { const next = tryEdit((p) => moveRack(p, r.id, x, r.y)); if (next) { commit(() => next); setRejected(null) } else setRejected({ n: (rejected?.n ?? 0) + 1, why: 'Ahí no entra: pisaría una zona libre o un pasillo, o saldría de la zona de racks.' }) }} />
+            onChange={(x) => { const next = tryEdit((p) => moveRack(p, r.id, x, r.y)); if (next) { commit(() => next); setRejected(null) } else setRejected({ n: (rejected?.n ?? 0) + 1, why: 'Ahí no entra: pisaría una zona libre o un pasillo.' }) }} />
           <NumberStepper label="Y" meters value={r.y} min={-500_000} max={500_000} step={1000} typedStep={10}
-            onChange={(y) => { const next = tryEdit((p) => moveRack(p, r.id, r.x, y)); if (next) { commit(() => next); setRejected(null) } else setRejected({ n: (rejected?.n ?? 0) + 1, why: 'Ahí no entra: pisaría una zona libre o un pasillo, o saldría de la zona de racks.' }) }} />
+            onChange={(y) => { const next = tryEdit((p) => moveRack(p, r.id, r.x, y)); if (next) { commit(() => next); setRejected(null) } else setRejected({ n: (rejected?.n ?? 0) + 1, why: 'Ahí no entra: pisaría una zona libre o un pasillo.' }) }} />
         </div>
       </div>
       {rejected && <p className="rack-editor__issue"><AlertTriangle size={14} aria-hidden /> {rejected.why}</p>}
@@ -367,7 +401,7 @@ export function RackEditor({ rackLayer, defaults: all }: { rackLayer: PlanRackLa
       </div>
       <SplitRack key={`${r.id}-${r.modules}`} r={r} base={base} size={size} />
       {defaults.config && <RackParts r={r} rackLayer={rackLayer} config={defaults.config} project={all.config} />}
-      <p className="muted small">Arrastralo en el plano o en el 3D para moverlo: no entra en zonas libres ni pasillos{plan.rackAreas?.length ? ' y no sale de la zona de racks' : ''}. Supr lo borra, Esc termina.</p>
+      <p className="muted small">Arrastralo en el plano o en el 3D para moverlo: no entra en zonas libres ni pasillos. Supr lo borra, Esc termina.</p>
     </div>
   )
 }

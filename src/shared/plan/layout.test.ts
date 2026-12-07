@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { rectanglePlan } from './geometry'
 import { autoLayout, DEFAULT_LAYOUT, placementRect, type RackModuleSize } from './layout'
 import { wholeDepotArea } from './edit'
-/** Depósito rectangular con todo marcado como zona de racks (sin zona no se ubica ningún rack). */
+/** Depósito rectangular con todo marcado como zona de racks. */
 const zoned = (l: number, w: number) => wholeDepotArea(rectanglePlan(l, w))
 
 
@@ -90,8 +90,8 @@ describe('zonas de racks y pasillos dibujados', () => {
     // todo el depósito entra mucho más que las dos zonas
     // todo el depósito como zona: entran más
     expect(autoLayout(zoned(60_000, 40_000), rack, DEFAULT_LAYOUT).modules).toBeGreaterThan(r.modules)
-    // sin ninguna zona de racks no se ubica nada
-    expect(autoLayout({ ...plan, rackAreas: [] }, rack, DEFAULT_LAYOUT).modules).toBe(0)
+    // sin ninguna zona de racks se llena todo el depósito
+    expect(autoLayout({ ...plan, rackAreas: [] }, rack, DEFAULT_LAYOUT).modules).toBeGreaterThan(0)
   })
 
   it('un pasillo que cruza las filas las corta', () => {

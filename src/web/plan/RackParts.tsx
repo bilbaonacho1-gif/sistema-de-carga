@@ -149,7 +149,7 @@ export function RackParts({ r, rackLayer, config, project = config }: { r: RackP
   /** Cambia piezas de este rack; si con la medida nueva no entra donde está, no se aplica y se avisa. */
   const set = (patch: Partial<RackPlacement>) => {
     const after = guarded(base, mapRacks(base, [r.id], (q) => ({ ...q, ...patch })), r.id, rackLayer.size)
-    if (after === base) { setNote('Con esa medida el rack no entra donde está: pisaría una zona libre, un pasillo o saldría de la zona de racks.'); return }
+    if (after === base) { setNote('Con esa medida el rack no entra donde está: pisaría una zona libre o un pasillo.'); return }
     commit(() => after)
     setNote(null)
   }

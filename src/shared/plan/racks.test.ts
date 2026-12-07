@@ -6,7 +6,7 @@ import { addRack, attachRack, duplicateRack, extendRack, fitPlacement, freezeRac
 import { DEFAULT_CONFIGURATION } from '../rack/technicalSpecs'
 import type { Plan, RackPlacement } from './types'
 import { wholeDepotArea } from './edit'
-/** Depósito rectangular con todo marcado como zona de racks (sin zona no se ubica ningún rack). */
+/** Depósito rectangular con todo marcado como zona de racks. */
 const zoned = (l: number, w: number) => wholeDepotArea(rectanglePlan(l, w))
 
 
@@ -111,21 +111,22 @@ describe('zonas libres y zonas de racks mandan', () => {
     expect(moveRackWithin(plan, 'a', 5000, 8000, size).racks![0]).toMatchObject({ x: 5000, y: 8000 })
   })
 
-  it('con zona de racks, los racks no salen de ahí y los nuevos van adentro', async () => {
+  it('la zona de racks guía pero no obliga: los nuevos caen adentro y los que se mueven pueden salir', async () => {
     const { moveRackWithin, blockedReason, guarded } = await import('./racks')
     const area = { id: 'a1', x: 10_000, y: 5000, w: 20_000, d: 10_000, name: 'Zona A' }
     const plan = { ...rectanglePlan(40_000, 20_000), rackAreas: [area], racks: [rack({ x: 12_000, y: 6000 })] }
     expect(blockedReason(plan, plan.racks[0])).toBeNull()
-    expect(moveRackWithin(plan, 'a', 2000, 6000, size).racks![0].x).toBe(12_000)
-    expect(blockedReason(plan, rack({ x: 2000, y: 6000 }))).toBe('Fuera de la zona de racks')
+    // afuera de la zona también va (adentro del depósito)
+    expect(moveRackWithin(plan, 'a', 2000, 6000, size).racks![0].x).toBe(2000)
+    expect(blockedReason(plan, rack({ x: 2000, y: 6000 }))).toBeNull()
     // agregar: cae adentro de la zona
     const added = addRack(plan, size)
     const nuevo = added.plan.racks!.find((r) => r.id === added.id)!
     const b = placementRect(fitPlacement(nuevo, size))
     expect(b.x >= area.x && b.y >= area.y && b.x + b.w <= area.x + area.w && b.y + b.h <= area.y + area.d).toBe(true)
-    // un módulo más que lo sacaría de la zona no se acepta
+    // un módulo más que lo saca de la zona se acepta (sigue adentro del depósito)
     const largo = { ...plan, racks: [rack({ x: 12_000, y: 6000, modules: 6 })] }
-    expect(guarded(largo, setRackModules(largo, 'a', 7), 'a', size)).toBe(largo)
+    expect(guarded(largo, setRackModules(largo, 'a', 7), 'a', size)).not.toBe(largo)
   })
 
   it('marcar una zona libre no toca los racks armados a mano: el que queda abajo se avisa', async () => {
@@ -283,22 +284,24 @@ describe('sacar un solo módulo de un rack', () => {
   })
 })
 
-describe('los racks sólo se ubican en una zona de racks', () => {
+describe('la zona de racks es opcional', () => {
   const size = { width: 2700, depth: 1100, upright: 100, backToBackGap: 200 }
-  it('sin zona marcada no se ubica ninguno: ni solos ni a mano', async () => {
+  it('sin zona marcada se llena todo el depósito y los racks a mano van donde se quiera', async () => {
     const { autoLayout, DEFAULT_LAYOUT } = await import('./layout')
-    const { addRack, blockedReason, fitPlacement, NO_ZONE, OUT_OF_ZONE } = await import('./racks')
+    const { addRack, blockedReason, fitPlacement } = await import('./racks')
     const bare = rectanglePlan(40_000, 20_000)
-    expect(autoLayout(bare, size, DEFAULT_LAYOUT).placements).toEqual([])
+    expect(autoLayout(bare, size, DEFAULT_LAYOUT).placements.length).toBeGreaterThan(0)
     const r = fitPlacement({ id: 'a', x: 5000, y: 5000, orientation: 'x', modules: 3, length: 0, depth: 0, pair: false }, size)
-    expect(blockedReason(bare, r)).toBe(NO_ZONE)
-    expect(addRack(bare, size).id).toBe('')
-    // con una zona: adentro va, afuera no
+    expect(blockedReason(bare, r)).toBeNull()
+    expect(addRack(bare, size).id).not.toBe('')
+    // con una zona: el llenado va adentro; a mano, afuera también se puede
     const withZone = { ...bare, rackAreas: [{ id: 'z', x: 2000, y: 2000, w: 20_000, d: 10_000, name: 'Zona A' }] }
     expect(blockedReason(withZone, r)).toBeNull()
-    expect(blockedReason(withZone, { ...r, x: 26_000 })).toBe(OUT_OF_ZONE)
+    expect(blockedReason(withZone, { ...r, x: 26_000 })).toBeNull()
     expect(addRack(withZone, size).id).not.toBe('')
-    expect(autoLayout(withZone, size, DEFAULT_LAYOUT).placements.length).toBeGreaterThan(0)
+    const auto = autoLayout(withZone, size, DEFAULT_LAYOUT)
+    expect(auto.placements.length).toBeGreaterThan(0)
+    expect(auto.placements.every((p) => p.x >= 2000 && p.x + p.length <= 22_000)).toBe(true)
     // todo el depósito como zona
     expect(wholeDepotArea(bare).rackAreas).toEqual([expect.objectContaining({ x: 0, y: 0, w: 40_000, d: 20_000 })])
   })

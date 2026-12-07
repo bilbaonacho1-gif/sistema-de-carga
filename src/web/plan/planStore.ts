@@ -62,6 +62,19 @@ function withMarks(_prev: Plan, next: Plan): Plan {
   return next
 }
 
+/** Los tipos de cota del 3D del depósito, para elegir cuáles se ven. */
+export type DimKind = 'paredes' | 'tabiques' | 'pasillos' | 'largo' | 'fondo' | 'alto' | 'libre' | 'propias'
+export const DIM_KINDS: { id: DimKind; label: string }[] = [
+  { id: 'paredes', label: 'Largo de las paredes' },
+  { id: 'tabiques', label: 'Largo de los tabiques' },
+  { id: 'pasillos', label: 'Pasillos entre filas' },
+  { id: 'largo', label: 'Largo de cada rack' },
+  { id: 'fondo', label: 'Fondo de cada rack' },
+  { id: 'alto', label: 'Alto de cada rack' },
+  { id: 'libre', label: 'Libre en las puntas' },
+  { id: 'propias', label: 'Cotas puestas a mano' },
+]
+
 interface PlanState {
   plan: Plan
   past: Plan[]
@@ -85,6 +98,9 @@ interface PlanState {
   dimScale: number
   /** En el 3D, todas las cotas de los racks: largo, alto y fondo de cada fila y lo libre en cada punta. */
   allDims: boolean
+  /** Qué cotas se ven en el 3D (cada tipo se prende y apaga por separado). Lo que no está, se ve. */
+  dimKinds: Partial<Record<DimKind, boolean>>
+  setDimKind(k: DimKind, v: boolean): void
   /** Los carteles de peso de cada pallet en el 3D del depósito. */
   showWeights: boolean
   setShowWeights(v: boolean): void
@@ -205,6 +221,8 @@ export const usePlan = create<PlanState>()(
       showNotes: true,
       setShowNotes: (showNotes) => set({ showNotes }),
       setAllDims: (allDims) => set(allDims ? { allDims, showCotas: true } : { allDims }),
+      dimKinds: {},
+      setDimKind: (k, v) => set((s) => ({ dimKinds: { ...s.dimKinds, [k]: v }, ...(v ? { showCotas: true } : {}) })),
       setDimScale: (dimScale) => set({ dimScale }),
       view3d: false,
       workspace: 'rack',
@@ -294,7 +312,7 @@ export const usePlan = create<PlanState>()(
         return out as PlanState
       },
       storage: createJSONStorage(() => safeStorage),
-      partialize: (s) => ({ plan: s.plan, lock3d: s.lock3d, snap: s.snap, snapStep: s.snapStep, osnap: s.osnap, hidden: s.hidden, showCotas: s.showCotas, dimScale: s.dimScale, allDims: s.allDims, showWeights: s.showWeights, showNotes: s.showNotes, workspace: s.workspace, view3d: s.view3d, flowStep: s.flowStep, layout: s.layout }),
+      partialize: (s) => ({ plan: s.plan, lock3d: s.lock3d, snap: s.snap, snapStep: s.snapStep, osnap: s.osnap, hidden: s.hidden, showCotas: s.showCotas, dimScale: s.dimScale, allDims: s.allDims, dimKinds: s.dimKinds, showWeights: s.showWeights, showNotes: s.showNotes, workspace: s.workspace, view3d: s.view3d, flowStep: s.flowStep, layout: s.layout }),
       // estados guardados antes de la distribución no tienen estas opciones
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<PlanState>

@@ -14,7 +14,7 @@ import { metros } from '../../shared/units'
 import type { PlacedRack } from '../../shared/plan/depot'
 import { addObject, gapKey, moveVertex, updateRect, newId } from '../../shared/plan/edit'
 import { placementRect, type RackModuleSize } from '../../shared/plan/layout'
-import { blockedReason, fitPlacement, freezeRacks, isZoneReason, mapRacks, moveRack, moveRackWithin, NO_ZONE, rackSelection, selectedRackIds, pasteRacks } from '../../shared/plan/racks'
+import { fitPlacement, freezeRacks, mapRacks, moveRack, moveRackWithin, rackSelection, selectedRackIds, pasteRacks } from '../../shared/plan/racks'
 import { snapRack } from '../../shared/plan/guides'
 import { isPicked, moveItems, toggleItem } from '../../shared/plan/selection'
 import type { Plan, PlanPoint, PlanSelection, RackPlacement } from '../../shared/plan/types'
@@ -32,7 +32,7 @@ import { braceLines, loadTopOf } from '../../shared/plan/braces'
 import { braceClick } from './braceTool'
 import { RackInstances, type InstanceStats } from './RackInstances'
 import { EYE_HEIGHT, Forklift, Person } from './Figures'
-import { usePlan } from './planStore'
+import { usePlan, type DimKind } from './planStore'
 import { SignPost } from './Signs3D'
 import { flyBridge, isFlying as flyingNow, type FlyKey } from './fly'
 import { attachTouchNav } from '../three/touchNav'
@@ -157,6 +157,9 @@ function labelTexture(text: string, color: string, bg?: string): { tex: THREE.Ca
 }
 
 /** Cartel pintado en el piso, en el medio de una zona (a lo largo si la zona es angosta y larga). */
+/** Lo que dice el cartel de una zona libre: el nombre que le pusieron, o «ZONA LIBRE» si quedó el de siempre (o ninguno). */
+const zoneLabel = (name?: string) => { const n = (name ?? '').trim(); return n && n.toLowerCase() !== 'zona libre' ? n.toUpperCase() : 'ZONA LIBRE' }
+
 function FloorLabel({ rect, text, color, y }: { rect: { x: number; y: number; w: number; d: number }; text: string; color: string; y: number }) {
   const { tex, aspect } = labelTexture(text, color)
   const along = rect.d > rect.w * 1.4
@@ -224,6 +227,9 @@ interface RackMeasure { key: string; a: PlanPoint; b: PlanPoint; text: string; v
  * Todas las medidas de los racks: el largo de cada fila (por el frente), su fondo, su alto (en una
  * punta) y lo libre en cada punta hasta el rack siguiente o la pared. Medidas en mm del plano.
  */
+/** De qué tipo es cada medida de rack, por su clave (`r:id:l` largo, `:d` fondo, `:h` alto, `:e0`/`:e1` libre). */
+const measureKind = (key: string): DimKind => { const t = key.slice(key.lastIndexOf(':') + 1); return t === 'l' ? 'largo' : t === 'd' ? 'fondo' : t === 'h' ? 'alto' : 'libre' }
+
 function rackMeasures(plan: Plan, racks: PlacedRack[]): RackMeasure[] {
   const poly = plan.outline.points.length >= 3 ? outlinePolygon(plan.outline, 300) : []
   const rects = racks.map((r) => ({ id: r.placement.id, b: placementRect(r.placement) }))
@@ -299,6 +305,9 @@ function Dims3D({ plan, placements, racks, span }: { plan: Plan; placements: Rac
   const rackDims = useMemo(() => (allDims ? rackMeasures(plan, racks) : []), [allDims, plan, racks])
   const dimScale = usePlan((s) => s.dimScale) || 1
   const hidden = usePlan((s) => s.hidden)
+  const kinds = usePlan((s) => s.dimKinds)
+  // cada tipo de cota se elige por separado (lo que no se eligió, se ve)
+  const want = (k: DimKind) => kinds[k] !== false
   const selection = usePlan((s) => s.selection)
   const drag = useDrag()
   const poly = useMemo(() => (plan.outline.points.length >= 3 ? outlinePolygon(plan.outline, 300) : []), [plan.outline])
@@ -313,7 +322,7 @@ function Dims3D({ plan, placements, racks, span }: { plan: Plan; placements: Rac
   return (
     <>
       {/* el largo de cada pared: la línea por afuera y la medida arriba de la pared */}
-      {es.map((e) => {
+      {want('paredes') && es.map((e) => {
         const key = `e${e.index}`
         const len = Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y)
         // la cota eliminada, o la de una pared eliminada, no va
@@ -327,7 +336,7 @@ function Dims3D({ plan, placements, racks, span }: { plan: Plan; placements: Rac
           size={size} up={m(edgeHeight(plan, e.index)) + size * 0.9} selected={isSel(key)} handlers={pick(key)} />
       })}
       {/* tabiques */}
-      {!hidden.tabiques && plan.walls.map((w) => {
+      {want('tabiques') && !hidden.tabiques && plan.walls.map((w) => {
         const key = `w:${w.id}`
         const len = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y)
         if (len < 800 || gone.has(key)) return null
@@ -335,7 +344,7 @@ function Dims3D({ plan, placements, racks, span }: { plan: Plan; placements: Rac
         return <Dim3D key={key} a={c} b={c} text={metros(Math.round(len))} size={size * 0.8} up={m(w.height ?? plan.wallHeight) + size * 0.8} color="#4b5058" selected={isSel(key)} handlers={pick(key)} />
       })}
       {/* pasillos entre filas y número de cada fila */}
-      {!hidden.racks && !hidden.numeros && <>
+      {want('pasillos') && !hidden.racks && !hidden.numeros && <>
         {gaps.map((g) => {
           const key = gapKey(g)
           return gone.has(key) ? null : <Dim3D key={key} a={{ x: g.x1, y: g.y1 }} b={{ x: g.x2, y: g.y2 }} text={`pasillo ${metros(Math.round(g.value))}`} size={size * 0.75} up={size * 0.75} selected={isSel(key)} handlers={pick(key)} />
@@ -343,11 +352,11 @@ function Dims3D({ plan, placements, racks, span }: { plan: Plan; placements: Rac
         {/* (los números de fila van en el plano: en el 3D tapaban todo y no sumaban) */}
       </>}
       {/* con «Cotas» prendido: el largo, el alto y el fondo de cada fila y lo libre en cada punta */}
-      {!hidden.racks && rackDims.map((d) => gone.has(d.key) ? null : d.vertical
+      {!hidden.racks && rackDims.map((d) => gone.has(d.key) || !want(measureKind(d.key)) ? null : d.vertical
         ? <VDim3D key={d.key} at={d.a} h={d.h!} text={d.text} size={size * 0.7} selected={isSel(d.key)} handlers={pick(d.key)} />
         : <Dim3D key={d.key} a={d.a} b={d.b} text={d.text} size={size * 0.7} up={size * 0.7 * (d.lift ?? 1.4)} color={d.free ? '#1d7a46' : DIM_INK} selected={isSel(d.key)} handlers={pick(d.key)} />)}
       {/* cotas puestas a mano */}
-      {!hidden.cotasPropias && (plan.dims ?? []).map((d) => (
+      {want('propias') && !hidden.cotasPropias && (plan.dims ?? []).map((d) => (
         <Dim3D key={`d${d.id}`} a={d.a} b={d.b} text={metros(Math.round(Math.hypot(d.b.x - d.a.x, d.b.y - d.a.y)))} size={size * 0.85} up={size * 0.85}
           selected={selection?.kind === 'dim' && selection.id === d.id} handlers={drag({ kind: 'dim', id: d.id })} />
       ))}
@@ -703,8 +712,6 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
             let ids: string[] = []
             const c = pasteCenter(s.clipRacks, at, size, placements)
             const pasted = pasteRacks(freezeRacks(s.plan, placements), s.clipRacks, c, size)
-            const why = pasted.ids.map((id) => pasted.plan.racks?.find((q) => q.id === id)).map((q) => (q ? blockedReason(pasted.plan, fitPlacement(q, size)) : null)).find(isZoneReason)
-            if (why) { s.setNotice(why === NO_ZONE ? 'Primero marcá una zona de racks: los racks sólo se ubican adentro de una.' : 'Ahí no hay zona de racks: la copia tiene que quedar adentro de una.'); return }
             s.commit(() => pasted.plan); ids = pasted.ids
             s.select(rackSelection(ids))
           }
@@ -864,7 +871,8 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
         </group>
       ))}
       {/* cada zona dice qué es, además del color */}
-      {!hidden.zonas && plan.zones.map((z) => <FloorLabel key={`t-${z.id}`} rect={z} text="ZONA LIBRE · SIN RACKS" color="#8f1423" y={0.013} />)}
+      {/* el cartel de la zona libre: su nombre si le pusieron uno; si no, «zona libre» */}
+      {!hidden.zonas && plan.zones.map((z) => <FloorLabel key={`t-${z.id}`} rect={z} text={zoneLabel(z.name)} color="#8f1423" y={0.013} />)}
       {!hidden.areas && (plan.rackAreas ?? []).map((a) => <FloorLabel key={`t-${a.id}`} rect={a} text="ZONA DE RACKS" color="#1f4f86" y={0.006} />)}
       {!hidden.pasillos && (plan.aisles ?? []).map((a) => <FloorLabel key={`t-${a.id}`} rect={a} text="PASILLO" color="#5c4300" y={0.009} />)}
       {/* por qué un rack está en rojo: el motivo, arriba del rack */}

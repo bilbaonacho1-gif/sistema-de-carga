@@ -7,7 +7,6 @@
  */
 import { BeamSelect } from '../web/pages/designer/BeamOptions'
 import { useDesignerHistory } from '../web/pages/designer/designerHistory'
-import { wholeDepotArea } from '../shared/plan/edit'
 import { BraceEditor } from '../web/plan/BraceEditor'
 import { loadTopOf } from '../shared/plan/braces'
 import { AlertTriangle, BookmarkPlus, Eye, Printer, Save, ChevronLeft, ClipboardPaste, ChevronRight, Download, Lightbulb, Mail, Phone, Plus, Trash2 } from 'lucide-react'
@@ -618,21 +617,18 @@ function FrameDefaults({ s }: { s: RackStructure }) {
 /* ------------------------------ 4. Distribución ------------------------------ */
 
 /**
- * Las zonas de racks. Los racks sólo se ubican adentro de una: sin ninguna marcada, acá se pide
- * marcarla (arrastrando en el plano, o todo el depósito de una); con zonas, queda una línea para sumar otra.
+ * Las zonas de racks: opcionales. Sin ninguna marcada, se usa todo el depósito y los racks van donde
+ * se quiera; acá queda la opción de marcar una (arrastrando en el plano). Con zonas, una línea para sumar otra.
  */
 function RackZones() {
-  const { plan, commit, tool, setTool, setView3d, select } = usePlan()
+  const { plan, tool, setTool, setView3d, select } = usePlan()
   const n = plan.rackAreas?.length ?? 0
   const marking = tool === 'area'
   const mark = () => { if (marking) { setTool('select'); return } setView3d(false); select(null); setTool('area') }
-  const whole = () => { commit((p) => wholeDepotArea(p)); setTool('select') }
   if (!n) return (
-    <div className="zone-need" role="status">
-      <strong><AlertTriangle size={15} aria-hidden /> Primero marcá la zona de racks</strong>
-      <p>Los racks sólo se ubican adentro de una zona de racks. Sin zona marcada, no se ubica ninguno.</p>
-      <Button variant="primary" icon={Plus} block onClick={mark}>{marking ? 'Arrastrá la zona en el plano… (Esc termina)' : 'Marcar una zona de racks'}</Button>
-      <Button block onClick={whole}>Todo el depósito es zona de racks</Button>
+    <div className="zone-have">
+      <span>Sin zona de racks: se usa <b>todo el depósito</b> y los racks van donde quieras.</span>
+      <button type="button" className={`link-btn${marking ? ' is-on' : ''}`} onClick={mark}>{marking ? 'Arrastrala en el plano… (Esc termina)' : '+ Marcar una zona de racks'}</button>
     </div>
   )
   return (
@@ -698,17 +694,6 @@ function LayoutStep({ depot }: { depot: Depot }) {
         }}
         options={[{ value: 'mano', label: 'Lo armo yo' }, { value: 'solos', label: 'Se llena solo' }]} />
     )}</Field>
-  )
-
-  // los racks sólo se ubican adentro de una zona de racks: sin ninguna, primero hay que marcarla
-  if (!plan.rackAreas?.length) return (
-    <div className="cot-fields">
-      <RackZones />
-      {depot.layout.placements.length > 0 && <>
-        <p className="note note--amber">Hay {plural(depot.layout.placements.length, 'rack puesto', 'racks puestos')} sin zona de racks. Marcá la zona donde están (o todo el depósito) y dejan de figurar con problemas.</p>
-        {results}
-      </>}
-    </div>
   )
 
   if (depot.manual) return (

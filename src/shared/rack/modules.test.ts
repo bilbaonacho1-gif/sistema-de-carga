@@ -8,7 +8,7 @@ import { activeModuleId, addModule, addSavedModule, configFor, moduleList, packM
 import type { RackConfiguration } from './types'
 import { DEFAULT_CONFIGURATION } from './technicalSpecs'
 import { wholeDepotArea } from '../plan/edit'
-/** Depósito rectangular con todo marcado como zona de racks (sin zona no se ubica ningún rack). */
+/** Depósito rectangular con todo marcado como zona de racks. */
 const zoned = (l: number, w: number) => wholeDepotArea(rectanglePlan(l, w))
 
 

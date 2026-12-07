@@ -529,8 +529,8 @@ export function MarkTools() {
       </div>
       <p className="muted small">
         {current && current.id !== 'select' ? current.help
-          : n || k ? `${n ? `${n} ${n === 1 ? 'zona de racks' : 'zonas de racks'}` : 'Sin zona de racks (no se ubican racks)'}${k ? ` · ${k} ${k === 1 ? 'pasillo marcado' : 'pasillos marcados'}` : ''}. Tocá una zona o un pasillo en el plano para cambiarlo.`
-            : 'Marcá en el plano la zona de racks: los racks sólo se ubican adentro de una. También podés marcar los pasillos que necesitás.'}
+          : n || k ? `${n ? `${n} ${n === 1 ? 'zona de racks' : 'zonas de racks'}` : 'Sin zona de racks (se llena todo el depósito)'}${k ? ` · ${k} ${k === 1 ? 'pasillo marcado' : 'pasillos marcados'}` : ''}. Tocá una zona o un pasillo en el plano para cambiarlo.`
+            : 'Si querés, marcá en el plano dónde van los racks; sin zona, se llena todo el depósito y los racks a mano van donde quieras. También podés marcar los pasillos que necesitás.'}
       </p>
     </div>
   )

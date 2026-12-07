@@ -5,7 +5,7 @@
  */
 import { newId } from './edit'
 import { outlinePolygon, pointInPolygon } from './geometry'
-import { placementRect, type LayoutResult, type RackModuleSize } from './layout'
+import { depotBox, placementRect, type LayoutResult, type RackModuleSize } from './layout'
 import type { ModulePieces, Plan, PlanPoint, PlanSelection, RackPlacement } from './types'
 import { UPRIGHT_PROFILES } from '../rack/technicalSpecs'
 
@@ -129,11 +129,12 @@ export function addRack(plan: Plan, size: RackModuleSize, modules = 5): { plan: 
   return { plan, id: '' }
 }
 
-/** Primer lugar donde el rack entra (sin pisar nada ni a otro rack), buscando desde el centro. */
+/** Primer lugar donde el rack entra (sin pisar nada ni a otro rack), buscando desde el centro: de las zonas de racks, o de todo el depósito si no hay. */
 function findSpot(plan: Plan, r: RackPlacement, size: RackModuleSize): RackPlacement | null {
   const pts = plan.outline.points
   if (pts.length < 3) return null
-  const regions = (plan.rackAreas ?? []).map((a) => ({ x0: a.x, y0: a.y, x1: a.x + a.w, y1: a.y + a.d }))
+  const areas = plan.rackAreas?.length ? plan.rackAreas : [depotBox(plan)]
+  const regions = areas.map((a) => ({ x0: a.x, y0: a.y, x1: a.x + a.w, y1: a.y + a.d }))
   const others = (plan.racks ?? []).map((o) => placementRect(fitPlacement(o, size)))
   for (const g of regions) {
     const b = placementRect(r)
@@ -154,25 +155,16 @@ function findSpot(plan: Plan, r: RackPlacement, size: RackModuleSize): RackPlace
 
 /* ------------------------------ Dónde puede ir un rack ------------------------------ */
 
-export const NO_ZONE = 'No hay una zona de racks marcada'
-export const OUT_OF_ZONE = 'Fuera de la zona de racks'
-/** ¿El motivo es que el rack no está en una zona de racks? (ahí directamente no se ubica) */
-export const isZoneReason = (why: string | null | undefined) => why === NO_ZONE || why === OUT_OF_ZONE
-
 /**
- * Por qué un rack NO puede ir donde está (o null si puede): tiene que quedar adentro del depósito,
- * fuera de las zonas libres y de los pasillos y adentro de una zona de racks.
+ * Por qué un rack NO puede ir donde está (o null si puede): tiene que quedar adentro del depósito y
+ * fuera de las zonas libres y de los pasillos. Las zonas de racks no obligan: guían el llenado
+ * automático y dónde cae un rack nuevo, pero un rack a mano va donde se quiera.
  */
 export function blockedReason(plan: Plan, r: RackPlacement, poly = plan.outline.points.length >= 3 ? outlinePolygon(plan.outline, 200) : null): string | null {
   const b = placementRect(r)
   if (poly && !rectInside(b, poly)) return 'Queda fuera del depósito'
   if (plan.zones.some((z) => overlap(b, { x: z.x, y: z.y, w: z.w, h: z.d }))) return 'Pisa una zona libre'
   if ((plan.aisles ?? []).some((a) => overlap(b, { x: a.x, y: a.y, w: a.w, h: a.d }))) return 'Pisa un pasillo'
-  // los racks sólo van adentro de una zona de racks: sin zonas marcadas, no van en ningún lado
-  const areas = plan.rackAreas ?? []
-  if (!areas.length) return NO_ZONE
-  if (!areas.some((a) => b.x >= a.x - TOL && b.y >= a.y - TOL && b.x + b.w <= a.x + a.w + TOL && b.y + b.h <= a.y + a.d + TOL))
-    return OUT_OF_ZONE
   return null
 }
 

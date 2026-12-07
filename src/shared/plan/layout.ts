@@ -12,7 +12,7 @@
  * pasillo arranca un par, porque ya tiene acceso); uno que cruza las filas las corta.
  */
 import { outlinePolygon } from './geometry'
-import type { Plan, PlanPoint, RackPlacement } from './types'
+import type { Plan, PlanPoint, PlanRackArea, RackPlacement } from './types'
 
 export type { RackPlacement } from './types'
 
@@ -148,22 +148,29 @@ function segBox(s: Seg, y0: number, y1: number): Box | null {
 const swap = (p: PlanPoint): PlanPoint => ({ x: p.y, y: p.x })
 const swapBox = (b: Box): Box => ({ x0: b.y0, y0: b.x0, x1: b.y1, y1: b.x1 })
 
+/** Todo el depósito como una zona (su caja): donde van los racks cuando no se marcó ninguna zona. */
+export function depotBox(plan: Plan): { x: number; y: number; w: number; d: number } {
+  const pts = plan.outline.points
+  const x0 = Math.min(...pts.map((p) => p.x)), y0 = Math.min(...pts.map((p) => p.y))
+  return { x: x0, y: y0, w: Math.max(...pts.map((p) => p.x)) - x0, d: Math.max(...pts.map((p) => p.y)) - y0 }
+}
+
 const EMPTY: LayoutResult = { placements: [], rows: 0, modules: 0 }
 
 /**
- * Calcula la distribución de racks en el depósito: sólo adentro de las zonas de racks marcadas (sin
- * ninguna zona, no se ubica ningún rack). Los pasillos marcados a mano se respetan siempre.
+ * Calcula la distribución de racks en el depósito: adentro de las zonas de racks marcadas, o en todo
+ * el depósito si no se marcó ninguna. Los pasillos marcados a mano se respetan siempre.
  */
 export function autoLayout(plan: Plan, size: RackModuleSize, opt: LayoutOptions): LayoutResult {
   if (plan.outline.points.length < 3 || size.width <= 0 || size.depth <= 0) return EMPTY
-  const areas = plan.rackAreas ?? []
+  // sin zonas marcadas, todo el depósito es la zona
+  const areas: PlanRackArea[] = plan.rackAreas?.length ? plan.rackAreas : [{ id: 'todo', name: 'Todo el depósito', ...depotBox(plan) }]
   // cada zona se llena con su módulo (o con el elegido para todo el depósito, o el primero)
   const withType = (id: string | undefined) => {
     const type = id && size.types?.[id] ? id : opt.type && size.types?.[opt.type] ? opt.type : size.defaultType
     const t = type ? size.types?.[type] : undefined
     return { type: t ? type : undefined, size: t ? { ...size, ...t } : size }
   }
-  if (!areas.length) return EMPTY
   const placements = areas.flatMap((a, i) => { const w = withType(a.type); return layoutRegion(plan, w.size, { ...opt, orientation: a.orientation ?? opt.orientation },
     { x0: a.x, y0: a.y, x1: a.x + a.w, y1: a.y + a.d }, `z${i + 1}-`, w.type) })
   return {
