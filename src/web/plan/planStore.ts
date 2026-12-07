@@ -28,7 +28,7 @@ const safeStorage = {
 /** Las solapas del sistema: el depósito, las piezas propias, los proyectos guardados y la administración de usuarios. */
 export type Section = 'deposito' | 'piezas' | 'proyectos' | 'admin'
 
-export type PlanTool = 'select' | 'outline' | 'column' | 'wall' | 'door' | 'zone' | 'area' | 'aisle' | 'measure' | 'dim' | 'text' | 'symbol' | 'calibrate' | 'rackdraw' | 'rackpaste' | 'object' | 'brace'
+export type PlanTool = 'select' | 'outline' | 'column' | 'wall' | 'door' | 'puerta' | 'zone' | 'area' | 'aisle' | 'measure' | 'dim' | 'text' | 'symbol' | 'calibrate' | 'rackdraw' | 'rackpaste' | 'object' | 'brace'
 
 /** Capas del plano que se pueden apagar (como en AutoCAD). */
 export type PlanLayer = 'grilla' | 'calco' | 'paredes' | 'zonas' | 'areas' | 'pasillos' | 'racks' | 'numeros' | 'columnas' | 'tabiques' | 'portones' | 'textos' | 'simbolos' | 'cotasPropias'

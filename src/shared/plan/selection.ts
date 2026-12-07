@@ -99,7 +99,7 @@ export function itemsInBox(plan: Plan, racks: RackPlacement[], x0: number, y0: n
 }
 
 const NAMES: Record<PickKind, [string, string]> = {
-  rack: ['rack', 'racks'], column: ['columna', 'columnas'], wall: ['tabique', 'tabiques'], door: ['portón', 'portones'],
+  rack: ['rack', 'racks'], column: ['columna', 'columnas'], wall: ['tabique', 'tabiques'], door: ['portón o puerta', 'portones y puertas'],
   zone: ['zona libre', 'zonas libres'], area: ['zona de racks', 'zonas de racks'], aisle: ['pasillo', 'pasillos'],
   text: ['texto', 'textos'], symbol: ['símbolo', 'símbolos'], object: ['objeto', 'objetos'], dim: ['medida', 'medidas'], brace: ['arriostre', 'arriostres'],
 }

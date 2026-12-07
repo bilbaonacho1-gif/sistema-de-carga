@@ -4,7 +4,7 @@
  */
 import { moduleList } from '../../shared/rack/modules'
 import { useDesigner } from '../pages/designer/designerStore'
-import { AlignCenter, AlignLeft, AlignRight, Bold, Italic, Underline, Box, Circle, DoorOpen, Footprints, Grid3x3, LayoutGrid, Minus as WallIcon, MousePointer2, MoveHorizontal, PenLine, Redo2, RotateCcw, RotateCw, Ruler, Shapes, Square, Trash2, Type, Undo2, type LucideIcon } from 'lucide-react'
+import { AlignCenter, AlignLeft, AlignRight, Bold, Italic, Underline, Box, Circle, DoorClosed, DoorOpen, Footprints, Grid3x3, LayoutGrid, Minus as WallIcon, MousePointer2, MoveHorizontal, PenLine, Redo2, RotateCcw, RotateCw, Ruler, Shapes, Square, Trash2, Type, Undo2, type LucideIcon } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { columnGrid, hideDim, itemsOutside, removeItem, removeOutside, removeVertex, rotateAisle, setEdgeHeight, setEdgeLength, setSag, splitEdge, updateObject, updateRect } from '../../shared/plan/edit'
 import { arcOf, edgeHeight, edgeLength, edges, planArea, planPerimeter, rectanglePlan } from '../../shared/plan/geometry'
@@ -17,13 +17,15 @@ import { fmt } from '../lib/format'
 import { usePlan, type PlanTool } from './planStore'
 import { SYMBOLS, SYMBOL_KINDS } from './PlanAnnotations'
 import { metros } from '../../shared/units'
+import { DEFAULT_DOOR_COLOR, DOOR_COLORS, DOOR_DEFAULTS, doorEdge, doorKind, doorWall } from '../../shared/plan/doors'
 
 export const TOOLS: { id: PlanTool; label: string; icon: LucideIcon; help: string }[] = [
   { id: 'select', label: 'Seleccionar', icon: MousePointer2, help: 'Arrastrá los puntos rojos para mover las esquinas. Tocá una pared para escribir su largo o curvarla (arrastrando su manija del medio). Doble clic en una pared agrega un punto. Arrastrá el fondo para moverte y usá la rueda para acercar.' },
   { id: 'outline', label: 'Dibujar contorno', icon: PenLine, help: 'Hacé clic en la primera esquina. Después escribí el largo de cada pared (ej. 40) y Enter: va hacia donde apunta el mouse. También podés hacer clic en cada esquina. Para cerrar, tocá el primer punto o Enter. Esc cancela.' },
   { id: 'column', label: 'Columna', icon: Square, help: 'Clic donde va cada columna. Después la podés arrastrar o escribir su medida. Para muchas columnas iguales usá "Grilla de columnas".' },
   { id: 'wall', label: 'Tabique', icon: WallIcon, help: 'Clic donde empieza la pared interna; después clic donde termina, o escribí su largo y Enter. Sigue encadenando la siguiente desde donde terminó; Esc termina.' },
-  { id: 'door', label: 'Portón', icon: DoorOpen, help: 'Clic sobre una pared del contorno para poner un portón. Arrastralo para correrlo a lo largo de la pared.' },
+  { id: 'door', label: 'Portón', icon: DoorOpen, help: 'Clic sobre una pared del contorno o un tabique para poner un portón. Arrastralo para correrlo a lo largo de la pared.' },
+  { id: 'puerta', label: 'Puerta', icon: DoorClosed, help: 'Clic sobre un tabique o una pared para poner una puerta chica (de una hoja). Después elegís su ancho, su alto, su color y un texto.' },
   { id: 'zone', label: 'Zona libre', icon: Box, help: 'Clic para marcar un área donde no van racks (oficinas, carga y descarga). Después ajustá su medida y su nombre.' },
   { id: 'area', label: 'Zona de racks', icon: LayoutGrid, help: 'Arrastrá un rectángulo donde querés los racks: se llenan solos con filas y pasillos. Podés marcar varias zonas, cada una con filas horizontales o verticales. Si no marcás ninguna, se usa todo el depósito.' },
   { id: 'aisle', label: 'Pasillo', icon: Footprints, help: 'Arrastrá de punta a punta por donde pasa el pasillo (sale con el ancho de pasillo elegido) o marcá un rectángulo. Un clic solo hace un pasillo de lado a lado. Ahí no van racks: las filas se acomodan a cada lado o se cortan.' },
@@ -302,25 +304,43 @@ export function Selection({ racks: layerRacks = [] }: { racks?: RackPlacement[] 
     const d = plan.doors.find((x) => x.id === selection.id)
     if (!d) return null
     const upd = (patch: Partial<typeof d>) => commit((pl) => ({ ...pl, doors: pl.doors.map((x) => (x.id === d.id ? { ...x, ...patch } : x)) }))
+    const puerta = doorKind(d) === 'puerta'
+    const que = puerta ? 'puerta' : 'portón'
+    const wallMax = d.wall ? doorWall(plan, d).height : roofMax(plan)
     return (
       <div className="plan-sel">
-        <h2 className="section-label">Portón</h2>
-        <Field label="Nombre" hint={'Lo que dice el cartel, por ejemplo "Acceso A". Vacío: "Portón" y su ancho.'}>{(id) => (
-          <Input id={id} value={d.name ?? ''} maxLength={40} placeholder="Acceso A" onChange={(e) => upd({ name: e.target.value || undefined })} />
+        <h2 className="section-label">{puerta ? 'Puerta' : 'Portón'}{d.wall ? ' (en un tabique)' : ''}</h2>
+        <Field label="Qué es">{() => (
+          <Segmented label="Qué es" value={puerta ? 'puerta' : 'porton'} options={[{ value: 'porton', label: 'Portón' }, { value: 'puerta', label: 'Puerta' }]}
+            onChange={(v) => upd(v === 'puerta' ? { kind: 'puerta', color: d.color ?? DEFAULT_DOOR_COLOR, ...DOOR_DEFAULTS.puerta } : { kind: undefined, ...DOOR_DEFAULTS.porton })} />
         )}</Field>
-        <Switch label="Mostrar el cartel" checked={d.label !== false} onChange={(v) => upd({ label: v ? undefined : false })} hint="Apagado, el portón queda sin texto en el plano y en el 3D." />
-        <NumberStepper label="Ancho" meters value={d.width} min={800} max={12_000} step={500} typedStep={10} onChange={(width) => upd({ width })} />
+        <Field label="Texto" hint={`Lo que dice el cartel, por ejemplo "${puerta ? 'Oficina' : 'Acceso A'}". Vacío: "${puerta ? 'Puerta' : 'Portón'}" y su ancho.`}>{(id) => (
+          <Input id={id} value={d.name ?? ''} maxLength={40} placeholder={puerta ? 'Oficina' : 'Acceso A'} onChange={(e) => upd({ name: e.target.value || undefined })} />
+        )}</Field>
+        <Switch label="Mostrar el cartel" checked={d.label !== false} onChange={(v) => upd({ label: v ? undefined : false })} hint={`Apagado, ${puerta ? 'la puerta' : 'el portón'} queda sin texto en el plano y en el 3D.`} />
+        <div className="field">
+          <span className="field__label">Color</span>
+          <div className="swatches" role="radiogroup" aria-label="Color">
+            {DOOR_COLORS.map((c) => (
+              <button key={c.id} type="button" role="radio" aria-checked={(d.color ?? (puerta ? DEFAULT_DOOR_COLOR : '')) === c.hex} className={`swatch swatch--dot${(d.color ?? (puerta ? DEFAULT_DOOR_COLOR : '')) === c.hex ? ' is-on' : ''}`} title={c.name} aria-label={c.name} onClick={() => upd({ color: c.hex })}>
+                <i style={{ background: c.hex }} aria-hidden />
+              </button>
+            ))}
+          </div>
+        </div>
+        <NumberStepper label="Ancho" meters value={d.width} min={puerta ? 600 : 800} max={puerta ? 3000 : 12_000} step={puerta ? 100 : 500} typedStep={10} onChange={(width) => upd({ width })} />
         {(() => {
-          const e = edges(plan.outline)[d.edge]
+          const e = doorEdge(plan, d)
           if (!e) return null
           const L = edgeLength(e)
           const from = Math.round(d.t * L - d.width / 2)
-          return <NumberStepper label="Distancia desde la esquina" meters value={Math.max(0, from)} min={0} max={Math.max(0, Math.round(L - d.width))} step={1000} typedStep={10}
+          return <NumberStepper label={d.wall ? 'Distancia desde la punta del tabique' : 'Distancia desde la esquina'} meters value={Math.max(0, from)} min={0} max={Math.max(0, Math.round(L - d.width))} step={d.wall ? 500 : 1000} typedStep={10}
             onChange={(v) => upd({ t: Math.min(1, Math.max(0, (v + d.width / 2) / (L || 1))) })}
-            hint={`Desde la esquina ${d.edge + 1} hasta el borde del portón.`} />
+            hint={d.wall ? `Desde donde empieza el tabique hasta el borde de la ${que}.` : `Desde la esquina ${d.edge + 1} hasta el borde del ${que}.`} />
         })()}
-        <NumberStepper label="Alto" meters value={d.height} min={2000} max={roofMax(plan)} step={500} typedStep={10} onChange={(height) => upd({ height })} />
-        <Button size="sm" variant="ghost" icon={Trash2} onClick={() => del((pl) => removeItem(pl, 'door', d.id))}>Quitar portón</Button>
+        <NumberStepper label="Alto" meters value={d.height} min={puerta ? 1800 : 2000} max={Math.max(2000, wallMax)} step={puerta ? 100 : 500} typedStep={10} onChange={(height) => upd({ height })}
+          hint={d.wall && d.height > wallMax ? <span className="late">Más alto que el tabique ({metros(wallMax)}): en el 3D se recorta.</span> : undefined} />
+        <Button size="sm" variant="ghost" icon={Trash2} onClick={() => del((pl) => removeItem(pl, 'door', d.id))}>Quitar {que}</Button>
       </div>
     )
   }

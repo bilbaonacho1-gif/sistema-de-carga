@@ -306,3 +306,28 @@ describe('la zona de racks es opcional', () => {
     expect(wholeDepotArea(bare).rackAreas).toEqual([expect.objectContaining({ x: 0, y: 0, w: 40_000, d: 20_000 })])
   })
 })
+
+describe('puertas en tabiques', () => {
+  it('una puerta va sobre el tabique más cercano, se queda con él y se va con él', async () => {
+    const { doorEdge, doorSpan, doorWall, nearestDoorSpot, doorLabel } = await import('./doors')
+    const { removeItem, removeVertex } = await import('./edit')
+    const base = rectanglePlan(40_000, 20_000)
+    const plan = { ...base, walls: [{ id: 'w1', a: { x: 10_000, y: 5000 }, b: { x: 10_000, y: 15_000 }, thickness: 150, height: 2500 }] }
+    // cerca del tabique (y lejos del contorno): va en el tabique, a mitad de camino
+    const spot = nearestDoorSpot(plan, { x: 10_300, y: 10_000 }, 1500)!
+    expect(spot).toMatchObject({ edge: -1, wall: 'w1' })
+    expect(spot.t).toBeCloseTo(0.5, 2)
+    // cerca de la pared del contorno: va en la pared
+    expect(nearestDoorSpot(plan, { x: 20_000, y: 200 }, 1500)).toMatchObject({ edge: 0 })
+    const door = { id: 'd1', ...spot, width: 900, height: 2100, kind: 'puerta' as const, color: '#1e4d26' }
+    const withDoor = { ...plan, doors: [door] }
+    expect(doorEdge(withDoor, door)!.a).toEqual({ x: 10_000, y: 5000 })
+    expect(doorSpan(withDoor, door)!.c).toEqual({ x: 10_000, y: 10_000 })
+    expect(doorWall(withDoor, door)).toEqual({ height: 2500, thickness: 150 })
+    expect(doorLabel(door)).toBe('PUERTA 0,9 m')
+    expect(doorLabel({ ...door, name: 'Oficina' })).toBe('OFICINA')
+    // cambiar el contorno no la toca; borrar el tabique se la lleva
+    expect(removeVertex({ ...withDoor, outline: { points: [...base.outline.points, { x: 20_000, y: 25_000 }], sags: [0, 0, 0, 0, 0] } }, 4).doors).toEqual([door])
+    expect(removeItem(withDoor, 'wall', 'w1').doors).toEqual([])
+  })
+})

@@ -9,7 +9,7 @@ import { Canvas, invalidate, useFrame, useThree, type ThreeEvent } from '@react-
 import { restoreCamera, saveCamera } from '../three/cameraMemory'
 import { memo, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import * as THREE from 'three'
-import { edges, edgeLength, rayToPolygon, nearestOnEdge, outlinePolygon, planBounds, pointInPolygon, pointOnEdge, tangentOnEdge, edgeHeight, outlineSegments } from '../../shared/plan/geometry'
+import { edges, edgeLength, rayToPolygon, nearestOnEdge, outlinePolygon, planBounds, pointInPolygon, edgeHeight, outlineSegments } from '../../shared/plan/geometry'
 import { metros } from '../../shared/units'
 import type { PlacedRack } from '../../shared/plan/depot'
 import { addObject, gapKey, moveVertex, updateRect, newId } from '../../shared/plan/edit'
@@ -27,7 +27,8 @@ import { defaultModuleId, patchModuleAccessories } from '../../shared/rack/modul
 import { LightModel } from '../three/Animated'
 import { BakedRacks } from './BakedRacks'
 import { aisleGaps } from './PlanNotes'
-import { Door3D } from './Door3D'
+import { Door3D, Puerta3D } from './Door3D'
+import { doorEdge, doorKind, doorSpan, doorWall } from '../../shared/plan/doors'
 import { braceLines, loadTopOf } from '../../shared/plan/braces'
 import { braceClick } from './braceTool'
 import { RackInstances, type InstanceStats } from './RackInstances'
@@ -693,7 +694,6 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
   const pickRack = selOne && shown === racks ? shown.find((r) => r.placement.id === selOne) ?? null : null
   const bakedRacks = useMemo(() => (pickRack ? shown.filter((r) => r !== pickRack) : shown), [shown, pickRack])
   const isRackSel = (id: string) => selRacks.has(id)
-  const es = edges(plan.outline)
   const handle = Math.max(0.18, span * 0.006)
   const tag = Math.min(1.6, Math.max(0.55, span * 0.022))
 
@@ -793,15 +793,16 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
       {/* portones: seccionales, con su marco, sus hojas y la franja de seguridad; se corren a lo largo de la pared */}
       {/* sin paredes no hay portones a la vista (quedan guardados para cuando vuelvan las paredes) */}
       {!hidden.portones && plan.doors.map((d) => {
-        const e = es[d.edge]
-        // en una pared sin alto no hay portón a la vista (queda guardado)
-        if (!e || edgeHeight(plan, d.edge) <= 0) return null
-        const c = pointOnEdge(e, d.t)
-        const t = tangentOnEdge(e, d.t)
-        const T = m(plan.wallThickness) * 1.4
+        const span = doorSpan(plan, d), wall = doorWall(plan, d)
+        // en una pared sin alto (o un tabique que ya no está) no hay portón a la vista (queda guardado)
+        if (!span || wall.height <= 0 || (d.wall && hidden.tabiques)) return null
+        const { c, t } = span
+        const T = m(wall.thickness) * 1.4
         return (
           <group key={d.id} position={[m(c.x), 0, m(c.y)]} rotation-y={-Math.atan2(t.y, t.x)}>
-            <Door3D width={m(d.width)} height={m(d.height)} thickness={T} selected={isSel('door', d.id)} />
+            {doorKind(d) === 'puerta'
+              ? <Puerta3D width={m(d.width)} height={m(Math.min(d.height, wall.height))} thickness={T} color={d.color} selected={isSel('door', d.id)} />
+              : <Door3D width={m(d.width)} height={m(d.height)} thickness={T} color={d.color} selected={isSel('door', d.id)} />}
             {/* su nombre ("Acceso A"), arriba del portón */}
             {d.label !== false && !!d.name?.trim() && (() => {
               const { tex, aspect } = labelTexture(d.name.trim().toUpperCase(), '#ffffff', '#24272b')
@@ -811,7 +812,7 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
             {/* caja invisible para tocarlo y correrlo */}
             <mesh material={MAT.rackHit} position={[0, m(d.height) / 2, 0]}
               {...drag({ kind: 'door', id: d.id }, (dx, dy) => live((pl) => ({
-                ...pl, doors: pl.doors.map((x) => (x.id === d.id ? { ...x, t: nearestOnEdge(edges(pl.outline)[x.edge], { x: c.x + dx, y: c.y + dy }).t } : x)),
+                ...pl, doors: pl.doors.map((x) => { const e = x.id === d.id ? doorEdge(pl, x) : null; return e ? { ...x, t: nearestOnEdge(e, { x: c.x + dx, y: c.y + dy }).t } : x }),
               })))}>
               <boxGeometry args={[m(d.width), m(d.height), T * 1.2]} />
             </mesh>

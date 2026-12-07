@@ -39,13 +39,22 @@ export interface PlanWall {
   height?: number
 }
 
-/** Portón sobre una pared del contorno: `t` = posición del centro (0 a 1 a lo largo de la pared). */
+/**
+ * Portón o puerta sobre una pared del contorno (`edge`) o sobre un tabique (`wall`, y `edge` -1):
+ * `t` = posición del centro (0 a 1 a lo largo de la pared).
+ */
 export interface PlanDoor {
   id: string
   edge: number
+  /** El tabique donde está (en vez de una pared del contorno). */
+  wall?: string
   t: number
   width: number
   height: number
+  /** Portón (de depósito, seccional) o puerta (de una hoja, como las de los tabiques). Sin esto, portón. */
+  kind?: 'porton' | 'puerta'
+  /** Color de la hoja (uno de DOOR_COLORS). */
+  color?: string
   /** Cómo se llama ("Acceso A"): es lo que dice el cartel. Sin nombre, "Portón" y su ancho. */
   name?: string
   /** false = sin cartel en el plano. */

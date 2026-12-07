@@ -2,7 +2,8 @@
  * REVISIÓN DEL PLANO: lo que un proyectista mira antes de mandar un plano. Cada punto dice qué pasa
  * en palabras simples y, si corresponde, qué elemento hay que tocar para arreglarlo.
  */
-import { edges, outlinePolygon, outwardNormal, pointOnEdge, tangentOnEdge } from './geometry'
+import { outlinePolygon, outwardNormal, pointOnEdge, tangentOnEdge } from './geometry'
+import { doorEdge } from './doors'
 import { placementRect } from './layout'
 import type { Plan, PlanSelection, RackPlacement } from './types'
 import { metros } from '../units'
@@ -53,12 +54,12 @@ export function planChecks(plan: Plan, input: CheckInput): PlanCheck[] {
 
   // portones tapados: un rack dentro de los 3 m que hay delante, hacia adentro del depósito
   const poly = outlinePolygon(plan.outline, 200)
-  const es = edges(plan.outline)
   for (const d of plan.doors) {
-    const e = es[d.edge]
+    // (una puerta de un tabique no tiene "afuera": se revisan los 3 m de cada lado)
+    const e = doorEdge(plan, d)
     if (!e) continue
-    const c = pointOnEdge(e, d.t), t = tangentOnEdge(e, d.t), n = outwardNormal(e, poly)
-    const pts = [-1, 1].flatMap((s) => [0, 1].map((k) => ({
+    const c = pointOnEdge(e, d.t), t = tangentOnEdge(e, d.t), n = d.wall ? { x: -t.y, y: t.x } : outwardNormal(e, poly)
+    const pts = [-1, 1].flatMap((s) => (d.wall ? [-1, 1] : [0, 1]).map((k) => ({
       x: c.x + t.x * s * d.width / 2 - n.x * k * DOOR_CLEARANCE,
       y: c.y + t.y * s * d.width / 2 - n.y * k * DOOR_CLEARANCE,
     })))

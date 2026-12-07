@@ -84,7 +84,7 @@ export function splitEdge(plan: Plan, i: number): Plan {
   const hs = plan.outline.heights
   const heights = hs ? [...hs.slice(0, i), hs[i] ?? null, hs[i] ?? null, ...hs.slice(i + 1)] : undefined
   const doors: PlanDoor[] = plan.doors.map((d) => {
-    if (d.edge < i) return d
+    if (d.wall || d.edge < i) return d
     if (d.edge > i) return { ...d, edge: d.edge + 1 }
     return d.t < 0.5 ? { ...d, t: d.t * 2 } : { ...d, edge: i + 1, t: (d.t - 0.5) * 2 }
   })
@@ -101,8 +101,8 @@ export function removeVertex(plan: Plan, i: number): Plan {
   // la pared que queda (la de antes del punto) conserva su alto
   const heights = plan.outline.heights?.filter((_, j) => j !== i)
   const doors = plan.doors
-    .filter((d) => d.edge !== i && d.edge !== prev)
-    .map((d) => (d.edge > i ? { ...d, edge: d.edge - 1 } : d))
+    .filter((d) => d.wall || (d.edge !== i && d.edge !== prev))
+    .map((d) => (!d.wall && d.edge > i ? { ...d, edge: d.edge - 1 } : d))
   return { ...plan, outline: { points, sags, ...(heights ? { heights } : {}) }, doors }
 }
 
@@ -157,7 +157,7 @@ export function removeOutside(plan: Plan): Plan {
 export function removeItem(plan: Plan, kind: 'column' | 'wall' | 'door' | 'zone' | 'area' | 'aisle' | 'rack' | 'text' | 'symbol' | 'dim' | 'object' | 'brace', id: string): Plan {
   switch (kind) {
     case 'column': return { ...plan, columns: plan.columns.filter((x) => x.id !== id) }
-    case 'wall': return { ...plan, walls: plan.walls.filter((x) => x.id !== id) }
+    case 'wall': return { ...plan, walls: plan.walls.filter((x) => x.id !== id), doors: plan.doors.filter((d) => d.wall !== id) }
     case 'door': return { ...plan, doors: plan.doors.filter((x) => x.id !== id) }
     case 'zone': return { ...plan, zones: plan.zones.filter((x) => x.id !== id) }
     case 'area': return { ...plan, rackAreas: (plan.rackAreas ?? []).filter((x) => x.id !== id) }

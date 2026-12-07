@@ -10,6 +10,7 @@ import { useGLTF } from '@react-three/drei'
 import { Component, Suspense, useMemo, type ReactNode } from 'react'
 import * as THREE from 'three'
 import gateUrl from './models/porton.glb?url'
+import doorUrl from './models/puerta.glb?url'
 
 /** Medidas del modelo (m): la hoja (el paño de caño y chapa) y, debajo, sus ruedas. */
 const GATE = { width: 7.2, height: 2.094, depth: 0.05, wheels: 0.114 }
@@ -28,7 +29,7 @@ class Fallback extends Component<{ simple: ReactNode; children: ReactNode }, { f
  * (un portón de 4,5 m son dos paños), así las tablillas conservan su proporción. `depth`: el espesor
  * del marco del portón (1,4 veces la pared).
  */
-function GateLeaf({ width, height, depth, selected }: { width: number; height: number; depth: number; selected: boolean }) {
+function GateLeaf({ width, height, depth, color, selected }: { width: number; height: number; depth: number; color?: string; selected: boolean }) {
   const { scene } = useGLTF(gateUrl, false, true)
   const { leaf, wheels } = useMemo(() => {
     let leaf: THREE.BufferGeometry | null = null, wheels: THREE.BufferGeometry | null = null
@@ -36,7 +37,7 @@ function GateLeaf({ width, height, depth, selected }: { width: number; height: n
     return { leaf: leaf as THREE.BufferGeometry | null, wheels: wheels as THREE.BufferGeometry | null }
   }, [scene])
   if (!leaf) return null
-  const mat = selected ? SELECTED : GATE_MAT
+  const mat = selected ? SELECTED : leafMaterial(color)
   // la pared no tiene hueco: va una hoja apoyada en cada cara (así se ve entera, con sus tablillas, de los dos lados)
   const wallHalf = depth / 2.8, out = depth / 2 - wallHalf
   const leafDepth = Math.max(0.02, out * 0.9)
@@ -87,7 +88,16 @@ function hazardMaterial(): THREE.MeshStandardMaterial {
   return (hazard = new THREE.MeshStandardMaterial({ map, roughness: 0.6 }))
 }
 
-export function Door3D({ width, height, thickness, selected = false }: { width: number; height: number; thickness: number; selected?: boolean }) {
+/** Material de la hoja con el color elegido (uno por color, compartido). */
+const leafMats = new Map<string, THREE.MeshStandardMaterial>()
+function leafMaterial(color?: string): THREE.MeshStandardMaterial {
+  if (!color) return GATE_MAT
+  let mt = leafMats.get(color)
+  if (!mt) { mt = new THREE.MeshStandardMaterial({ color, roughness: 0.5, metalness: 0.1 }); leafMats.set(color, mt) }
+  return mt
+}
+
+export function Door3D({ width, height, thickness, color, selected = false }: { width: number; height: number; thickness: number; color?: string; selected?: boolean }) {
   const parts = useMemo(() => {
     const jamb = Math.min(0.16, width * 0.06)
     const head = Math.min(0.22, height * 0.07)
@@ -159,8 +169,84 @@ export function Door3D({ width, height, thickness, selected = false }: { width: 
       )))}
       {/* la hoja: el modelo del portón; mientras carga (o si falla), la seccional */}
       <Fallback simple={sectional}><Suspense fallback={sectional}>
-        <GateLeaf width={inner} height={clear - 0.02} depth={T} selected={selected} />
+        <GateLeaf width={inner} height={clear - 0.02} depth={T} color={color} selected={selected} />
       </Suspense></Fallback>
     </group>
+  )
+}
+
+/* ------------------------------ Puerta (de una hoja) ------------------------------ */
+
+/**
+ * Medidas del modelo de la puerta (models/puerta.glb: una hoja y su marco del modelo "5 doors" que
+ * pasó el cliente, sin texturas, en metros, con Z hacia arriba y el frente hacia +Y): la hoja mide
+ * 1,01 × 2,069, con 5 cm de espesor y los picaportes; el marco va corrido en X respecto de la hoja.
+ */
+const PUERTA = { width: 1.01, height: 2.069, leafX: 0.009, frameX: -1.349 }
+const PUERTA_FRAME = new THREE.MeshStandardMaterial({ color: '#2a2d32', roughness: 0.6, metalness: 0.4 })
+
+/**
+ * La hoja y el marco del modelo, al ancho y al alto pedidos; con más de 1,5 m, dos hojas. La pared no
+ * tiene hueco (y es más gruesa que la hoja), así que va una hoja apoyada en cada cara, con el picaporte
+ * hacia afuera: se ve entera de los dos lados.
+ */
+function PuertaLeaf({ width, height, thickness, color, selected }: { width: number; height: number; thickness: number; color?: string; selected: boolean }) {
+  const { scene } = useGLTF(doorUrl, false, true)
+  const { hoja, marco } = useMemo(() => {
+    let hoja: THREE.BufferGeometry | null = null, marco: THREE.BufferGeometry | null = null
+    scene.traverse((o) => { const mesh = o as THREE.Mesh; if (!mesh.isMesh) return; if (mesh.name === 'marco') marco = mesh.geometry; else if (mesh.name === 'hoja') hoja = mesh.geometry })
+    return { hoja: hoja as THREE.BufferGeometry | null, marco: marco as THREE.BufferGeometry | null }
+  }, [scene])
+  if (!hoja) return null
+  const mat = selected ? SELECTED : leafMaterial(color)
+  const leaves = width > 1.5 ? 2 : 1
+  const lw = width / leaves
+  const sy = height / PUERTA.height
+  // `thickness` es 1,4 veces la pared: la cara de la pared queda a thickness / 2,8 del eje
+  const wallHalf = thickness / 2.8
+  return (
+    <>
+      {[1, -1].map((side) => (
+        // el modelo tiene Z hacia arriba y el frente (picaporte, marco) hacia +Y: acostado -90° en X el
+        // frente mira a -Z; girado 180° (la cara de +Z) mira a +Z. En las dos, hacia afuera de la pared.
+        <group key={side} position={[0, 0, side * wallHalf]} rotation-y={side === 1 ? Math.PI : 0}>
+          <group rotation-x={-Math.PI / 2}>
+            {marco && <mesh geometry={marco} material={selected ? SELECTED : PUERTA_FRAME} position={[-PUERTA.frameX * (width / PUERTA.width), 0, 0]} scale={[width / PUERTA.width, 1, sy]} castShadow receiveShadow />}
+            {Array.from({ length: leaves }, (_, k) => {
+              const sx = lw / PUERTA.width
+              const cx = -width / 2 + lw * (k + 0.5)
+              // la segunda hoja va espejada (el picaporte al medio); 6 mm más afuera que el marco, para que no se pisen
+              return <mesh key={k} geometry={hoja} material={mat} position={[cx - PUERTA.leafX * sx * (k ? -1 : 1), 0, -0.006]} scale={[k ? -sx : sx, 1, sy]} castShadow receiveShadow />
+            })}
+          </group>
+        </group>
+      ))}
+    </>
+  )
+}
+
+/** Puerta sencilla mientras carga el modelo (o si no carga): el marco y una hoja lisa. */
+function PuertaSimple({ width, height, thickness, color, selected }: { width: number; height: number; thickness: number; color?: string; selected: boolean }) {
+  const mat = selected ? SELECTED : leafMaterial(color)
+  const j = 0.05
+  return (
+    <group>
+      {[-1, 1].map((k) => <mesh key={k} material={PUERTA_FRAME} position={[k * (width / 2 - j / 2), height / 2, 0]}><boxGeometry args={[j, height, thickness * 1.1]} /></mesh>)}
+      <mesh material={PUERTA_FRAME} position={[0, height - j / 2, 0]}><boxGeometry args={[width, j, thickness * 1.1]} /></mesh>
+      <mesh material={mat} position={[0, (height - j) / 2, 0]} castShadow><boxGeometry args={[width - 2 * j, height - j, thickness / 1.4 + 0.06]} /></mesh>
+    </group>
+  )
+}
+
+/**
+ * PUERTA chica (de una o dos hojas), para los tabiques y las paredes: el modelo con su marco, en el
+ * color elegido. El origen es el centro del vano al nivel del piso; X corre a lo largo de la pared.
+ */
+export function Puerta3D({ width, height, thickness, color, selected = false }: { width: number; height: number; thickness: number; color?: string; selected?: boolean }) {
+  const simple = <PuertaSimple width={width} height={height} thickness={thickness} color={color} selected={selected} />
+  return (
+    <Fallback simple={simple}><Suspense fallback={simple}>
+      <PuertaLeaf width={width} height={height} thickness={thickness} color={color} selected={selected} />
+    </Suspense></Fallback>
   )
 }

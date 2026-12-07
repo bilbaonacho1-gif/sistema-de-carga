@@ -20,7 +20,7 @@ import { drawnRect, hideDim, rotateFigure, itemsOutside, setEdgeHeight, setEdgeL
 import { rectanglePlan, edgeHeight } from '../../shared/plan/geometry'
 import { metrosNum, parseMetros } from '../../shared/units'
 import './plan-extra.css'
-import { apex, arcOf, edgeLength, edges, nearestOnEdge, planBounds, pointOnEdge, tangentOnEdge, type Edge } from '../../shared/plan/geometry'
+import { apex, arcOf, edgeLength, edges, nearestOnEdge, planBounds, type Edge } from '../../shared/plan/geometry'
 import type { Plan, PlanPoint, PlanSelection, PickItem } from '../../shared/plan/types'
 import type { RackModuleSize, RackPlacement } from '../../shared/plan/layout'
 import { freezeRacks, moveRack, moveRackWithin, moveRacksBy, rackSelection, removeRacks, selectedRackIds, attachRack, extendRack, rackDims } from '../../shared/plan/racks'
@@ -35,6 +35,7 @@ import { clearances, snapRack, type Guide } from '../../shared/plan/guides'
 import { resizeRect, type Side } from '../../shared/plan/transform'
 import { ObjectBar, patchRect, type RectKind } from './ObjectBar'
 import { outlinePolygon } from '../../shared/plan/geometry'
+import { DEFAULT_DOOR_COLOR, DOOR_DEFAULTS, doorEdge, doorLabel, doorSpan, nearestDoorSpot } from '../../shared/plan/doors'
 import { placementRect } from '../../shared/plan/layout'
 import { PlanRacks } from './PlanRacks'
 import { fitPlacement } from '../../shared/plan/racks'
@@ -532,11 +533,14 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
         commit((pl) => ({ ...pl, symbols: [...(pl.symbols ?? []), { id, x: p.x, y: p.y, kind: symbolKind }] }))
         break
       }
-      case 'door': {
-        const near = edges(plan.outline).map((ed) => ({ ed, ...nearestOnEdge(ed, raw) })).sort((a, b) => a.distance - b.distance)[0]
-        if (near && near.distance < Math.max(1500, px(30))) {
+      case 'door':
+      case 'puerta': {
+        // sobre la pared del contorno o el tabique más cercano
+        const spot = nearestDoorSpot(plan, raw, Math.max(1500, px(30)))
+        if (spot) {
           const id = newId('d')
-          commit((pl) => ({ ...pl, doors: [...pl.doors, { id, edge: near.ed.index, t: near.t, width: 4000, height: 4500 }] }))
+          const kind = tool === 'puerta' ? 'puerta' : 'porton'
+          commit((pl) => ({ ...pl, doors: [...pl.doors, { id, ...spot, ...DOOR_DEFAULTS[kind], ...(kind === 'puerta' ? { kind, color: DEFAULT_DOOR_COLOR } : {}) }] }))
           select({ kind: 'door', id })
         }
         break
@@ -685,7 +689,8 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
       case 'door': live((pl) => ({
         ...pl, doors: pl.doors.map((dr) => {
           if (dr.id !== d.id) return dr
-          return { ...dr, t: nearestOnEdge(edges(pl.outline)[dr.edge], raw).t }
+          const e = doorEdge(pl, dr)
+          return e ? { ...dr, t: nearestOnEdge(e, raw).t } : dr
         }),
       })); break
     }
@@ -924,14 +929,15 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
 
         {/* portones */}
         {!hidden.portones && plan.doors.map((d) => {
-          const e = es[d.edge]
-          if (!e) return null
-          const c = pointOnEdge(e, d.t), t = tangentOnEdge(e, d.t)
-          const a = { x: c.x - t.x * d.width / 2, y: c.y - t.y * d.width / 2 }, b = { x: c.x + t.x * d.width / 2, y: c.y + t.y * d.width / 2 }
+          const span = doorSpan(plan, d)
+          if (!span) return null
+          const { c, t, a, b } = span
+          // una puerta de tabique: el cartel al costado del tabique (no tiene "adentro")
+          const at = d.wall ? { x: c.x - t.y * 700, y: c.y + t.x * 700 } : inward(c, 52)
           return (
             <g key={d.id} onPointerDown={(ev) => grabItem(ev, { kind: 'door', id: d.id }, () => { select({ kind: 'door', id: d.id }); startDrag(ev, { type: 'door', id: d.id, started: false }) })} style={{ cursor: 'ew-resize' }}>
-              <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={isSel('door', d.id) ? RED : '#e0a100'} strokeWidth={Math.max(plan.wallThickness * 1.6, px(6))} />
-              {d.label !== false && label(inward(c, 52), d.name?.trim() ? d.name.trim().toUpperCase() : `PORTÓN ${meters(d.width)}`, `dl${d.id}`, '#6f4800')}
+              <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={isSel('door', d.id) ? RED : d.kind === 'puerta' ? d.color ?? '#e0a100' : '#e0a100'} strokeWidth={Math.max((d.wall ? plan.walls.find((w) => w.id === d.wall)?.thickness ?? 150 : plan.wallThickness) * 1.6, px(6))} />
+              {d.label !== false && label(at, doorLabel(d), `dl${d.id}`, '#6f4800')}
             </g>
           )
         })}

@@ -4,6 +4,7 @@
  * Formato DXF R12 (el más compatible). En el DXF el eje Y va hacia arriba: se da vuelta el plano.
  */
 import { dxfBulge, edges } from './geometry'
+import { doorEdge, doorLabel } from './doors'
 import { placementRect, type RackModuleSize } from './layout'
 import { frameCenters, rackDims } from './racks'
 import type { Plan, PlanPoint, RackPlacement } from './types'
@@ -48,12 +49,12 @@ export function planToDxf(plan: Plan, racks: RackPlacement[] = [], size?: RackMo
     else rect('COLUMNAS', c.x - c.w / 2, c.y - c.d / 2, c.w, c.d)
   }
   for (const d of plan.doors) {
-    const e = es[d.edge]
+    const e = doorEdge(plan, d)
     if (!e) continue
     const L = Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y) || 1, ux = (e.b.x - e.a.x) / L, uy = (e.b.y - e.a.y) / L
     const cx = e.a.x + (e.b.x - e.a.x) * d.t, cy = e.a.y + (e.b.y - e.a.y) * d.t
     line('PORTONES', { x: cx - ux * d.width / 2, y: cy - uy * d.width / 2 }, { x: cx + ux * d.width / 2, y: cy + uy * d.width / 2 })
-    text('PORTONES', { x: cx, y: cy - 600 }, 300, `PORTON ${metros(d.width)}`)
+    text('PORTONES', { x: cx, y: cy - 600 }, 300, doorLabel(d).replace('Ó', 'O'))
   }
   for (const z of plan.zones) { rect('ZONAS_LIBRES', z.x, z.y, z.w, z.d); text('ZONAS_LIBRES', { x: z.x + z.w / 2, y: z.y + z.d / 2 }, 400, z.name) }
   for (const a of plan.rackAreas ?? []) { rect('ZONAS_RACKS', a.x, a.y, a.w, a.d); text('ZONAS_RACKS', { x: a.x + 300, y: a.y + 600 }, 400, a.name, false) }
