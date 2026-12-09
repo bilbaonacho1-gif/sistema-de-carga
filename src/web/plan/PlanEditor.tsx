@@ -129,6 +129,15 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
   const [measure, setMeasure] = useState<{ a: PlanPoint; b?: PlanPoint } | null>(null)
   /** Cota que se está poniendo (primer punto) o calibración del calco. */
   const [twoPoint, setTwoPoint] = useState<PlanPoint | null>(null)
+  // Shift apretado: la línea que se dibuja, mide o acota queda derecha (horizontal o vertical)
+  const [shiftOn, setShiftOn] = useState(false)
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => { if (e.key === 'Shift') setShiftOn(true) }
+    const off = (e: KeyboardEvent) => { if (e.key === 'Shift') setShiftOn(false) }
+    const blur = () => setShiftOn(false)
+    window.addEventListener('keydown', on); window.addEventListener('keyup', off); window.addEventListener('blur', blur)
+    return () => { window.removeEventListener('keydown', on); window.removeEventListener('keyup', off); window.removeEventListener('blur', blur) }
+  }, [])
   /** Texto nuevo que se está escribiendo sobre el plano. */
   const [textInput, setTextInput] = useState<{ at: PlanPoint; text: string } | null>(null)
   const textCancel = useRef(false)
@@ -269,13 +278,26 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
     }
     return fitted.map((r) => ({ ...r, x: r.x + dx, y: r.y + dy }))
   }
-  /** Mientras se dibuja: a 90° del punto anterior si está casi alineado. */
-  const ortho = (p: PlanPoint, prev?: PlanPoint): PlanPoint => {
-    if (!prev || !snap) return p
+  /**
+   * Mientras se dibuja: a 90° del punto anterior si está casi alineado. Con `force` (Shift apretado),
+   * siempre derecha: horizontal o vertical, lo que esté más cerca de donde apunta el mouse.
+   */
+  const ortho = (p: PlanPoint, prev?: PlanPoint, force = false): PlanPoint => {
+    if (!prev) return p
     const dx = p.x - prev.x, dy = p.y - prev.y
+    if (force) return Math.abs(dx) >= Math.abs(dy) ? { x: p.x, y: prev.y } : { x: prev.x, y: p.y }
+    if (!snap) return p
     if (Math.abs(dy) < Math.abs(dx) * 0.08) return { x: p.x, y: prev.y }
     if (Math.abs(dx) < Math.abs(dy) * 0.08) return { x: prev.x, y: p.y }
     return p
+  }
+
+  /** El punto desde el que sale la línea que se está haciendo (para dejarla derecha con Shift). */
+  const anchorFor = (): PlanPoint | undefined => {
+    if (tool === 'outline' || tool === 'wall') return draft[draft.length - 1]
+    if (tool === 'measure') return measure && !measure.b ? measure.a : undefined
+    if (tool === 'dim') return twoPoint ?? undefined
+    return undefined
   }
 
   /* ---- zoom con la rueda (tiene que ser no pasivo para frenar el scroll de la página) ---- */
@@ -444,7 +466,11 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
     }
     const last = draft[draft.length - 1]
     const snapped = objSnap(raw, e.altKey)
-    const p = snapped ? { x: Math.round(snapped.x), y: Math.round(snapped.y) } : ortho(snapPt(raw, e.altKey), last)
+    // con Shift, derecha desde el punto anterior (de lo que se esté dibujando, midiendo o acotando)
+    const anchor = e.shiftKey ? anchorFor() : undefined
+    const p = anchor
+      ? ortho(snapped ? { x: Math.round(snapped.x), y: Math.round(snapped.y) } : snapPt(raw, e.altKey), anchor, true)
+      : snapped ? { x: Math.round(snapped.x), y: Math.round(snapped.y) } : ortho(snapPt(raw, e.altKey), last)
     switch (tool) {
       case 'outline': {
         const first = draft[0]
@@ -785,7 +811,7 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
   const last = draft[draft.length - 1]
   const typedLen = typed ? parseMetros(typed) : NaN
   const preview = last && (tool === 'outline' || tool === 'wall')
-    ? typedLen > 0 ? pointAtLength(last, cursor, draft[draft.length - 2], typedLen, snap) : cursor ? ortho(snapPt(cursor), last) : null
+    ? typedLen > 0 ? pointAtLength(last, cursor && shiftOn ? ortho(cursor, last, true) : cursor, draft[draft.length - 2], typedLen, snap || shiftOn) : cursor ? ortho(snapPt(cursor), last, shiftOn) : null
     : null
   const empty = plan.outline.points.length < 3
   const viewOnly = usePlan((s) => s.viewOnly)
@@ -1100,7 +1126,7 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
 
         {/* medir */}
         {tool === 'measure' && measure && (() => {
-          const a = measure.a, b = measure.b ?? (cursor ? smartPt(cursor) : a)
+          const a = measure.a, b = measure.b ?? (cursor ? ortho(smartPt(cursor), a, shiftOn) : a)
           const L = Math.hypot(b.x - a.x, b.y - a.y)
           return (
             <g pointerEvents="none">
@@ -1112,7 +1138,7 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
         })()}
         {/* cota o calibración en curso: del primer punto al cursor */}
         {(tool === 'dim' || tool === 'calibrate') && twoPoint && cursor && (() => {
-          const b = tool === 'dim' ? smartPt(cursor) : cursor
+          const b = tool === 'dim' ? ortho(smartPt(cursor), twoPoint, shiftOn) : cursor
           return (
             <g pointerEvents="none">
               <line x1={twoPoint.x} y1={twoPoint.y} x2={b.x} y2={b.y} stroke={tool === 'dim' ? '#1f5f8b' : BLUE} strokeWidth={px(2)} strokeDasharray={`${px(8)} ${px(5)}`} />
@@ -1139,7 +1165,7 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
             ? tool === 'outline' ? 'Hacé clic donde va la primera esquina del depósito.' : 'Hacé clic donde empieza el tabique.'
             : typed
               ? <>Largo <strong>{typed} m</strong> · Enter para ponerlo · apuntá con el mouse para la dirección</>
-              : <>Escribí el largo de la pared (ej. <strong>40</strong>) y Enter, o hacé clic.{tool === 'outline' && draft.length >= 3 ? ' Enter solo o tocar el primer punto cierra el depósito.' : ''} Esc cancela.</>}
+              : <>Escribí el largo de la pared (ej. <strong>40</strong>) y Enter, o hacé clic. <strong>Shift</strong>: línea derecha.{tool === 'outline' && draft.length >= 3 ? ' Enter solo o tocar el primer punto cierra el depósito.' : ''} Esc cancela.</>}
         </div>
       )}
       {inline && (
@@ -1209,7 +1235,7 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
       </div>
       <div className="plan-editor__coords" aria-hidden>
         <span className="plan-editor__square" />{` cuadro = ${meters(grid.step)}`}
-        {cursor ? ` · x ${meters(snapPt(cursor).x)} · y ${meters(snapPt(cursor).y)}` : snap ? ` · imán ${meters(snapStep)} (Alt: libre)` : ''}
+        {cursor ? ` · x ${meters(snapPt(cursor).x)} · y ${meters(snapPt(cursor).y)}` : snap ? ` · imán ${meters(snapStep)} (Alt: libre)` : ''}{shiftOn && anchorFor() ? ' · Shift: derecha' : ''}
       </div>
     </div>
   )

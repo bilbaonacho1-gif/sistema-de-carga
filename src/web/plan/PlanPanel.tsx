@@ -21,9 +21,9 @@ import { DEFAULT_DOOR_COLOR, DOOR_COLORS, DOOR_DEFAULTS, doorEdge, doorKind, doo
 
 export const TOOLS: { id: PlanTool; label: string; icon: LucideIcon; help: string }[] = [
   { id: 'select', label: 'Seleccionar', icon: MousePointer2, help: 'Arrastrá los puntos rojos para mover las esquinas. Tocá una pared para escribir su largo o curvarla (arrastrando su manija del medio). Doble clic en una pared agrega un punto. Arrastrá el fondo para moverte y usá la rueda para acercar.' },
-  { id: 'outline', label: 'Dibujar contorno', icon: PenLine, help: 'Hacé clic en la primera esquina. Después escribí el largo de cada pared (ej. 40) y Enter: va hacia donde apunta el mouse. También podés hacer clic en cada esquina. Para cerrar, tocá el primer punto o Enter. Esc cancela.' },
+  { id: 'outline', label: 'Dibujar contorno', icon: PenLine, help: 'Hacé clic en la primera esquina. Después escribí el largo de cada pared (ej. 40) y Enter: va hacia donde apunta el mouse. También podés hacer clic en cada esquina. Para cerrar, tocá el primer punto o Enter. Con Shift apretado la línea queda derecha (horizontal o vertical). Esc cancela.' },
   { id: 'column', label: 'Columna', icon: Square, help: 'Clic donde va cada columna. Después la podés arrastrar o escribir su medida. Para muchas columnas iguales usá "Grilla de columnas".' },
-  { id: 'wall', label: 'Tabique', icon: WallIcon, help: 'Clic donde empieza la pared interna; después clic donde termina, o escribí su largo y Enter. Sigue encadenando la siguiente desde donde terminó; Esc termina.' },
+  { id: 'wall', label: 'Tabique', icon: WallIcon, help: 'Clic donde empieza la pared interna; después clic donde termina, o escribí su largo y Enter. Sigue encadenando la siguiente desde donde terminó; Esc termina. Con Shift apretado el tabique queda derecho.' },
   { id: 'door', label: 'Portón', icon: DoorOpen, help: 'Clic sobre una pared del contorno o un tabique para poner un portón. Arrastralo para correrlo a lo largo de la pared.' },
   { id: 'puerta', label: 'Puerta', icon: DoorClosed, help: 'Clic sobre un tabique o una pared para poner una puerta chica (de una hoja). Después elegís su ancho, su alto, su color y un texto.' },
   { id: 'zone', label: 'Zona libre', icon: Box, help: 'Clic para marcar un área donde no van racks (oficinas, carga y descarga). Después ajustá su medida y su nombre.' },
@@ -33,8 +33,8 @@ export const TOOLS: { id: PlanTool; label: string; icon: LucideIcon; help: strin
 
 /** Herramientas para medir y anotar el plano (como en AutoCAD). */
 export const NOTE_TOOLS: { id: PlanTool; label: string; icon: LucideIcon; help: string }[] = [
-  { id: 'measure', label: 'Medir', icon: Ruler, help: 'Clic en un punto y clic en el otro: te dice la distancia, y cuánto es en horizontal y en vertical. No queda dibujado. El clic se pega a esquinas, puntas y centros (cuadradito naranja).' },
-  { id: 'dim', label: 'Cota', icon: MoveHorizontal, help: 'Clic en un extremo y clic en el otro: queda una cota dibujada con su medida. Después la podés correr, borrar o cambiarle la separación.' },
+  { id: 'measure', label: 'Medir', icon: Ruler, help: 'Clic en un punto y clic en el otro: te dice la distancia, y cuánto es en horizontal y en vertical. No queda dibujado. El clic se pega a esquinas, puntas y centros (cuadradito naranja). Con Shift apretado la medida va derecha.' },
+  { id: 'dim', label: 'Cota', icon: MoveHorizontal, help: 'Clic en un extremo y clic en el otro: queda una cota dibujada con su medida. Después la podés correr, borrar o cambiarle la separación. Con Shift apretado la cota va derecha.' },
   { id: 'text', label: 'Texto', icon: Type, help: 'Clic donde va el texto, escribilo y Enter. Sirve para nombrar sectores (Oficina, Expedición, Recepción…).' },
   { id: 'symbol', label: 'Símbolo', icon: Shapes, help: 'Elegí el símbolo de abajo y hacé clic donde va cada uno: matafuegos, salidas de emergencia, baños, tablero, carga de autoelevadores…' },
 ]
