@@ -20,7 +20,7 @@ import { PlanEditor, type PlanRackLayer } from './PlanEditor'
 import { PlanPanel } from './PlanPanel'
 import { DIM_KINDS, usePlan } from './planStore'
 import { flyBridge, isFlying, type FlyKey } from './fly'
-import { RackParts, removePickedPiece } from './RackParts'
+import { RackParts, WallTieNote, removePickedPiece } from './RackParts'
 import { isTouchScreen } from '../three/touchNav'
 import { Joystick, TouchCoach, TouchPad } from '../three/TouchUi'
 import type { RackConfiguration } from '../../shared/rack/types'
@@ -96,7 +96,7 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
           </button>
           {rackLayer && !!rackLayer.racks.length && (
             <button type="button" className={`vp-btn${tool === 'brace' ? ' is-active' : ''}`} aria-pressed={tool === 'brace'} onClick={braceTool}
-              title="Arriostre sobre el pasillo: tocá un rack del lado del pasillo y se pone hasta el rack de enfrente">
+              title="Arriostre superior: tocá un rack del lado del pasillo y se pone hasta el rack de enfrente (o hasta la pared, si no hay rack)">
               <Link2 size={14} aria-hidden /> Arriostre
             </button>
           )}
@@ -170,7 +170,7 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
         </>}
         {placing && <p className="plan-stage__hint plan-stage__hint--place">Tocá el piso donde va {placing === 'persona' ? 'la persona' : 'el autoelevador'}{view3d ? '' : ' (después miralo en 3D)'} · Esc termina</p>}
         {notice && <p className="plan-stage__notice" role="alert"><AlertTriangle size={15} aria-hidden /> {notice}</p>}
-        {tool === 'brace' && <p className="plan-stage__hint plan-stage__hint--place">{braceNote ?? 'Tocá un rack del lado del pasillo, donde va el arriostre: se pone hasta el rack de enfrente. Tocá de nuevo ahí para sacarlo'} · Esc termina</p>}
+        {tool === 'brace' && <p className="plan-stage__hint plan-stage__hint--place">{braceNote ?? 'Tocá un rack del lado del pasillo, donde va el arriostre: se pone hasta el rack de enfrente (o hasta la pared, si de ese lado no hay rack). Tocá de nuevo ahí para sacarlo'} · Esc termina</p>}
         {tool === 'text' && view3d && <p className="plan-stage__hint plan-stage__hint--place">Tocá el piso donde va el comentario: después escribís lo que dice en el panel "Editando" · Esc termina</p>}
         {tool === 'rackpaste' && view3d && <p className="plan-stage__hint plan-stage__hint--place">Tocá el piso donde va la copia · Esc termina</p>}
         {tool === 'object' && view3d && <p className="plan-stage__hint plan-stage__hint--place">Tocá el piso donde va el objeto (podés poner varios) · Esc termina</p>}
@@ -404,6 +404,7 @@ export function RackEditor({ rackLayer, defaults: all }: { rackLayer: PlanRackLa
       </div>
       <SplitRack key={`${r.id}-${r.modules}`} r={r} base={base} size={size} />
       {defaults.config && <RackParts r={r} rackLayer={rackLayer} config={defaults.config} project={all.config} />}
+      {defaults.config && <WallTieNote r={r} config={defaults.config} />}
       <p className="muted small">Arrastralo en el plano o en el 3D para moverlo: no entra en zonas libres ni pasillos. Supr lo borra, Esc termina.</p>
     </div>
   )

@@ -3,7 +3,7 @@ import { DEFAULT_CONFIGURATION } from '../rack/technicalSpecs'
 import { placementStructure } from './depot'
 import { rectanglePlan } from './geometry'
 import type { RackPlacement } from './types'
-import { wallTieFrames } from './wallTies'
+import { wallTieFrames, wallTieStatus } from './wallTies'
 
 const config = { ...DEFAULT_CONFIGURATION, accessories: { ...DEFAULT_CONFIGURATION.accessories, wallTies: true } }
 const place = (over: Partial<RackPlacement>): RackPlacement => ({ id: 'r1', x: 3000, y: 300, orientation: 'x', modules: 2, length: 4780, depth: 1000, pair: false, ...over })
@@ -32,6 +32,21 @@ describe('conector regulable a pared: sólo donde el rack queda de espaldas a un
     const s = placementStructure(config, p)
     expect(wallTieFrames(withWall, p, s)).toHaveLength(s.rows[0].frames.length)
     expect(wallTieFrames(plan, p, s)).toEqual([])
+  })
+  it('explica a cuánto queda la espalda de la pared y hasta dónde llega el conector', () => {
+    const near = place({})
+    const st = wallTieStatus(plan, near, placementStructure(config, near))
+    expect(st.gap).toBe(200) // y = 300 − la media pared de 100
+    expect(st.reach).toBe(450)
+    expect(st.frames).toHaveLength(st.total)
+    // a 60 cm no llega: ningún pórtico, pero se sabe cuánto falta
+    const farther = place({ y: 100 + 600 })
+    const st2 = wallTieStatus(plan, farther, placementStructure(config, farther))
+    expect(st2.gap).toBe(600)
+    expect(st2.frames).toEqual([])
+    // en el medio del depósito la pared de atrás queda lejísimos
+    const mid = place({ y: 5000 })
+    expect(wallTieStatus(plan, mid, placementStructure(config, mid)).gap).toBe(4900)
   })
   it('con el accesorio apagado no hay ninguno', () => {
     const p = place({})

@@ -3,7 +3,7 @@
  * Las usa el editor; al no tocar el plano original, deshacer/rehacer es guardar copias.
  */
 import { arcOf, edges, leftNormal, midpoint, outlinePolygon, pointInPolygon } from './geometry'
-import type { ObjectShape, Plan, PlanColumn, PlanDoor, PlanObject, PlanPoint, RackPlacement } from './types'
+import { isWallEnd, type ObjectShape, type Plan, type PlanColumn, type PlanDoor, type PlanObject, type PlanPoint, type RackPlacement } from './types'
 
 let seq = 0
 export const newId = (prefix: string) => `${prefix}${Date.now().toString(36)}${(seq++).toString(36)}`
@@ -225,8 +225,9 @@ export function dropBraces(plan: Plan, ids: string[]): Plan {
   const gone = (plan.braces ?? []).filter((b) => ids.includes(b.id))
   if (!gone.length) return plan
   const left = (plan.braces ?? []).filter((b) => !ids.includes(b.id))
-  const used = (rack: string, frame: number) => left.some((b) => (b.a.rack === rack && b.a.frame === frame) || (b.b.rack === rack && b.b.frame === frame))
-  const ends = gone.flatMap((b) => [b.a, b.b]).filter((e) => !used(e.rack, e.frame))
+  const used = (rack: string, frame: number) => left.some((b) => (b.a.rack === rack && b.a.frame === frame) || (!isWallEnd(b.b) && b.b.rack === rack && b.b.frame === frame))
+  // la punta en la pared no tiene columna que bajar
+  const ends = gone.flatMap((b) => (isWallEnd(b.b) ? [b.a] : [b.a, b.b])).filter((e) => !used(e.rack, e.frame))
   const racks = plan.racks?.map((q) => ends.filter((e) => e.rack === q.id).reduce((r, e) => setFrameHeight(r, e.frame, undefined), q))
   return { ...plan, racks, braces: left.length ? left : undefined }
 }

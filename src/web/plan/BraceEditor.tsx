@@ -1,14 +1,14 @@
 /**
- * EL ARRIOSTRE ELEGIDO (tocado en el plano o en el 3D): de qué pórtico a qué pórtico va, su largo,
- * su altura (la de las columnas de los dos pórticos), correrlo al pórtico de al lado, cómo se llama
+ * EL ARRIOSTRE ELEGIDO (tocado en el plano o en el 3D): de qué pórtico a qué pórtico va (o a la pared),
+ * su largo, su altura (la de las columnas de los pórticos), correrlo al pórtico de al lado, cómo se llama
  * en la lista de materiales, y sacarlo.
  */
 import { AlertTriangle, ChevronLeft, ChevronRight, Trash2 } from 'lucide-react'
-import { braceEnds, braceTargets, frameTop, loadTopOf } from '../../shared/plan/braces'
+import { braceEnds, braceTargets, braceWallTarget, frameTop, loadTopOf } from '../../shared/plan/braces'
 import type { PlacedRack } from '../../shared/plan/depot'
 import { dropBraces, setColumnHeight, setFrameHeight } from '../../shared/plan/edit'
 import { freezeRacks } from '../../shared/plan/racks'
-import type { Plan, PlanBrace } from '../../shared/plan/types'
+import { isWallEnd, type Plan, type PlanBrace } from '../../shared/plan/types'
 import { DESIGN_RULES } from '../../shared/rack/technicalSpecs'
 import { metros } from '../../shared/units'
 import { NumberStepper } from '../components/fields'
@@ -21,46 +21,50 @@ const L = DESIGN_RULES.limits
 
 /** ¿Algún otro arriostre usa ese pórtico? (entonces sus columnas se quedan como están) */
 const usedElsewhere = (plan: Plan, id: string, rack: string, frame: number) =>
-  (plan.braces ?? []).some((b) => b.id !== id && ((b.a.rack === rack && b.a.frame === frame) || (b.b.rack === rack && b.b.frame === frame)))
+  (plan.braces ?? []).some((b) => b.id !== id && ((b.a.rack === rack && b.a.frame === frame) || (!isWallEnd(b.b) && b.b.rack === rack && b.b.frame === frame)))
 
 export function BraceEditor({ id, rackLayer, racks }: { id: string; rackLayer: PlanRackLayer; racks: PlacedRack[] }) {
   const { plan, commit, select } = usePlan()
   const br = plan.braces?.find((b) => b.id === id)
   if (!br) return <p className="muted small">Ese arriostre ya no está.</p>
   const names = rackNames(rackLayer.racks)
-  const ends = braceEnds(rackLayer.racks, br, rackLayer.size)
-  const ra = racks.find((r) => r.placement.id === br.a.rack), rb = racks.find((r) => r.placement.id === br.b.rack)
+  const ends = braceEnds(plan, rackLayer.racks, br, rackLayer.size)
+  const toWall = isWallEnd(br.b)
+  const ra = racks.find((r) => r.placement.id === br.a.rack)
+  const rb = isWallEnd(br.b) ? undefined : racks.find((r) => r.placement.id === (br.b as { rack: string }).rack)
+  const bEnd = isWallEnd(br.b) ? null : br.b
   const remove = () => { commit((p) => dropBraces(p, [id])); select(null) }
-  if (!ends || !ra || !rb) return (
+  if (!ends || !ra || (!toWall && !rb)) return (
     <div className="plan-sel">
       <h2 className="section-label">Arriostre</h2>
-      <p className="rack-editor__issue"><AlertTriangle size={14} aria-hidden /> Ya no están los dos racks que unía.</p>
+      <p className="rack-editor__issue"><AlertTriangle size={14} aria-hidden /> {toWall ? 'Ya no hay una pared enfrente de ese pórtico (o quedó a más de 8 m).' : 'Ya no están los dos racks que unía.'}</p>
       <button type="button" className="rack-part__del" onClick={remove}><Trash2 size={14} aria-hidden /> Sacar este arriostre</button>
     </div>
   )
-  const height = Math.min(frameTop(ra, br.a.frame), frameTop(rb, br.b.frame))
-  const loadTop = Math.max(loadTopOf(ra), loadTopOf(rb))
+  const height = rb && bEnd ? Math.min(frameTop(ra, br.a.frame), frameTop(rb, bEnd.frame)) : frameTop(ra, br.a.frame)
+  const loadTop = Math.max(loadTopOf(ra), rb ? loadTopOf(rb) : 0)
   const fila = (rack: string) => (names.get(rack) ? `la fila ${names.get(rack)}` : 'un rack')
   const patch = (fn: (b: PlanBrace) => PlanBrace) => commit((p) => ({ ...p, braces: (p.braces ?? []).map((b) => (b.id === id ? fn(b) : b)) }))
-  /** La altura del arriostre: las columnas de los dos pórticos a esa altura. */
+  /** La altura del arriostre: las columnas de los pórticos a esa altura. */
   const setHeight = (h: number) => commit((p) => {
     const base = freezeRacks(p, rackLayer.racks)
-    return { ...base, racks: (base.racks ?? []).map((q) => (q.id === br.a.rack ? setFrameHeight(q, br.a.frame, h) : q.id === br.b.rack ? setFrameHeight(q, br.b.frame, h) : q)) }
+    return { ...base, racks: (base.racks ?? []).map((q) => (q.id === br.a.rack ? setFrameHeight(q, br.a.frame, h) : bEnd && q.id === bEnd.rack ? setFrameHeight(q, bEnd.frame, h) : q)) }
   })
-  /** Una sola columna de uno de los dos pórticos (una puede quedar más baja y la otra más alta). */
+  /** Una sola columna de uno de los pórticos (una puede quedar más baja y la otra más alta). */
   const setColumn = (rack: string, frame: number, side: 'front' | 'back', h: number) => commit((p) => {
     const base = freezeRacks(p, rackLayer.racks)
     return { ...base, racks: (base.racks ?? []).map((q) => (q.id === rack ? setColumnHeight(q, frame, side, h) : q)) }
   })
   /** Las dos columnas de un pórtico, como están ahora: [la de adelante, la de atrás]. */
   const columnsOf = (r: PlacedRack, frame: number): [number, number] => r.structure.frames.find((f) => f.key === frame)?.columns ?? [height, height]
-  const ends2 = [{ r: ra, frame: br.a.frame, rack: br.a.rack }, { r: rb, frame: br.b.frame, rack: br.b.rack }]
-  const uneven = ends2.some((e) => { const c = columnsOf(e.r, e.frame); return c[0] !== c[1] }) || frameTop(ra, br.a.frame) !== frameTop(rb, br.b.frame)
+  const ends2 = [{ r: ra, frame: br.a.frame, rack: br.a.rack }, ...(rb && bEnd ? [{ r: rb, frame: bEnd.frame, rack: bEnd.rack }] : [])]
+  const uneven = ends2.some((e) => { const c = columnsOf(e.r, e.frame); return c[0] !== c[1] }) || (rb && bEnd ? frameTop(ra, br.a.frame) !== frameTop(rb, bEnd.frame) : false)
   /** Correr el arriostre un pórtico para un lado: las columnas de los pórticos nuevos suben y las de los viejos vuelven a ser como el resto. */
-  const target = (step: number) => {
+  const target = (step: number): { a: number; b?: number } | null => {
     const f = br.a.frame + step
     if (f < 0 || f > ra.placement.modules) return null
-    const t = braceTargets(rackLayer.racks, br.a.rack, f, rackLayer.size).find((x) => x.rack === br.b.rack)
+    if (isWallEnd(br.b)) return braceWallTarget(plan, rackLayer.racks, br.a.rack, f, rackLayer.size, br.b.wall) ? { a: f } : null
+    const t = braceTargets(rackLayer.racks, br.a.rack, f, rackLayer.size).find((x) => x.rack === bEnd!.rack)
     return t ? { a: f, b: t.frame } : null
   }
   const move = (step: number) => {
@@ -71,20 +75,21 @@ export function BraceEditor({ id, rackLayer, racks }: { id: string; rackLayer: P
       const racksNext = (base.racks ?? []).map((q) => {
         let out = q
         if (q.id === br.a.rack && !usedElsewhere(base, id, q.id, br.a.frame)) out = setFrameHeight(out, br.a.frame, undefined)
-        if (q.id === br.b.rack && !usedElsewhere(base, id, q.id, br.b.frame)) out = setFrameHeight(out, br.b.frame, undefined)
+        if (bEnd && q.id === bEnd.rack && !usedElsewhere(base, id, q.id, bEnd.frame)) out = setFrameHeight(out, bEnd.frame, undefined)
         if (q.id === br.a.rack) out = setFrameHeight(out, t.a, height)
-        if (q.id === br.b.rack) out = setFrameHeight(out, t.b, height)
+        if (bEnd && t.b !== undefined && q.id === bEnd.rack) out = setFrameHeight(out, t.b, height)
         return out
       })
-      return { ...base, racks: racksNext, braces: (base.braces ?? []).map((b) => (b.id === id ? { ...b, a: { ...b.a, frame: t.a }, b: { ...b.b, frame: t.b } } : b)) }
+      return { ...base, racks: racksNext, braces: (base.braces ?? []).map((b) => (b.id === id ? { ...b, a: { ...b.a, frame: t.a }, b: isWallEnd(b.b) || t.b === undefined ? b.b : { ...b.b, frame: t.b } } : b)) }
     })
   }
+  const defaultName = toWall ? 'Arriostre superior a la pared' : 'Arriostre superior sobre el pasillo'
   return (
     <div className="plan-sel brace-editor">
-      <h2 className="section-label">Arriostre sobre el pasillo</h2>
-      <p className="muted small">Del pórtico {br.a.frame + 1} de {fila(br.a.rack)} al pórtico {br.b.frame + 1} de {fila(br.b.rack)} · {metros(ends.length)} de largo</p>
+      <h2 className="section-label">{toWall ? 'Arriostre a la pared' : 'Arriostre sobre el pasillo'}</h2>
+      <p className="muted small">Del pórtico {br.a.frame + 1} de {fila(br.a.rack)} {bEnd ? `al pórtico ${bEnd.frame + 1} de ${fila(bEnd.rack)}` : 'a la pared de enfrente'} · {metros(ends.length)} de largo</p>
       <NumberStepper label="Altura" meters value={height} min={L.height.min} max={L.height.max + 4000} step={100} typedStep={10}
-        onChange={setHeight} hint="Va arriba de todo: las columnas de los dos pórticos quedan a esta altura. Abajo podés dejar cada columna a su alto." />
+        onChange={setHeight} hint={toWall ? 'Va arriba de todo: las columnas de este pórtico quedan a esta altura; en la pared se fija a la misma altura.' : 'Va arriba de todo: las columnas de los dos pórticos quedan a esta altura. Abajo podés dejar cada columna a su alto.'} />
       {/* cada columna por separado: por ejemplo, alta la que sostiene el arriostre y más baja la otra */}
       <details className="plan-more brace-editor__cols" open={uneven}>
         <summary>Alto de cada columna por separado</summary>
@@ -107,8 +112,8 @@ export function BraceEditor({ id, rackLayer, racks }: { id: string; rackLayer: P
         <button type="button" className="vp-btn" disabled={!target(-1)} onClick={() => move(-1)}><ChevronLeft size={14} aria-hidden /> Pórtico anterior</button>
         <button type="button" className="vp-btn" disabled={!target(1)} onClick={() => move(1)}>Pórtico siguiente <ChevronRight size={14} aria-hidden /></button>
       </div>
-      <Field label="Cómo se llama en la lista de materiales" hint="Por ejemplo el perfil o el caño que se usa. Vacío: Arriostre superior sobre el pasillo.">{(fid) => (
-        <input id={fid} className="input" defaultValue={br.name ?? ''} placeholder="Arriostre superior sobre el pasillo"
+      <Field label="Cómo se llama en la lista de materiales" hint={`Por ejemplo el perfil o el caño que se usa. Vacío: ${defaultName}.`}>{(fid) => (
+        <input id={fid} className="input" defaultValue={br.name ?? ''} placeholder={defaultName}
           onBlur={(e) => { const v = e.target.value.trim(); if (v !== (br.name ?? '')) patch((b) => ({ ...b, name: v || undefined })) }}
           onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
       )}</Field>

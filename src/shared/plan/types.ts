@@ -243,10 +243,19 @@ export interface Plan {
   braces?: PlanBrace[]
 }
 
-/** Un arriostre sobre el pasillo: de la columna de un pórtico (rack y número de pórtico, de 0) a la del rack de enfrente. */
+/** Una punta de arriostre en un rack: el rack y el número de pórtico (de 0). */
+export interface BraceRackEnd { rack: string; frame: number }
+/** Una punta de arriostre en la pared: de qué lado del rack `a` está la pared (+1 hacia abajo/derecha del plano, −1 hacia arriba/izquierda). */
+export interface BraceWallEnd { wall: -1 | 1 }
+export const isWallEnd = (e: BraceRackEnd | BraceWallEnd): e is BraceWallEnd => 'wall' in e
+
+/**
+ * Un arriostre superior: de la columna de un pórtico (rack y número de pórtico, de 0) a la del rack de
+ * enfrente cruzando el pasillo, o a la pared (del contorno o un tabique) si el pasillo da contra una pared.
+ */
 export interface PlanBrace {
-  id: string; a: { rack: string; frame: number }; b: { rack: string; frame: number }
-  /** Cómo se llama en la lista de materiales (perfil o caño). Sin esto, "Arriostre superior sobre el pasillo". */
+  id: string; a: BraceRackEnd; b: BraceRackEnd | BraceWallEnd
+  /** Cómo se llama en la lista de materiales (perfil o caño). Sin esto, "Arriostre superior sobre el pasillo" (o "a la pared"). */
   name?: string
 }
 

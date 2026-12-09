@@ -19,8 +19,8 @@ function wallPolygon(w: PlanWall): PlanPoint[] {
   return [{ x: w.a.x + nx, y: w.a.y + ny }, { x: w.b.x + nx, y: w.b.y + ny }, { x: w.b.x - nx, y: w.b.y - ny }, { x: w.a.x - nx, y: w.a.y - ny }]
 }
 
-/** Cuánto hay desde un punto del plano, en una dirección, hasta la pared más cercana (el contorno, descontando su espesor, o un tabique). */
-function wallGap(plan: Plan, pt: PlanPoint, dir: PlanPoint): number {
+/** Cuánto hay desde un punto del plano, en una dirección, hasta la pared más cercana (el contorno, descontando su espesor, o un tabique). Infinity si no hay ninguna. */
+export function wallGap(plan: Plan, pt: PlanPoint, dir: PlanPoint): number {
   const poly = outlinePolygon(plan.outline)
   const toOutline = rayToPolygon(pt, dir, poly)
   let gap = toOutline === null ? Infinity : toOutline - plan.wallThickness / 2
@@ -61,4 +61,17 @@ export function wallTieEnds(plan: Plan, p: RackPlacement, s: RackStructure): Row
   if (spec.ends.includes('left') && wallGap(plan, at(0), { x: -along.x, y: -along.y }) <= spec.reach) out.push('left')
   if (spec.ends.includes('right') && last && wallGap(plan, at(last.x), along) <= spec.reach) out.push('right')
   return out
+}
+
+/**
+ * Cómo le queda el conector a pared a un rack ubicado, para explicarlo en el panel: en qué pórticos va,
+ * en qué puntas, a cuánto queda su espalda de la pared más cercana (el pórtico más cercano, mm; Infinity
+ * si no hay pared detrás) y hasta cuánto llega el conector.
+ */
+export function wallTieStatus(plan: Plan, p: RackPlacement, s: RackStructure): { frames: number[]; ends: RowEnd[]; gap: number; reach: number; total: number } {
+  const spec = wallTieSpec(s.accessories, 0)
+  const row = s.rows[0]
+  const dir = p.orientation === 'x' ? { x: 0, y: -1 } : { x: 1, y: 0 }
+  const gaps = row && plan.outline.points.length >= 3 ? row.frames.map((f) => wallGap(plan, p.orientation === 'x' ? { x: p.x + f.x, y: p.y } : { x: p.x + p.depth, y: p.y + f.x }, dir)) : []
+  return { frames: wallTieFrames(plan, p, s), ends: wallTieEnds(plan, p, s), gap: gaps.length ? Math.min(...gaps) : Infinity, reach: spec.reach, total: row?.frames.length ?? 0 }
 }

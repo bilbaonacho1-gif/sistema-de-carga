@@ -39,22 +39,23 @@ export interface Depot {
   materials: MaterialLine[]
   /** Piezas de todos los racks juntos (para los accesorios). */
   counts: ComponentCounts
-  /** Arriostres sobre el pasillo: largo de cada uno (mm). */
+  /** Arriostres superiores (sobre el pasillo o a la pared): largo de cada uno (mm). */
   braces: number[]
 }
 
-/** Los arriostres sobre el pasillo en la lista de materiales: uno por largo (redondeado a 5 cm). */
-function braceMaterials(list: { length: number; name?: string }[]): MaterialLine[] {
-  const by = new Map<string, { len: number; name: string; qty: number }>()
+/** Los arriostres superiores en la lista de materiales: uno por largo (redondeado a 5 cm), aparte los que van a la pared. */
+function braceMaterials(list: { length: number; name?: string; toWall?: boolean }[]): MaterialLine[] {
+  const by = new Map<string, { len: number; name: string; qty: number; toWall: boolean }>()
   for (const b of list) {
-    const len = Math.ceil(b.length / 50) * 50, name = b.name?.trim() || 'Arriostre superior sobre el pasillo'
-    const k = `${len}|${name}`
-    const g = by.get(k) ?? { len, name, qty: 0 }
+    const len = Math.ceil(b.length / 50) * 50, name = b.name?.trim() || (b.toWall ? 'Arriostre superior a la pared' : 'Arriostre superior sobre el pasillo')
+    const k = `${len}|${name}|${b.toWall ? 'p' : 'r'}`
+    const g = by.get(k) ?? { len, name, qty: 0, toWall: !!b.toWall }
     g.qty++
     by.set(k, g)
   }
   return [...by.values()].sort((a, b) => a.len - b.len || a.name.localeCompare(b.name)).map((g) => ({
-    code: `ARRIOSTRE-PASILLO-${g.len}-${g.name.toUpperCase().replace(/[^A-Z0-9]+/g, '-')}`, group: 'Estructura', qty: g.qty, name: g.name, detail: `${metros(g.len)} de largo · une las columnas de dos racks enfrentados sobre el pasillo`,
+    code: `ARRIOSTRE-${g.toWall ? 'PARED' : 'PASILLO'}-${g.len}-${g.name.toUpperCase().replace(/[^A-Z0-9]+/g, '-')}`, group: 'Estructura', qty: g.qty, name: g.name,
+    detail: `${metros(g.len)} de largo · ${g.toWall ? 'de la columna de un rack a la pared, cruzando el pasillo' : 'une las columnas de dos racks enfrentados sobre el pasillo'}`,
   }))
 }
 
@@ -187,7 +188,7 @@ export function buildDepot(plan: Plan, config: RackConfiguration, options: Layou
   // los conectores a pared van sólo en los pórticos (y las puntas) que quedan contra una pared del plano, a cada altura elegida
   const perColumn = (s: RackStructure) => Math.max(1, wallTieSpec(s.accessories, Math.max(0, ...s.rows.flatMap((r) => r.frames.map((f) => f.columns[1])))).heights.length)
   const wallTies = racks.reduce((n, r) => n + ((r.wallFrames?.length ?? 0) + (r.wallEnds?.length ?? 0) * r.structure.rows.length) * perColumn(r.structure), 0)
-  const braceList = plan.racks ? braceLines(plan, racks, size).map((b) => ({ length: b.length, name: b.brace.name })) : []
+  const braceList = plan.racks ? braceLines(plan, racks, size).map((b) => ({ length: b.length, name: b.brace.name, toWall: b.toWall })) : []
   const materials = mergeMaterials([...racks.map((r) => r.structure.materials), braceMaterials(braceList)])
     .map((l) => (l.code === 'CONEC-PARED' ? { ...l, qty: wallTies } : l)).filter((l) => l.qty > 0)
   const braces = braceList.map((b) => b.length)

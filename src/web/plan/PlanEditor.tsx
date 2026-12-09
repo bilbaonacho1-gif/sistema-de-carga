@@ -932,9 +932,9 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
           return <rect className="no-export" x={b.x - px(6)} y={b.y - px(6)} width={b.w + px(12)} height={b.h + px(12)} fill="none" stroke={BLUE} strokeWidth={px(2.5)} strokeDasharray={`${px(8)} ${px(4)}`} pointerEvents="none" />
         })()}
         {rackLayer && showCotas && !hidden.numeros && !hidden.racks && <PlanRackNotes racks={rackLayer.racks} px={px} gone={plan.noDims} onRemove={tool === 'select' ? (key) => commit((p) => hideDim(p, key)) : undefined} />}
-        {/* arriostres sobre el pasillo: de la columna de un rack a la del de enfrente */}
+        {/* arriostres superiores: de la columna de un rack a la del de enfrente, o a la pared */}
         {rackLayer && !hidden.racks && (plan.braces ?? []).map((br) => {
-          const e = braceEnds(rackLayer.racks, br, rackLayer.size)
+          const e = braceEnds(plan, rackLayer.racks, br, rackLayer.size)
           if (!e) return null
           const on = isSel('brace', br.id) || (selection?.kind === 'many' && selection.items.some((i) => i.kind === 'brace' && i.id === br.id))
           return (

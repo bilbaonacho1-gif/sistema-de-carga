@@ -1,23 +1,30 @@
 /**
- * ARRIOSTRES SOBRE EL PASILLO. Un caño (o perfil) arriba de todo que une la columna de un pórtico con
- * la del rack de enfrente, cruzando el pasillo. Se pone desde un pórtico: el sistema busca el rack que
- * tiene enfrente (de cada lado) y, en él, el pórtico que le queda más derecho.
+ * ARRIOSTRES SUPERIORES. Un caño (o perfil) arriba de todo que une la columna de un pórtico con la del
+ * rack de enfrente, cruzando el pasillo; o, si de ese lado el pasillo da contra una pared (del contorno o
+ * un tabique), con la pared. Se pone desde un pórtico: el sistema busca el rack que tiene enfrente (de
+ * cada lado) y, en él, el pórtico que le queda más derecho; si no hay rack, busca la pared.
  */
 import { dropBraces } from './edit'
 import { frameCenters } from './racks'
+import { wallGap } from './wallTies'
 import type { PlacedRack } from './depot'
 import type { RackModuleSize } from './layout'
-import type { Plan, PlanBrace, PlanPoint, RackPlacement } from './types'
+import { isWallEnd, type BraceRackEnd, type BraceWallEnd, type Plan, type PlanBrace, type PlanPoint, type RackPlacement } from './types'
+
+/** Hasta cuánto se cruza con un arriostre (mm): más lejos no hay rack ni pared "enfrente". */
+export const BRACE_MAX_GAP = 8000
 
 const startOf = (r: RackPlacement) => (r.orientation === 'x' ? r.x : r.y)
 const acrossOf = (r: RackPlacement) => (r.orientation === 'x' ? r.y : r.x)
 const alongAt = (r: RackPlacement, size: RackModuleSize, frame: number) => startOf(r) + (frameCenters(r, size)[frame] ?? 0)
 const point = (r: RackPlacement, along: number, across: number): PlanPoint => (r.orientation === 'x' ? { x: along, y: across } : { x: across, y: along })
+/** Hacia dónde queda el lado `side` de un rack (cruzando el pasillo). */
+const acrossDir = (r: RackPlacement, side: -1 | 1): PlanPoint => (r.orientation === 'x' ? { x: 0, y: side } : { x: side, y: 0 })
 
 export interface BraceTarget { rack: string; frame: number; gap: number; side: -1 | 1 }
 
 /** Los racks de enfrente de un pórtico (uno por lado, el más cercano), a no más de `maxGap` de pasillo. */
-export function braceTargets(racks: RackPlacement[], id: string, frame: number, size: RackModuleSize, maxGap = 8000): BraceTarget[] {
+export function braceTargets(racks: RackPlacement[], id: string, frame: number, size: RackModuleSize, maxGap = BRACE_MAX_GAP): BraceTarget[] {
   const r = racks.find((x) => x.id === id)
   if (!r || frame < 0 || frame > r.modules) return []
   const X = alongAt(r, size, frame)
@@ -38,10 +45,31 @@ export function braceTargets(racks: RackPlacement[], id: string, frame: number, 
   return [...best.values()].sort((a, b) => a.gap - b.gap)
 }
 
-/** Dónde arranca y termina un arriostre en el plano (en el borde de cada rack, del lado del pasillo). Null si ya no existe alguno de los dos. */
-export function braceEnds(racks: RackPlacement[], br: PlanBrace, size: RackModuleSize): { a: PlanPoint; b: PlanPoint; length: number } | null {
-  const ra = racks.find((x) => x.id === br.a.rack), rb = racks.find((x) => x.id === br.b.rack)
-  if (!ra || !rb || ra.orientation !== rb.orientation || br.a.frame > ra.modules || br.b.frame > rb.modules) return null
+/**
+ * La pared que un pórtico tiene enfrente del lado `side` (cruzando el pasillo), si está a no más de
+ * `maxGap`: cuánto hay desde el borde del rack hasta su cara. Null si no hay pared de ese lado.
+ */
+export function braceWallTarget(plan: Plan, racks: RackPlacement[], id: string, frame: number, size: RackModuleSize, side: -1 | 1, maxGap = BRACE_MAX_GAP): { gap: number; side: -1 | 1 } | null {
+  const r = racks.find((x) => x.id === id)
+  if (!r || frame < 0 || frame > r.modules || plan.outline.points.length < 3) return null
+  const from = point(r, alongAt(r, size, frame), side === 1 ? acrossOf(r) + r.depth : acrossOf(r))
+  const gap = wallGap(plan, from, acrossDir(r, side))
+  return Number.isFinite(gap) && gap >= 0 && gap <= maxGap ? { gap: Math.round(gap), side } : null
+}
+
+/** Dónde arranca y termina un arriostre en el plano (en el borde de cada rack, del lado del pasillo; o en la cara de la pared). Null si ya no existe alguna de las dos puntas. */
+export function braceEnds(plan: Plan, racks: RackPlacement[], br: PlanBrace, size: RackModuleSize): { a: PlanPoint; b: PlanPoint; length: number } | null {
+  const ra = racks.find((x) => x.id === br.a.rack)
+  if (!ra || br.a.frame > ra.modules) return null
+  if (isWallEnd(br.b)) {
+    const t = braceWallTarget(plan, racks, ra.id, br.a.frame, size, br.b.wall)
+    if (!t) return null
+    const a = point(ra, alongAt(ra, size, br.a.frame), br.b.wall === 1 ? acrossOf(ra) + ra.depth : acrossOf(ra))
+    const d = acrossDir(ra, br.b.wall)
+    return { a, b: { x: a.x + d.x * t.gap, y: a.y + d.y * t.gap }, length: t.gap }
+  }
+  const rb = racks.find((x) => x.id === (br.b as BraceRackEnd).rack)
+  if (!rb || ra.orientation !== rb.orientation || br.b.frame > rb.modules) return null
   const up = acrossOf(rb) >= acrossOf(ra) + ra.depth
   const ea = up ? acrossOf(ra) + ra.depth : acrossOf(ra), eb = up ? acrossOf(rb) : acrossOf(rb) + rb.depth
   const a = point(ra, alongAt(ra, size, br.a.frame), ea), b = point(rb, alongAt(rb, size, br.b.frame), eb)
@@ -54,14 +82,18 @@ export function frameTop(r: PlacedRack, frame: number): number {
   return cols.length ? Math.max(...cols) : r.structure.config.height
 }
 
-/** Los arriostres que siguen valiendo, con sus puntas, su largo y su altura (la columna más baja de las dos). */
-export function braceLines(plan: Plan, racks: PlacedRack[], size: RackModuleSize): { brace: PlanBrace; a: PlanPoint; b: PlanPoint; length: number; height: number }[] {
+/** Los arriostres que siguen valiendo, con sus puntas, su largo, si van a la pared y su altura (la columna más baja de las dos, o la del pórtico si va a la pared). */
+export interface BraceLine { brace: PlanBrace; a: PlanPoint; b: PlanPoint; length: number; height: number; toWall: boolean }
+export function braceLines(plan: Plan, racks: PlacedRack[], size: RackModuleSize): BraceLine[] {
   const placements = racks.map((r) => r.placement)
-  return (plan.braces ?? []).flatMap((brace) => {
-    const ends = braceEnds(placements, brace, size)
-    const ra = racks.find((r) => r.placement.id === brace.a.rack), rb = racks.find((r) => r.placement.id === brace.b.rack)
-    if (!ends || !ra || !rb) return []
-    return [{ brace, ...ends, height: Math.min(frameTop(ra, brace.a.frame), frameTop(rb, brace.b.frame)) }]
+  return (plan.braces ?? []).flatMap((brace): BraceLine[] => {
+    const ends = braceEnds(plan, placements, brace, size)
+    const ra = racks.find((r) => r.placement.id === brace.a.rack)
+    if (!ends || !ra) return []
+    if (isWallEnd(brace.b)) return [{ brace, ...ends, height: frameTop(ra, brace.a.frame), toWall: true }]
+    const rb = racks.find((r) => r.placement.id === (brace.b as BraceRackEnd).rack)
+    if (!rb) return []
+    return [{ brace, ...ends, height: Math.min(frameTop(ra, brace.a.frame), frameTop(rb, brace.b.frame)), toWall: false }]
   })
 }
 
@@ -85,20 +117,21 @@ export function raiseFrame(q: RackPlacement, f: number, h: number): RackPlacemen
 /** Altura a la que se suben las columnas para un arriostre: 30 cm por encima de la carga más alta, redondeada a 10 cm. */
 export const braceHeightFor = (loadTop: number) => Math.ceil((loadTop + 300) / 100) * 100
 
-/** Pone un arriostre entre dos pórticos y sube sus columnas por encima de la carga. `plan` tiene que tener los racks fijos (freezeRacks). */
-export function addBrace(plan: Plan, a: { rack: string; frame: number }, b: { rack: string; frame: number }, loadTop: (id: string) => number, id: string): Plan {
-  const need = braceHeightFor(Math.max(loadTop(a.rack), loadTop(b.rack)))
-  const racks = (plan.racks ?? []).map((q) => (q.id === a.rack ? raiseFrame(q, a.frame, need) : q.id === b.rack ? raiseFrame(q, b.frame, need) : q))
+/** Pone un arriostre desde un pórtico hasta otro (o hasta la pared) y sube sus columnas por encima de la carga. `plan` tiene que tener los racks fijos (freezeRacks). */
+export function addBrace(plan: Plan, a: BraceRackEnd, b: BraceRackEnd | BraceWallEnd, loadTop: (id: string) => number, id: string): Plan {
+  const need = braceHeightFor(Math.max(loadTop(a.rack), isWallEnd(b) ? 0 : loadTop(b.rack)))
+  const racks = (plan.racks ?? []).map((q) => (q.id === a.rack ? raiseFrame(q, a.frame, need) : !isWallEnd(b) && q.id === b.rack ? raiseFrame(q, b.frame, need) : q))
   return { ...plan, racks, braces: [...(plan.braces ?? []), { id, a, b }] }
 }
 
 /**
  * Herramienta "Arriostre": se toca un rack del lado del pasillo, a la altura del pórtico. Se pone un
- * arriostre desde el pórtico más cercano hasta el rack de enfrente de ese lado (y se suben las
- * columnas); si ahí ya había uno, se saca. `plan` tiene que tener los racks fijos (freezeRacks).
+ * arriostre desde el pórtico más cercano hasta el rack de enfrente de ese lado (o hasta la pared, si
+ * de ese lado no hay rack) y se suben las columnas; si ahí ya había uno, se saca. `plan` tiene que
+ * tener los racks fijos (freezeRacks).
  */
 export function toggleBraceAt(plan: Plan, size: RackModuleSize, at: PlanPoint, loadTop: (id: string) => number, newBraceId: string):
-  { plan: Plan; result: 'added' | 'removed' | 'none'; reason?: string } {
+  { plan: Plan; result: 'added' | 'removed' | 'none'; reason?: string; toWall?: boolean } {
   const racks = plan.racks ?? []
   const r = racks.find((q) => { const x0 = q.orientation === 'x' ? q.x : q.y, y0 = acrossOf(q); const al = q.orientation === 'x' ? at.x : at.y, ac = q.orientation === 'x' ? at.y : at.x; return al >= x0 - 100 && al <= x0 + q.length + 100 && ac >= y0 - 100 && ac <= y0 + q.depth + 100 })
   if (!r) return { plan, result: 'none', reason: 'Tocá un rack.' }
@@ -107,11 +140,15 @@ export function toggleBraceAt(plan: Plan, size: RackModuleSize, at: PlanPoint, l
   const frame = centers.reduce((k, c, i) => (Math.abs(c - along) < Math.abs(centers[k] - along) ? i : k), 0)
   const side: 1 | -1 = across >= acrossOf(r) + r.depth / 2 ? 1 : -1
   const sideOf = (other: string) => { const o = racks.find((q) => q.id === other); return o && acrossOf(o) >= acrossOf(r) + r.depth ? 1 : -1 }
-  // si en ese pórtico ya hay un arriostre hacia ese lado, se saca
-  const here = (plan.braces ?? []).find((b) => (b.a.rack === r.id && b.a.frame === frame && sideOf(b.b.rack) === side) || (b.b.rack === r.id && b.b.frame === frame && sideOf(b.a.rack) === side))
+  // si en ese pórtico ya hay un arriostre hacia ese lado (a un rack o a la pared), se saca
+  const here = (plan.braces ?? []).find((b) => (b.a.rack === r.id && b.a.frame === frame && (isWallEnd(b.b) ? b.b.wall === side : sideOf(b.b.rack) === side))
+    || (!isWallEnd(b.b) && b.b.rack === r.id && b.b.frame === frame && sideOf(b.a.rack) === side))
   if (here) return { plan: dropBraces(plan, [here.id]), result: 'removed' }
   const targets = braceTargets(racks, r.id, frame, size)
-  const t = targets.find((x) => x.side === side) ?? (targets.length === 1 ? targets[0] : undefined)
-  if (!t) return { plan, result: 'none', reason: 'De ese lado no hay un rack enfrente (cruzando un pasillo).' }
-  return { plan: addBrace(plan, { rack: r.id, frame }, { rack: t.rack, frame: t.frame }, loadTop, newBraceId), result: 'added' }
+  const t = targets.find((x) => x.side === side)
+  if (t) return { plan: addBrace(plan, { rack: r.id, frame }, { rack: t.rack, frame: t.frame }, loadTop, newBraceId), result: 'added' }
+  const w = braceWallTarget(plan, racks, r.id, frame, size, side)
+  if (w) return { plan: addBrace(plan, { rack: r.id, frame }, { wall: side }, loadTop, newBraceId), result: 'added', toWall: true }
+  if (targets.length === 1) return { plan: addBrace(plan, { rack: r.id, frame }, { rack: targets[0].rack, frame: targets[0].frame }, loadTop, newBraceId), result: 'added' }
+  return { plan, result: 'none', reason: `De ese lado no hay un rack enfrente ni una pared a menos de ${BRACE_MAX_GAP / 1000} m.` }
 }

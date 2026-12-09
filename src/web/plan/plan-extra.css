@@ -145,3 +145,7 @@
 .dim-menu__row--all { font-weight: 700; border-bottom: 1px solid var(--line); padding-bottom: 7px; margin-bottom: 3px; }
 .dim-menu__row input { margin: 0; }
 .dim-menu__pop .muted { margin: 4px 0 0; }
+
+/* conector a pared: cómo le queda a este rack (en rojo suave si no llega) */
+.wall-tie-note { margin-top: 6px; padding: 6px 8px; border-left: 3px solid var(--line, #d7d7d7); }
+.wall-tie-note--off { border-left-color: var(--red, #c62828); }
