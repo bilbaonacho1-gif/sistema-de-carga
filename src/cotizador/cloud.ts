@@ -30,7 +30,14 @@ export interface AdminUser {
   id: string; username: string; full_name: string; role: Role; status: 'pending' | 'active' | 'blocked'
   note: string | null; created_at: string; last_login: string | null; must_change: boolean; projects: number
 }
-export interface ProjectInfo { id: string; name: string; share_code: string | null; view_code: string | null; created_at: string; updated_at: string }
+export interface ProjectInfo {
+  id: string; name: string; subtitle: string | null; comment: string | null
+  /** De quién es (quien lo creó) y si es del usuario que está adentro. */
+  owner_id: string; owner: string; owner_user: string; mine: boolean
+  /** Quién lo guardó por última vez (si se sabe). */
+  updated_by: string | null
+  share_code: string | null; view_code: string | null; created_at: string; updated_at: string
+}
 
 export const ROLES: { id: Role; name: string; what: string }[] = [
   { id: 'viewer', name: 'Solo ver', what: 'Entra y abre proyectos que le comparten con un código. No guarda proyectos propios.' },
@@ -156,15 +163,17 @@ export const adminCreate = (name: string, user: string, pass: string, role: Role
 
 export const listProjects = async () => (await rpc<{ projects: ProjectInfo[] }>('sdc_projects', { p_token: token() })).projects
 export const getProject = async (id: string) =>
-  (await rpc<{ project: { id: string; name: string; data: unknown; share_code: string | null; updated_at: string } }>('sdc_project_get', { p_token: token(), p_id: id })).project
-export const saveProject = (id: string | null, name: string, data: unknown) =>
-  rpc<{ id: string; updated_at: string }>('sdc_project_save', { p_token: token(), p_id: id, p_name: name, p_data: data })
-export const renameProject = (id: string, name: string) => rpc('sdc_project_rename', { p_token: token(), p_id: id, p_name: name })
+  (await rpc<{ project: { id: string; name: string; subtitle: string | null; comment: string | null; owner: string; mine: boolean; data: unknown; share_code: string | null; updated_at: string } }>('sdc_project_get', { p_token: token(), p_id: id })).project
+export const saveProject = (id: string | null, name: string, data: unknown, subtitle?: string) =>
+  rpc<{ id: string; updated_at: string }>('sdc_project_save', { p_token: token(), p_id: id, p_name: name, p_data: data, p_subtitle: subtitle ?? null })
+/** Nombre, segundo nombre y comentario de un proyecto (de cualquiera: los proyectos son de todos). */
+export const editProject = (id: string, info: { name: string; subtitle: string; comment: string }) =>
+  rpc('sdc_project_edit', { p_token: token(), p_id: id, p_name: info.name, p_subtitle: info.subtitle, p_comment: info.comment })
 export const deleteProject = (id: string) => rpc('sdc_project_delete', { p_token: token(), p_id: id })
 export const shareProject = async (id: string, on: boolean) =>
   (await rpc<{ share_code: string | null }>('sdc_project_share', { p_token: token(), p_id: id, p_on: on })).share_code
 export const openShared = async (code: string) =>
-  (await rpc<{ project: { name: string; data: unknown; updated_at: string; owner: string; mine: boolean; id: string | null } }>('sdc_project_shared', { p_token: token(), p_code: code })).project
+  (await rpc<{ project: { name: string; subtitle: string | null; data: unknown; updated_at: string; owner: string; mine: boolean; id: string } }>('sdc_project_shared', { p_token: token(), p_code: code })).project
 
 /* ------------------------------ Módulos guardados ------------------------------ */
 

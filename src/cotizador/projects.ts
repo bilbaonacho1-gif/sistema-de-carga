@@ -1,7 +1,8 @@
 /**
- * PROYECTOS de cada usuario: lo que se está armando (plano, racks, distribución y piezas) se guarda
- * en el servidor con un nombre, para dejarlo, empezar otro y después seguir con el mismo. Con un
- * proyecto abierto, los cambios se guardan solos a los pocos segundos.
+ * PROYECTOS: lo que se está armando (plano, racks, distribución y piezas) se guarda en el servidor
+ * con un nombre, para dejarlo, empezar otro y después seguir con el mismo. Los proyectos son de
+ * todos: cualquiera que edite abre y sigue el de otro. Con un proyecto abierto, los cambios se
+ * guardan solos a los pocos segundos.
  */
 import { clearDesignerHistory } from '../web/pages/designer/designerHistory'
 import { useCalco } from '../web/plan/calco'
@@ -21,9 +22,9 @@ import { canEdit, CloudError, getProject, openShared, saveProject, useAuth } fro
 interface Snapshot { v: 1; plan: Plan; layout: typeof DEFAULT_LAYOUT; config: RackConfiguration }
 
 interface ProjectState {
-  /** El proyecto propio que está abierto (lo que se cambia se guarda en él). */
-  current: { id: string; name: string } | null
-  /** Se está viendo una copia de un proyecto que compartió otro. */
+  /** El proyecto que está abierto (lo que se cambia se guarda en él). Si es de otro, dice de quién. */
+  current: { id: string; name: string; subtitle?: string | null; owner?: string | null } | null
+  /** Se está mirando (sin poder guardar) un proyecto que compartió otro. */
   shared: { name: string; owner: string } | null
   status: 'saved' | 'dirty' | 'saving' | 'error'
   error: string | null
@@ -109,11 +110,11 @@ export async function saveNow(): Promise<boolean> {
 }
 
 /** Guarda lo que hay en pantalla como un proyecto nuevo y lo deja abierto. */
-export async function saveAsNew(name: string): Promise<void> {
+export async function saveAsNew(name: string, subtitle = ''): Promise<void> {
   const snap = snapshot()
-  const r = await saveProject(null, name, snap)
+  const r = await saveProject(null, name, snap, subtitle)
   lastSaved = JSON.stringify(snap)
-  useProject.setState({ current: { id: r.id, name: name.trim() }, shared: null, status: 'saved', error: null })
+  useProject.setState({ current: { id: r.id, name: name.trim(), subtitle: subtitle.trim() || null, owner: null }, shared: null, status: 'saved', error: null })
 }
 
 /**
@@ -213,28 +214,29 @@ export function leaveUser() {
   useProject.setState({ owner: null })
 }
 
-/** Empieza un proyecto vacío con ese nombre. */
-export async function startNew(name: string): Promise<void> {
+/** Empieza un proyecto vacío con ese nombre (y, si se quiere, un segundo nombre). */
+export async function startNew(name: string, subtitle = ''): Promise<void> {
   clearWork()
-  await saveAsNew(name)
+  await saveAsNew(name, subtitle)
 }
 
-/** Abre un proyecto propio. */
+/** Abre un proyecto (propio o de otro: se sigue en el mismo). Quien es de "solo ver" lo mira sin guardar. */
 export async function openProject(id: string): Promise<void> {
   const p = await getProject(id)
   const other = useProject.getState().current?.id !== p.id
   if (!apply(p.data)) throw new CloudError('dato', 'Ese proyecto está dañado y no se puede abrir.')
   // otro proyecto: la vista arranca limpia (capas, paneles…), no como quedó en el anterior
   if (other) resetWorkspace()
-  useProject.setState({ current: { id: p.id, name: p.name }, shared: null, status: 'saved', error: null })
+  if (canEdit(useAuth.getState().user)) useProject.setState({ current: { id: p.id, name: p.name, subtitle: p.subtitle, owner: p.mine ? null : p.owner }, shared: null, status: 'saved', error: null })
+  else useProject.setState({ current: null, shared: { name: p.name, owner: p.owner }, status: 'saved', error: null })
 }
 
-/** Abre con su código un proyecto que compartió otro (queda como copia: no cambia el original). */
+/** Abre con su código un proyecto que compartió otro: quien edita lo sigue en el mismo proyecto; quien sólo ve, lo mira. */
 export async function openByCode(code: string): Promise<{ name: string; owner: string; mine: boolean }> {
   const p = await openShared(code)
   if (!apply(p.data)) throw new CloudError('dato', 'Ese proyecto está dañado y no se puede abrir.')
   resetWorkspace()
-  if (p.mine && p.id) useProject.setState({ current: { id: p.id, name: p.name }, shared: null, status: 'saved', error: null })
+  if (canEdit(useAuth.getState().user)) useProject.setState({ current: { id: p.id, name: p.name, subtitle: p.subtitle, owner: p.mine ? null : p.owner }, shared: null, status: 'saved', error: null })
   else useProject.setState({ current: null, shared: { name: p.name, owner: p.owner }, status: 'saved', error: null })
   return { name: p.name, owner: p.owner, mine: p.mine }
 }

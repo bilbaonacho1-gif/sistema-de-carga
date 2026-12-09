@@ -13,7 +13,7 @@ import { AdminSection } from './Admin'
 import { Assistant } from './Assistant'
 import { canEdit, CloudError, codeFrom, roleName, useAuth } from './cloud'
 import { LoginScreen, PasswordDialog } from './Login'
-import { ProjectsSection } from './Projects'
+import { fullName, ProjectsSection } from './Projects'
 import { bindUser, clearWork, hasWork, leaveUser, openByCode, requestSave, saveAsNew, saveNow, useAutosave, useProject } from './projects'
 import { DepotFlow } from './DepotFlow'
 import { Intro, useIntro } from './Intro'
@@ -112,9 +112,9 @@ function Inside() {
         </nav>
         {/* el proyecto abierto y si está guardado */}
         {(project.current || project.shared) && (
-          <button type="button" className={`cz-proj cz-proj--${project.current ? project.status : 'shared'}`} onClick={() => setSection('proyectos')} title="Ver mis proyectos">
-            <strong>{project.current?.name ?? project.shared?.name}</strong>
-            <span>{project.current ? STATUS[project.status] : `copia de ${project.shared?.owner}`}</span>
+          <button type="button" className={`cz-proj cz-proj--${project.current ? project.status : 'shared'}`} onClick={() => setSection('proyectos')} title="Ver los proyectos">
+            <strong>{project.current ? fullName(project.current) : project.shared?.name}</strong>
+            <span>{project.current ? `${project.current.owner ? `de ${project.current.owner} · ` : ''}${STATUS[project.status]}` : `de ${project.shared?.owner} · solo ver`}</span>
           </button>
         )}
         <div className="cz-top__actions">
@@ -168,7 +168,7 @@ function ResumeDialog({ onClose }: { onClose(): void }) {
       </>}>
       <p style={{ margin: 0 }}>
         {current ? <>La última vez estabas con el proyecto <strong>{current.name}</strong>. Está guardado en tu cuenta.</>
-          : shared ? <>La última vez estabas mirando <strong>{shared.name}</strong>, una copia que te compartió {shared.owner}.</>
+          : shared ? <>La última vez estabas mirando <strong>{shared.name}</strong>, de {shared.owner}.</>
           : <>Quedó un depósito armado que todavía no guardaste como proyecto.</>}
       </p>
       <p className="muted small" style={{ margin: '8px 0 0' }}>

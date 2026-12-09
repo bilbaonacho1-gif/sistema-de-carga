@@ -351,6 +351,14 @@
 
 /* link para el cliente */
 .proj__share--client { background: #eef7f0; }
+.proj__filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 280px); gap: 8px; margin: 8px 0 10px; }
+@media (max-width: 640px) { .proj__filters { grid-template-columns: 1fr; } }
+.proj__sub { font-style: normal; font-weight: 600; color: var(--ink-2); }
+.proj__owner { font-weight: 700; color: var(--ink); }
+.proj__name .proj__owner { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.proj__comment { white-space: pre-wrap; color: var(--ink-2); font-style: italic; }
+.proj__edit { display: grid; gap: 8px; }
+.proj__edit-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
 .proj__share input[readonly] { flex: 1; min-width: 180px; width: 100%; padding: 7px 10px; border: 1px dashed #2e7d4f; border-radius: 8px; background: #fff; font: 600 12.5px var(--f-mono); color: var(--ink); }
 .proj__share a.btn { text-decoration: none; }
 
