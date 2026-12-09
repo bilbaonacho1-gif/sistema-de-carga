@@ -926,7 +926,7 @@ function SaveAtEnd() {
       {current && <>
         <Button icon={Eye} onClick={sendToClient} block>Link para el cliente (solo ver)</Button>
         {link && <div className="proj__share proj__share--client">
-          <p><b>Link copiado.</b> Mandáselo al cliente: ve el plano y el 3D, se puede mover, pero no cambia ni marca nada.</p>
+          <p><b>Link copiado.</b> Mandáselo al cliente: se le abre en 3D (también puede ver el plano), se mueve, pero no cambia ni marca nada.</p>
           <input readOnly value={link} onFocus={(e) => e.target.select()} aria-label="Link para el cliente" />
         </div>}
       </>}

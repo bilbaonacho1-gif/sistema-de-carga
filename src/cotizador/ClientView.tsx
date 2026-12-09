@@ -1,6 +1,6 @@
 /**
  * LO QUE VE EL CLIENTE con su link (…?ver=CÓDIGO): el proyecto terminado, sólo para mirar. Sin
- * usuario ni contraseña. Puede pasar del plano al 3D, moverse, acercarse y recorrerlo a pie, pero
+ * usuario ni contraseña. Abre directo en 3D; puede pasar al plano, moverse, acercarse y recorrerlo a pie, pero
  * no elegir, mover, marcar ni cambiar nada (el sistema queda en modo "sólo mirar").
  */
 import { Eye } from 'lucide-react'
@@ -44,7 +44,8 @@ export function ClientView({ code }: { code: string }) {
       if (!alive) return
       if (!showForView(p.data)) { setError('Este proyecto no se puede mostrar.'); setState('error'); return }
       usePlan.getState().setViewOnly(true)
-      usePlan.setState({ flowStep: 'distribucion', section: 'deposito' })
+      // el cliente arranca viendo el depósito en 3D (el plano queda a un toque, en «Plano»)
+      usePlan.setState({ flowStep: 'distribucion', section: 'deposito', view3d: true })
       setName(p.name)
       setDate(new Date(p.updated_at).toLocaleDateString('es-AR'))
       document.title = `${p.name} · Sistemas de Carga S.A.`
