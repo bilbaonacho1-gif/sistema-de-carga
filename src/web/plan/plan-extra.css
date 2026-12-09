@@ -47,6 +47,10 @@
 /* barrita sobre lo elegido: girar, más y menos, borrar */
 .obar { position: absolute; z-index: 6; transform: translate(-50%, -100%); display: flex; align-items: center; gap: 2px; padding: 4px; background: #1f2328; border-radius: 10px; box-shadow: 0 8px 22px rgba(20, 24, 30, .28); color: #fff; white-space: nowrap; }
 .obar--below { transform: translate(-50%, 0); }
+/* la manija para correr la barra a donde uno quiera (queda ahí para lo próximo que se elija) */
+.obar__grip { display: grid; place-items: center; width: 18px; height: 30px; margin-right: 2px; border: 0; border-radius: 7px; background: transparent; color: #8b929a; cursor: grab; touch-action: none; }
+.obar__grip:hover { background: rgba(255, 255, 255, .14); color: #fff; }
+.obar--moved .obar__grip { color: #ffd23f; }
 .obar__b { display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 7px; background: transparent; color: #fff; cursor: pointer; }
 .obar__b:hover:not(:disabled) { background: rgba(255, 255, 255, .14); }
 .obar__b:disabled { opacity: .35; cursor: default; }

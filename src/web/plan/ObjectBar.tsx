@@ -4,8 +4,10 @@
  * zonas de racks, pasillos, columnas, tabiques, textos, símbolos, cotas, racks y el depósito entero
  * (tocando una de sus paredes).
  */
-import { AlignStartHorizontal, AlignStartVertical, ClipboardCopy, Combine, Copy, Focus, Maximize, Minus, Plus, RotateCw, Scissors, SlidersHorizontal, Trash2 } from 'lucide-react'
+import { AlignStartHorizontal, AlignStartVertical, ClipboardCopy, Combine, Copy, Focus, GripVertical, Maximize, Minus, Plus, RotateCw, Scissors, SlidersHorizontal, Trash2 } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { create } from 'zustand'
+import { createJSONStorage, persist } from 'zustand/middleware'
 import { addObject, objectFootprint, removeItem, removeVertex, rotateFigure, setTotal, updateObject } from '../../shared/plan/edit'
 import { placementRect, type RackModuleSize } from '../../shared/plan/layout'
 import { duplicateWithin, fitPlacement, freezeRacks, joinRacks, mapRacks, rackSelection, removeRacks, rotateRack, selectedRackIds, setRackModules, setRackPair, splitRack } from '../../shared/plan/racks'
@@ -29,6 +31,19 @@ export function openEditor() {
 }
 
 export type RectKind = 'zone' | 'area' | 'aisle'
+
+/**
+ * Dónde dejó el usuario la barrita: un corrimiento (px) respecto de su lugar automático, arriba de
+ * lo elegido. Se arrastra de la manija; doble clic en la manija la devuelve. Se recuerda en el navegador.
+ */
+const useBarOffset = create<{ off: { x: number; y: number } | null; set(off: { x: number; y: number } | null): void }>()(persist((set) => ({
+  off: null,
+  set: (off) => set({ off }),
+}), { name: 'sdc-barra', storage: createJSONStorage(() => ({
+  getItem: (k) => { try { return localStorage.getItem(k) } catch { return null } },
+  setItem: (k, v) => { try { localStorage.setItem(k, v) } catch { /* sin memoria */ } },
+  removeItem: (k) => { try { localStorage.removeItem(k) } catch { /* sin memoria */ } },
+})) }))
 
 /** Cambia una zona libre, una zona de racks o un pasillo. */
 export function patchRect(pl: Plan, kind: RectKind, id: string, fn: (r: Rect) => Rect): Plan {
@@ -58,6 +73,19 @@ const Step = ({ label, value, onMinus, onPlus, minusOff, plusOff }: { label: str
 
 export function ObjectBar({ vb, size, layer, onFit, reserveRight = 0 }: Props & { reserveRight?: number }) {
   const { plan, selection, commit, select, layout, isolate, setIsolate, setClipRacks, setTool } = usePlan()
+  const off = useBarOffset((s) => s.off)
+  /** Arrastrar la manija: la barra se corre y queda ahí (también para las próximas cosas que se elijan). */
+  const grab = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0) return
+    e.preventDefault(); e.stopPropagation()
+    const start = useBarOffset.getState().off ?? { x: 0, y: 0 }
+    const ox = e.clientX, oy = e.clientY
+    const move = (ev: PointerEvent) => useBarOffset.getState().set({ x: Math.round(start.x + ev.clientX - ox), y: Math.round(start.y + ev.clientY - oy) })
+    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); document.body.classList.remove('dock-dragging') }
+    document.body.classList.add('dock-dragging')
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
   /** Copiar: lo elegido queda pegado al mouse y se pega con un clic donde se quiera (como Ctrl+C y Ctrl+V). */
   const copyBtn = (rs: RackPlacement[]) => <button type="button" className="obar__t" title="Copiar y pegar donde toques (Ctrl+C, Ctrl+V)" onClick={() => { setClipRacks(rs); setTool('rackpaste') }}><ClipboardCopy size={14} aria-hidden /> Copiar</button>
   if (!selection) return null
@@ -276,10 +304,17 @@ export function ObjectBar({ vb, size, layer, onFit, reserveRight = 0 }: Props & 
   // (sin meterse abajo de un panel suelto a la derecha)
   const free = size.w >= 820 ? Math.max(size.w / 2, size.w - reserveRight) : size.w
   const half = Math.min(free / 2, selection.kind === 'rack' || selection.kind === 'racks' ? 380 : selection.kind === 'many' ? 260 : 170)
+  // y si el usuario la corrió, corrida (sin que se vaya del plano)
+  const left = Math.max(half, Math.min(free - half, sx)) + (off?.x ?? 0), topPx = Math.max(8, y) + (off?.y ?? 0)
+  const below = top <= 70
   return (
-    <div className={`obar${top > 70 ? '' : ' obar--below'}`} role="toolbar" aria-label="Acciones sobre lo elegido"
-      style={{ left: Math.max(half, Math.min(free - half, sx)), top: Math.max(8, y) }}
+    <div className={`obar${below ? ' obar--below' : ''}${off ? ' obar--moved' : ''}`} role="toolbar" aria-label="Acciones sobre lo elegido"
+      style={{ left: Math.max(60, Math.min(size.w - 60, left)), top: Math.max(below ? 8 : 48, Math.min(size.h - (below ? 48 : 8), topPx)) }}
       onPointerDown={(e) => e.stopPropagation()}>
+      <button type="button" className="obar__grip" onPointerDown={grab} onDoubleClick={() => useBarOffset.getState().set(null)}
+        title={off ? 'Arrastrá para mover la barra · doble clic la devuelve arriba de lo elegido' : 'Arrastrá para mover la barra a donde quieras'} aria-label="Mover la barra">
+        <GripVertical size={14} aria-hidden />
+      </button>
       {body}
     </div>
   )
