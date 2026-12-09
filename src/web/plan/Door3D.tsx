@@ -183,7 +183,17 @@ export function Door3D({ width, height, thickness, color, selected = false }: { 
  * 1,01 × 2,069, con 5 cm de espesor y los picaportes; el marco va corrido en X respecto de la hoja.
  */
 const PUERTA = { width: 1.01, height: 2.069, leafX: 0.009, frameX: -1.349 }
-const PUERTA_FRAME = new THREE.MeshStandardMaterial({ color: '#2a2d32', roughness: 0.6, metalness: 0.4 })
+/**
+ * El marco: del color de la hoja, un poco más oscuro y mate. (Era un gris casi negro y metálico: con la
+ * sombra encima se veía negro y con los dientes del mapa de sombras en los bordes.)
+ */
+const frameMats = new Map<string, THREE.MeshStandardMaterial>()
+function frameMaterial(color?: string): THREE.MeshStandardMaterial {
+  const key = color ?? ''
+  let mt = frameMats.get(key)
+  if (!mt) { mt = new THREE.MeshStandardMaterial({ color: new THREE.Color(color ?? '#9a9a99').multiplyScalar(0.72), roughness: 0.75, metalness: 0 }); frameMats.set(key, mt) }
+  return mt
+}
 
 /**
  * La hoja y el marco del modelo, al ancho y al alto pedidos; con más de 1,5 m, dos hojas. La pared no
@@ -211,12 +221,12 @@ function PuertaLeaf({ width, height, thickness, color, selected }: { width: numb
         // frente mira a -Z; girado 180° (la cara de +Z) mira a +Z. En las dos, hacia afuera de la pared.
         <group key={side} position={[0, 0, side * wallHalf]} rotation-y={side === 1 ? Math.PI : 0}>
           <group rotation-x={-Math.PI / 2}>
-            {marco && <mesh geometry={marco} material={selected ? SELECTED : PUERTA_FRAME} position={[-PUERTA.frameX * (width / PUERTA.width), 0, 0]} scale={[width / PUERTA.width, 1, sy]} castShadow receiveShadow />}
+            {marco && <mesh geometry={marco} material={selected ? SELECTED : frameMaterial(color)} position={[-PUERTA.frameX * (width / PUERTA.width), 0, 0]} scale={[width / PUERTA.width, 1, sy]} castShadow />}
             {Array.from({ length: leaves }, (_, k) => {
               const sx = lw / PUERTA.width
               const cx = -width / 2 + lw * (k + 0.5)
               // la segunda hoja va espejada (el picaporte al medio); 6 mm más afuera que el marco, para que no se pisen
-              return <mesh key={k} geometry={hoja} material={mat} position={[cx - PUERTA.leafX * sx * (k ? -1 : 1), 0, -0.006]} scale={[k ? -sx : sx, 1, sy]} castShadow receiveShadow />
+              return <mesh key={k} geometry={hoja} material={mat} position={[cx - PUERTA.leafX * sx * (k ? -1 : 1), 0, -0.006]} scale={[k ? -sx : sx, 1, sy]} castShadow />
             })}
           </group>
         </group>
@@ -231,8 +241,8 @@ function PuertaSimple({ width, height, thickness, color, selected }: { width: nu
   const j = 0.05
   return (
     <group>
-      {[-1, 1].map((k) => <mesh key={k} material={PUERTA_FRAME} position={[k * (width / 2 - j / 2), height / 2, 0]}><boxGeometry args={[j, height, thickness * 1.1]} /></mesh>)}
-      <mesh material={PUERTA_FRAME} position={[0, height - j / 2, 0]}><boxGeometry args={[width, j, thickness * 1.1]} /></mesh>
+      {[-1, 1].map((k) => <mesh key={k} material={frameMaterial(color)} position={[k * (width / 2 - j / 2), height / 2, 0]}><boxGeometry args={[j, height, thickness * 1.1]} /></mesh>)}
+      <mesh material={frameMaterial(color)} position={[0, height - j / 2, 0]}><boxGeometry args={[width, j, thickness * 1.1]} /></mesh>
       <mesh material={mat} position={[0, (height - j) / 2, 0]} castShadow><boxGeometry args={[width - 2 * j, height - j, thickness / 1.4 + 0.06]} /></mesh>
     </group>
   )

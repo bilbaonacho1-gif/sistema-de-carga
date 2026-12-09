@@ -42,6 +42,22 @@ import { useDock } from '../components/dock'
 const m = (mm: number) => mm / 1000
 const RED = '#be1e30'
 
+/** Paredes, tabiques y piso con el color elegido en «Datos del depósito» (un material por color, compartido). */
+const tinted = new Map<string, THREE.MeshStandardMaterial>()
+function surfaceMaterial(kind: 'wall' | 'inner' | 'floor', color?: string): THREE.Material {
+  if (!color) return MAT[kind]
+  const key = `${kind}|${color}`
+  let mt = tinted.get(key)
+  if (!mt) {
+    const c = new THREE.Color(color)
+    // los tabiques, un poco más oscuros que las paredes (como ahora), para que se distingan
+    if (kind === 'inner') c.multiplyScalar(0.9)
+    mt = new THREE.MeshStandardMaterial({ color: c, roughness: kind === 'floor' ? 1 : 0.9, side: kind === 'wall' ? THREE.DoubleSide : THREE.FrontSide })
+    tinted.set(key, mt)
+  }
+  return mt
+}
+
 const MAT = {
   wall: new THREE.MeshStandardMaterial({ color: '#d9dce0', roughness: 0.9, side: THREE.DoubleSide }),
   column: new THREE.MeshStandardMaterial({ color: '#7d838a', roughness: 0.7 }),
@@ -706,7 +722,7 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
 
   return (
     <>
-      <mesh geometry={floor} material={MAT.floor} rotation-x={-Math.PI / 2} position={[0, 0.001, 0]} receiveShadow
+      <mesh geometry={floor} material={surfaceMaterial('floor', plan.floorColor)} rotation-x={-Math.PI / 2} position={[0, 0.001, 0]} receiveShadow
         onClick={(e) => {
           // un clic (sin arrastrar) en el piso: a pie, caminar hasta ahí; con la herramienta de figuras, poner una
           if (e.delta > 4) return
@@ -767,7 +783,7 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
       {/* paredes del contorno (viendo un rack solo, no están: taparían el rack) */}
       {shown === racks && !hidden.paredes && [...wallMeshes].map(([i, g]) => (
         // tocando una pared (sin arrastrar) se elige, para cambiarle el alto
-        <mesh key={`pared${i}`} geometry={g} material={isSel('edge', i) ? MAT.selected : MAT.wall} castShadow
+        <mesh key={`pared${i}`} geometry={g} material={isSel('edge', i) ? MAT.selected : surfaceMaterial('wall', plan.wallColor)} castShadow
           onClick={(e: ThreeEvent<MouseEvent>) => {
             const s = usePlan.getState()
             if (e.delta > 6 || s.walk || s.viewOnly || placingNow()) return
@@ -835,7 +851,7 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
         const h = Math.min(plan.wallHeight > 0 ? plan.wallHeight : Infinity, w.height ?? 3000)
         if (h <= 0) return null
         return (
-          <mesh key={w.id} material={isSel('wall', w.id) ? MAT.selected : MAT.inner} position={[m((w.a.x + w.b.x) / 2), m(h) / 2, m((w.a.y + w.b.y) / 2)]}
+          <mesh key={w.id} material={isSel('wall', w.id) ? MAT.selected : surfaceMaterial('inner', plan.wallColor)} position={[m((w.a.x + w.b.x) / 2), m(h) / 2, m((w.a.y + w.b.y) / 2)]}
             rotation-y={-Math.atan2(w.b.y - w.a.y, w.b.x - w.a.x)} castShadow receiveShadow
             {...drag({ kind: 'wall', id: w.id }, (dx, dy, free) => live((pl) => ({
               ...pl, walls: pl.walls.map((x) => {

@@ -8,7 +8,7 @@ import { AlignCenter, AlignLeft, AlignRight, Bold, Italic, Underline, Box, Circl
 import { useState, type ReactNode } from 'react'
 import { columnGrid, hideDim, itemsOutside, removeItem, removeOutside, removeVertex, rotateAisle, setEdgeHeight, setEdgeLength, setSag, splitEdge, updateObject, updateRect } from '../../shared/plan/edit'
 import { arcOf, edgeHeight, edgeLength, edges, planArea, planPerimeter, rectanglePlan } from '../../shared/plan/geometry'
-import { fontCss, TEXT_COLORS, TEXT_FONTS, type ObjectShape, type PickItem, type Plan, type PlanText, type RackPlacement } from '../../shared/plan/types'
+import { FLOOR_COLORS, fontCss, TEXT_COLORS, TEXT_FONTS, WALL_COLORS, type ObjectShape, type PickItem, type Plan, type PlanText, type RackPlacement } from '../../shared/plan/types'
 import { describeItems, removeItems, selectionOf } from '../../shared/plan/selection'
 import { OBJECT_COLORS } from '../../shared/rack/technicalSpecs'
 import { NumberStepper, Switch } from '../components/fields'
@@ -148,10 +148,34 @@ export function PlanDepotData() {
       <EdgeHeights />
       <NumberStepper label="Espesor de las paredes" meters value={plan.wallThickness} min={100} max={600} step={10}
         onChange={(wallThickness) => commit((p) => ({ ...p, wallThickness }))} />
+      {/* los colores del 3D: paredes (y tabiques) y piso */}
+      {plan.outline.points.length >= 3 && <>
+        <SurfaceColor label="Color de las paredes (en el 3D)" colors={WALL_COLORS} value={plan.wallColor} onChange={(wallColor) => commit((p) => ({ ...p, wallColor }))} />
+        <SurfaceColor label="Color del piso (en el 3D)" colors={FLOOR_COLORS} value={plan.floorColor} onChange={(floorColor) => commit((p) => ({ ...p, floorColor }))} />
+      </>}
 
       <QuickStart />
       <ColumnGrid />
     </>
+  )
+}
+
+/** Una fila de colores para una superficie del 3D. El primero de la lista es "como viene" (sin color guardado). */
+function SurfaceColor({ label, colors, value, onChange }: { label: string; colors: { id: string; name: string; hex: string }[]; value?: string; onChange(hex: string | undefined): void }) {
+  return (
+    <div className="field">
+      <span className="field__label">{label}</span>
+      <div className="swatches" role="radiogroup" aria-label={label}>
+        {colors.map((c, i) => {
+          const on = i === 0 ? !value || value === c.hex : value === c.hex
+          return (
+            <button key={c.id} type="button" role="radio" aria-checked={on} className={`swatch swatch--dot${on ? ' is-on' : ''}`} title={c.name} aria-label={c.name} onClick={() => onChange(i === 0 ? undefined : c.hex)}>
+              <i style={{ background: c.hex }} aria-hidden />
+            </button>
+          )
+        })}
+      </div>
+    </div>
   )
 }
 

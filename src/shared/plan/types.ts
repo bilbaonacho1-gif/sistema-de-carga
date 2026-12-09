@@ -215,11 +215,43 @@ export interface ModulePieces {
   noFloor?: boolean
 }
 
+/** Colores para las paredes (y los tabiques) en el 3D. El primero es el de siempre (sin color elegido). */
+export const WALL_COLORS: { id: string; name: string; hex: string }[] = [
+  { id: 'default', name: 'Como viene (gris claro)', hex: '#d9dce0' },
+  { id: 'blanco', name: 'Blanco', hex: '#f2f2ef' },
+  { id: 'crema', name: 'Crema', hex: '#e9dfc6' },
+  { id: 'celeste', name: 'Celeste', hex: '#c9dbe8' },
+  { id: 'verde', name: 'Verde claro', hex: '#cfe0cc' },
+  { id: 'amarillo', name: 'Amarillo', hex: '#efd98a' },
+  { id: 'gris', name: 'Gris', hex: '#a7adb4' },
+  { id: 'chapa', name: 'Chapa', hex: '#8e9aa6' },
+  { id: 'ladrillo', name: 'Ladrillo', hex: '#b5654a' },
+  { id: 'azul', name: 'Azul', hex: '#4f6d8f' },
+  { id: 'antracita', name: 'Antracita', hex: '#4a5058' },
+]
+/** Colores para el piso en el 3D. El primero es el de siempre. */
+export const FLOOR_COLORS: { id: string; name: string; hex: string }[] = [
+  { id: 'default', name: 'Como viene (hormigón claro)', hex: '#f7f7f5' },
+  { id: 'hormigon', name: 'Hormigón', hex: '#c9cbcc' },
+  { id: 'gris', name: 'Gris oscuro', hex: '#7d8287' },
+  { id: 'verde', name: 'Verde epoxi', hex: '#3f7a58' },
+  { id: 'azul', name: 'Azul epoxi', hex: '#3f6b8a' },
+  { id: 'rojo', name: 'Rojo epoxi', hex: '#9a3a30' },
+  { id: 'amarillo', name: 'Amarillo', hex: '#d9b545' },
+  { id: 'beige', name: 'Beige', hex: '#d8c9a8' },
+  { id: 'madera', name: 'Madera', hex: '#b08a5a' },
+  { id: 'negro', name: 'Negro', hex: '#2e3236' },
+]
+
 export interface Plan {
   outline: PlanOutline
   /** Alto de las paredes del contorno (mm). 0 = sin paredes: el depósito se ve abierto desde cualquier lado. */
   wallHeight: number
   wallThickness: number
+  /** Color de las paredes y los tabiques en el 3D (uno de WALL_COLORS). Sin esto, gris claro. */
+  wallColor?: string
+  /** Color del piso en el 3D (uno de FLOOR_COLORS). Sin esto, hormigón claro. */
+  floorColor?: string
   columns: PlanColumn[]
   walls: PlanWall[]
   doors: PlanDoor[]
