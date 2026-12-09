@@ -20,7 +20,7 @@ import { metros } from '../../shared/units'
 import { DEFAULT_DOOR_COLOR, DOOR_COLORS, DOOR_DEFAULTS, doorEdge, doorKind, doorWall } from '../../shared/plan/doors'
 
 export const TOOLS: { id: PlanTool; label: string; icon: LucideIcon; help: string }[] = [
-  { id: 'select', label: 'Seleccionar', icon: MousePointer2, help: 'Arrastrá los puntos rojos para mover las esquinas. Tocá una pared para escribir su largo o curvarla (arrastrando su manija del medio). Doble clic en una pared agrega un punto. Arrastrá el fondo para moverte y usá la rueda para acercar.' },
+  { id: 'select', label: 'Seleccionar', icon: MousePointer2, help: 'Arrastrá los puntos rojos para mover las esquinas (con Shift apretado se mueven derecho, sólo en horizontal o sólo en vertical). Tocá una pared para escribir su largo o curvarla (arrastrando su manija del medio). Doble clic en una pared agrega un punto. Arrastrá el fondo para moverte y usá la rueda para acercar.' },
   { id: 'outline', label: 'Dibujar contorno', icon: PenLine, help: 'Hacé clic en la primera esquina. Después escribí el largo de cada pared (ej. 40) y Enter: va hacia donde apunta el mouse. También podés hacer clic en cada esquina. Para cerrar, tocá el primer punto o Enter. Con Shift apretado la línea queda derecha (horizontal o vertical). Esc cancela.' },
   { id: 'column', label: 'Columna', icon: Square, help: 'Clic donde va cada columna. Después la podés arrastrar o escribir su medida. Para muchas columnas iguales usá "Grilla de columnas".' },
   { id: 'wall', label: 'Tabique', icon: WallIcon, help: 'Clic donde empieza la pared interna; después clic donde termina, o escribí su largo y Enter. Sigue encadenando la siguiente desde donde terminó; Esc termina. Con Shift apretado el tabique queda derecho.' },

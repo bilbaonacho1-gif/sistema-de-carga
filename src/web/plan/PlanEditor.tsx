@@ -159,6 +159,8 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
   const selectedSet = useMemo(() => new Set(selectedRackIds(selection)), [selection])
   const [rectDraft, setRectDraft] = useState<{ kind: 'area' | 'aisle'; a: PlanPoint; b: PlanPoint } | null>(null)
   const drag = useRef<Drag | null>(null)
+  /** Dónde se agarró lo que se arrastra (con Shift, el movimiento queda derecho desde ahí). */
+  const dragOrigin = useRef<PlanPoint | null>(null)
   const pointers = useRef(new Map<number, { x: number; y: number }>())
   const pinch = useRef<{ d: number; vb: VB; mid: PlanPoint } | null>(null)
   // los racks a la vista, para copiarlos al plano en la primera edición a mano
@@ -581,6 +583,7 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
     svgRef.current!.setPointerCapture(e.pointerId)
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
     drag.current = d
+    dragOrigin.current = toPlan(e.clientX, e.clientY)
   }
 
   /**
@@ -608,10 +611,16 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
       setVb({ x: m.x - (m.x - v0.x) * k, y: m.y - (m.y - v0.y) * k, w: v0.w * k, h: v0.h * k })
       return
     }
-    const raw = toPlan(e.clientX, e.clientY)
+    let raw = toPlan(e.clientX, e.clientY)
+    const d = drag.current
+    // con Shift, lo que se arrastra (una esquina, un tabique, una columna, un rack…) se mueve derecho:
+    // sólo en horizontal o sólo en vertical desde donde se lo agarró, lo que esté más cerca del mouse
+    if (e.shiftKey && d && dragOrigin.current && d.type !== 'pan' && d.type !== 'box' && d.type !== 'calco' && d.type !== 'sag') {
+      const o = dragOrigin.current
+      raw = Math.abs(raw.x - o.x) >= Math.abs(raw.y - o.y) ? { x: raw.x, y: o.y } : { x: o.x, y: raw.y }
+    }
     setCursor(raw)
     cursorRef.current = raw
-    const d = drag.current
     if (tool !== 'select' || d?.type === 'wall-end') setHoverSnap(objSnap(raw, e.altKey))
     else if (hoverSnap) setHoverSnap(null)
     if (!d) return
@@ -1235,7 +1244,7 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
       </div>
       <div className="plan-editor__coords" aria-hidden>
         <span className="plan-editor__square" />{` cuadro = ${meters(grid.step)}`}
-        {cursor ? ` · x ${meters(snapPt(cursor).x)} · y ${meters(snapPt(cursor).y)}` : snap ? ` · imán ${meters(snapStep)} (Alt: libre)` : ''}{shiftOn && anchorFor() ? ' · Shift: derecha' : ''}
+        {cursor ? ` · x ${meters(snapPt(cursor).x)} · y ${meters(snapPt(cursor).y)}` : snap ? ` · imán ${meters(snapStep)} (Alt: libre)` : ''}{shiftOn && (anchorFor() || tool === 'select') ? ' · Shift: derecha' : ''}
       </div>
     </div>
   )
