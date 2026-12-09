@@ -605,7 +605,11 @@ const fmtKg = (kg: number) => Math.round(kg).toLocaleString('es-AR')
 /** Lo que pesa cada pallet de un plano de vigas (-1 = el piso). */
 const weightOf = (c: RackStructure['config'], plane: number) => (plane >= 0 ? c.levelWeights?.[plane] ?? c.palletWeight : c.palletWeight)
 
-/** La tarjeta de una carga, pegada en su cara del frente: el peso y, si tiene, el comentario. Medidas en mm. */
+/**
+ * La tarjeta de una carga: el peso y, si tiene, el comentario. Va pegada en las dos caras, la del
+ * frente y la de atrás, así se lee también desde el otro lado de la fila (una fila simple vista
+ * desde la espalda, o desde el pasillo de atrás). Medidas en mm; `z` es la mitad del fondo.
+ */
 function LoadCard({ weight, note, y, z, w, h }: { weight: string; note: string; y: number; z: number; w: number; h: number }) {
   // sin peso ni nombre a la vista, no hay cartel
   if (!weight && !note) return null
@@ -614,9 +618,14 @@ function LoadCard({ weight, note, y, z, w, h }: { weight: string; note: string; 
   // que entre en la cara: hasta el 70 % del ancho y el 60 % del alto
   const width = Math.min(m(w) * 0.82, m(h) * 0.7 * card.aspect, 1.2)
   return (
-    <mesh material={card.mat} position={[0, m(y), m(z) + 0.006]} raycast={() => null}>
-      <planeGeometry args={[width, width / card.aspect]} />
-    </mesh>
+    <>
+      <mesh material={card.mat} position={[0, m(y), m(z) + 0.006]} raycast={() => null}>
+        <planeGeometry args={[width, width / card.aspect]} />
+      </mesh>
+      <mesh material={card.mat} position={[0, m(y), -(m(z) + 0.006)]} rotation-y={Math.PI} raycast={() => null}>
+        <planeGeometry args={[width, width / card.aspect]} />
+      </mesh>
+    </>
   )
 }
 
