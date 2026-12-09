@@ -1173,10 +1173,14 @@ function FlyControls({ center, span, half, racks }: { center: THREE.Vector3; spa
     }
     // volando no hay punto al que se mira: lo que no sale del depósito es la cámara misma
     const ROOM = 8
+    // (la vista general arranca más lejos que eso: desde afuera se puede entrar, pero no irse más lejos)
+    const kept = camera.position.clone()
     const keepCamera = () => {
       const p = camera.position
-      p.set(Math.min(center.x + half.x + ROOM, Math.max(center.x - half.x - ROOM, p.x)), Math.min(span * 3, Math.max(0.4, p.y)),
-        Math.min(center.z + half.z + ROOM, Math.max(center.z - half.z - ROOM, p.z)))
+      p.set(Math.min(Math.max(center.x + half.x + ROOM, kept.x), Math.max(Math.min(center.x - half.x - ROOM, kept.x), p.x)),
+        Math.min(Math.max(span * 3, kept.y), Math.max(0.4, p.y)),
+        Math.min(Math.max(center.z + half.z + ROOM, kept.z), Math.max(Math.min(center.z - half.z - ROOM, kept.z), p.z)))
+      kept.copy(p)
     }
     const isFlying = () => flyingNow(usePlan.getState())
     // lo mismo al acercar con la rueda hacia un punto lejano o al correr la vista con el clic derecho
@@ -1314,7 +1318,6 @@ function FlyControls({ center, span, half, racks }: { center: THREE.Vector3; spa
       camera.position.addScaledVector(d, (e.deltaY < 0 ? 1 : -1) * Math.min(span * 0.15, Math.max(0.8, Math.min(toFloor(d), span) * 0.18)))
       keepCamera(); invalidate()
     }
-    // con el dedo (celular o tablet), volando: un dedo gira alrededor de lo tocado, dos acercan y corren, doble toque va hasta ahí
     const goToPoint = (at: THREE.Vector3) => {
       const to = inside(new THREE.Vector3(at.x, Math.min(3, Math.max(0, at.y)), at.z))
       const off = camera.position.clone().sub(to)
@@ -1345,10 +1348,23 @@ function FlyControls({ center, span, half, racks }: { center: THREE.Vector3; spa
       off.y = Math.max(off.y, reach * 0.35)
       glide(to, to.clone().add(off))
     }
+    // con el dedo (celular o tablet), volando, en primera persona: un dedo apunta la mirada, abrir dos
+    // dedos avanza hacia donde se mira (cerrarlos retrocede), arrastrarlos corre la vista, doble toque va hasta ahí
     const detachTouch = attachTouchNav({
       el, camera: camera as THREE.PerspectiveCamera, scene, span, center: () => center,
       active: () => isFlying() && !flyBridge.moving && !pieceDrag.active,
       keep: keepCamera, onStart: () => cancelAnimationFrame(tween), onChange: invalidate, goTo: goToPoint, minPitch: 0.04, minDist: 1.5,
+      fly: {
+        look: (dYaw, dPitch) => look(dYaw, dPitch),
+        // abrir los dedos unos 200 px es un segundo de vuelo (más rápido lejos, más despacio cerca del piso)
+        travel: (px) => { const d = new THREE.Vector3(); camera.getWorldDirection(d); camera.position.addScaledVector(d, flySpeed(d) * px / 200) },
+        strafe: (dx, dy) => {
+          const d = new THREE.Vector3(); camera.getWorldDirection(d)
+          const perPx = flySpeed(d) / 300
+          const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1)
+          camera.position.addScaledVector(right, -dx * perPx).addScaledVector(up, dy * perPx)
+        },
+      },
     })
     const KEYS: Record<string, FlyKey> = { arrowup: 'forward', w: 'forward', arrowdown: 'back', s: 'back', arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right', q: 'turnLeft', e: 'turnRight', r: 'up', pageup: 'up', f: 'down', pagedown: 'down' }
     const typing = (e: KeyboardEvent) => !!(e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable]')
@@ -1388,9 +1404,12 @@ function FlyControls({ center, span, half, racks }: { center: THREE.Vector3; spa
 
   // al prender el vuelo, el giro alrededor de un centro se apaga; al apagarlo, se vuelve a girar
   // alrededor de lo que se estaba mirando
+  const firstLook = useRef(true)
   useEffect(() => {
     if (!flying || !controls) return
     controls.enabled = false
+    // al abrir el 3D la cámara mira al medio del depósito (si no, mira al origen, que es una esquina)
+    if (firstLook.current) { firstLook.current = false; camera.lookAt(center) }
     const d = new THREE.Vector3()
     camera.getWorldDirection(d)
     camera.rotation.set(Math.asin(Math.max(-1, Math.min(1, d.y))), Math.atan2(-d.x, -d.z), 0, 'YXZ')
@@ -1413,7 +1432,7 @@ function FlyControls({ center, span, half, racks }: { center: THREE.Vector3; spa
       controls.update()
       invalidate()
     }
-  }, [flying, controls, camera, invalidate, span])
+  }, [flying, controls, camera, invalidate, span, center])
   return null
 }
 

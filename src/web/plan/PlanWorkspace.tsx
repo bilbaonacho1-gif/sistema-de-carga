@@ -166,7 +166,7 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
           </div>
           {/* con el dedo: flechitas para moverse (más fáciles que los gestos), junto con los gestos */}
           {touchScreen && <TouchPad hold={(k, on) => flyBridge.hold?.(k, on)} label="Moverse por el depósito" />}
-          {touchScreen && !isoOn && <TouchCoach id="deposito">Flechas para moverte · "Apuntar al rack" te lleva hasta él · un dedo gira · dos dedos acercan</TouchCoach>}
+          {touchScreen && !isoOn && <TouchCoach id="deposito">Un dedo apunta a dónde mirás · abrí dos dedos para avanzar, cerralos para retroceder · "Apuntar al rack" te lleva hasta él</TouchCoach>}
         </>}
         {placing && <p className="plan-stage__hint plan-stage__hint--place">Tocá el piso donde va {placing === 'persona' ? 'la persona' : 'el autoelevador'}{view3d ? '' : ' (después miralo en 3D)'} · Esc termina</p>}
         {notice && <p className="plan-stage__notice" role="alert"><AlertTriangle size={15} aria-hidden /> {notice}</p>}
@@ -176,7 +176,7 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
         {tool === 'object' && view3d && <p className="plan-stage__hint plan-stage__hint--place">Tocá el piso donde va el objeto (podés poner varios) · Esc termina</p>}
         {view3d && !isoOn && !walk && !placing && tool !== 'rackpaste' && tool !== 'object' && tool !== 'brace' && tool !== 'text' && (
           <p className="plan-stage__hint">{touchScreen
-            ? 'Mantené apretadas las flechas para moverte · "Apuntar al rack" te lleva hasta el rack · un dedo gira · dos dedos acercan · doble toque va hasta ahí'
+            ? 'Un dedo apunta a dónde mirás · abrí dos dedos para avanzar y cerralos para retroceder · las flechas también te mueven · doble toque va hasta ahí'
             : viewOnly || lock3d
             ? 'Arrastrá para apuntar (también para arriba) · Adelante (o W) va hacia la cruz · la rueda avanza hacia el mouse · doble clic en un rack para ir hasta él'
             : 'Tocá algo para elegirlo y arrastralo para moverlo · con el rack elegido, otro toque elige una viga o un parante (Supr la saca) · arrastrá el fondo para apuntar · Adelante (o W) va hacia la cruz'}</p>

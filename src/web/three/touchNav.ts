@@ -1,11 +1,13 @@
 /**
- * MANEJO CON EL DEDO de las vistas 3D (celular y tablet), el mismo en el depósito y en el visor del
- * módulo, como en cualquier app de 3D del teléfono:
+ * MANEJO CON EL DEDO de las vistas 3D (celular y tablet). En el visor del módulo, como en cualquier
+ * app de 3D del teléfono:
  *  - un dedo gira la cámara alrededor de lo que se tocó (un rack, una viga, un punto del piso), que se
  *    queda quieto en la pantalla; al soltar, el giro sigue un poquito y frena;
  *  - dos dedos: pellizcar acerca o aleja hacia lo que hay entre los dedos, y arrastrarlos corre la
  *    vista (lo que está bajo los dedos los sigue);
  *  - doble toque: ir hasta ahí.
+ * En el depósito (volando, con `fly`) es en primera persona: un dedo apunta la mirada, abrir dos dedos
+ * avanza hacia donde se mira y cerrarlos retrocede.
  * No usa botones: los de la pantalla quedan para "Ver todo" y el zoom.
  */
 import * as THREE from 'three'
@@ -32,6 +34,18 @@ export interface TouchNavOptions {
   minPitch?: number
   /** Lo más cerca que se llega pellizcando (m). */
   minDist?: number
+  /**
+   * EN PRIMERA PERSONA (el depósito, volando): un dedo apunta la mirada sin moverse de lugar, abrir
+   * dos dedos avanza hacia donde se mira y cerrarlos retrocede; arrastrar los dos corre la vista de
+   * costado. Sin esto, un dedo gira alrededor de lo tocado y el pellizco acerca a lo que hay entre
+   * los dedos (el visor de un módulo).
+   */
+  fly?: {
+    look(dYaw: number, dPitch: number): void
+    /** Avanzar (px > 0) o retroceder, por los píxeles que se abrieron o cerraron los dedos. */
+    travel(px: number): void
+    strafe(dx: number, dy: number): void
+  }
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
@@ -96,6 +110,15 @@ export function attachTouchNav(o: TouchNavOptions): () => void {
     if (e.touches.length >= 2) {
       if (!two) startTwo(e.touches)
       const p = pair(e.touches), tw = two!
+      if (o.fly) {
+        // en primera persona: abrir avanza, cerrar retrocede; arrastrar los dos corre la vista
+        if (tw.dist > 0 && p.dist > 0) o.fly.travel(p.dist - tw.dist)
+        const dx = p.mid.x - tw.mid.x, dy = p.mid.y - tw.mid.y
+        if (dx || dy) o.fly.strafe(dx, dy)
+        tw.dist = p.dist; tw.mid = p.mid
+        o.keep(); o.onChange()
+        return
+      }
       // pellizcar: hacia lo que hay entre los dedos (abrir acerca, cerrar aleja), sin pasarlo
       if (tw.dist > 0 && p.dist > 0) {
         const to = tw.anchor.clone().sub(camera.position), len = to.length()
@@ -124,7 +147,9 @@ export function attachTouchNav(o: TouchNavOptions): () => void {
       one.vx = one.vx * 0.6 + (dx / dt) * 0.4; one.vy = one.vy * 0.6 + (dy / dt) * 0.4
       one.x = t.clientX; one.y = t.clientY; one.t = now
       if (Math.hypot(t.clientX - one.x0, t.clientY - one.y0) > 6) one.moved = true
-      if (one.moved) orbit(one.pivot, dx, dy)
+      if (!one.moved) return
+      // en primera persona el dedo apunta la mirada (como con el mouse); si no, gira alrededor de lo tocado
+      if (o.fly) { o.fly.look(dx * 0.005, dy * 0.005); o.onChange() } else orbit(one.pivot, dx, dy)
     }
   }
   const tend = (e: TouchEvent) => {
@@ -136,7 +161,7 @@ export function attachTouchNav(o: TouchNavOptions): () => void {
           if (now - lastTap.t < 320 && Math.hypot(t.clientX - lastTap.x, t.clientY - lastTap.y) < 30) {
             o.goTo(under(t.clientX, t.clientY) ?? one.pivot); lastTap = { t: 0, x: 0, y: 0 }
           } else lastTap = { t: now, x: t.clientX, y: t.clientY }
-        } else if (Math.hypot(one.vx, one.vy) > 0.05 && now - one.t < 120) {
+        } else if (!o.fly && Math.hypot(one.vx, one.vy) > 0.05 && now - one.t < 120) {
           // inercia: sigue girando y frena
           const { pivot } = one
           let vx = one.vx, vy = one.vy, last = now
