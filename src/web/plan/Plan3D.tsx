@@ -13,7 +13,7 @@ import { edges, edgeLength, rayToPolygon, nearestOnEdge, outlinePolygon, planBou
 import { metros } from '../../shared/units'
 import type { PlacedRack } from '../../shared/plan/depot'
 import { addObject, gapKey, moveVertex, updateRect, newId } from '../../shared/plan/edit'
-import { placementRect, type RackModuleSize } from '../../shared/plan/layout'
+import { placementAngle, placementBounds, placementRect, type RackModuleSize } from '../../shared/plan/layout'
 import { fitPlacement, freezeRacks, mapRacks, moveRack, moveRackWithin, rackSelection, selectedRackIds, pasteRacks } from '../../shared/plan/racks'
 import { snapRack } from '../../shared/plan/guides'
 import { isPicked, moveItems, toggleItem } from '../../shared/plan/selection'
@@ -233,11 +233,13 @@ const measureKind = (key: string): DimKind => { const t = key.slice(key.lastInde
 
 function rackMeasures(plan: Plan, racks: PlacedRack[]): RackMeasure[] {
   const poly = plan.outline.points.length >= 3 ? outlinePolygon(plan.outline, 300) : []
-  const rects = racks.map((r) => ({ id: r.placement.id, b: placementRect(r.placement) }))
+  // los racks girados en ángulo no llevan cotas derechas (ni cuentan como vecinos en línea)
+  const straight = racks.filter((r) => !placementAngle(r.placement))
+  const rects = straight.map((r) => ({ id: r.placement.id, b: placementRect(r.placement) }))
   const out: RackMeasure[] = []
   // el hueco entre dos racks de la misma línea se mide una sola vez (no desde los dos racks)
   const seen = new Set<string>()
-  for (const r of racks) {
+  for (const r of straight) {
     const p = r.placement, b = placementRect(p), id = p.id, along = p.orientation === 'x'
     const off = 350
     // el largo, por un costado de la fila; el fondo, cruzando la punta de arriba/izquierda
@@ -571,11 +573,16 @@ const PlacedRackModel = memo(function PlacedRackModel({ rack, showLoads }: { rac
   const { placement: p, structure } = rack
   const s = useMemo(() => (showLoads ? structure : { ...structure, pallets: [] }), [structure, showLoads])
   const model = <WallTieFramesContext.Provider value={{ frames: rack.wallFrames ?? [], ends: rack.wallEnds ?? [] }}><RackModel structure={s} /></WallTieFramesContext.Provider>
-  return p.orientation === 'x'
+  const placed = p.orientation === 'x'
     ? <group position={[m(p.x), 0, m(p.y + p.depth)]}>{model}</group>
     : <group position={[m(p.x), 0, m(p.y)]} rotation-y={-Math.PI / 2}>{model}</group>
+  // girado en ángulo: sobre el centro de su rectángulo (giro horario del plano = −Y en el 3D)
+  const a = placementAngle(p)
+  if (!a) return placed
+  const b = placementRect(p), cx = m(b.x + b.w / 2), cz = m(b.y + b.h / 2)
+  return <group position={[cx, 0, cz]} rotation-y={(-a * Math.PI) / 180}><group position={[-cx, 0, -cz]}>{placed}</group></group>
 }, (a, b) => a.showLoads === b.showLoads && a.rack.structure === b.rack.structure && (a.rack.wallFrames ?? []).join() === (b.rack.wallFrames ?? []).join() && (a.rack.wallEnds ?? []).join() === (b.rack.wallEnds ?? []).join()
-  && a.rack.placement.x === b.rack.placement.x && a.rack.placement.y === b.rack.placement.y
+  && a.rack.placement.x === b.rack.placement.x && a.rack.placement.y === b.rack.placement.y && placementAngle(a.rack.placement) === placementAngle(b.rack.placement)
   && a.rack.placement.orientation === b.rack.placement.orientation && a.rack.placement.depth === b.rack.placement.depth)
 
 /* ------------------------------ Escena ------------------------------ */
@@ -906,7 +913,7 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
           const b = placementRect(p)
           const H = m(structure.config.height) + 0.02
           return (
-            <mesh key={`mark-${p.id}`} material={isRackSel(p.id) ? MAT.rackSelected : MAT.rackIssue} position={[m(b.x + b.w / 2), H / 2, m(b.y + b.h / 2)]} raycast={() => null}>
+            <mesh key={`mark-${p.id}`} material={isRackSel(p.id) ? MAT.rackSelected : MAT.rackIssue} position={[m(b.x + b.w / 2), H / 2, m(b.y + b.h / 2)]} rotation-y={(-placementAngle(p) * Math.PI) / 180} raycast={() => null}>
               <boxGeometry args={[m(b.w) + 0.04, H, m(b.h) + 0.04]} />
             </mesh>
           )
@@ -929,7 +936,7 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
         const H = m(structure.config.height) + 0.02
         const mat = isRackSel(p.id) ? MAT.rackSelected : issues[p.id] ? MAT.rackIssue : MAT.rackHit
         return (
-          <mesh key={`hit-${p.id}`} material={mat} position={[m(b.x + b.w / 2), H / 2, m(b.y + b.h / 2)]}
+          <mesh key={`hit-${p.id}`} material={mat} position={[m(b.x + b.w / 2), H / 2, m(b.y + b.h / 2)]} rotation-y={(-placementAngle(p) * Math.PI) / 180}
             {...drag({ kind: 'rack', id: p.id }, (dx, dy, free) => live((pl) => (size ? moveRackWithin(freezeRacks(pl, placements), p.id, snapTo(p.x + dx, free), snapTo(p.y + dy, free), size) : moveRack(freezeRacks(pl, placements), p.id, snapTo(p.x + dx, free), snapTo(p.y + dy, free)))))}>
             <boxGeometry args={[m(b.w) + 0.04, H, m(b.h) + 0.04]} />
           </mesh>
@@ -978,7 +985,8 @@ function RackHitInstances({ racks, placements, onDown }: {
     racks.forEach(({ placement: p, structure }, i) => {
       const b = placementRect(p)
       const H = m(structure.config.height) + 0.02
-      im.setMatrixAt(i, mtx.compose(new THREE.Vector3(m(b.x + b.w / 2), H / 2, m(b.y + b.h / 2)), new THREE.Quaternion(), new THREE.Vector3(m(b.w) + 0.04, H, m(b.h) + 0.04)))
+      const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (-placementAngle(p) * Math.PI) / 180)
+      im.setMatrixAt(i, mtx.compose(new THREE.Vector3(m(b.x + b.w / 2), H / 2, m(b.y + b.h / 2)), q, new THREE.Vector3(m(b.w) + 0.04, H, m(b.h) + 0.04)))
     })
     im.instanceMatrix.needsUpdate = true
     im.computeBoundingSphere()
@@ -1030,7 +1038,7 @@ function IsolateCamera({ racks = [], center, span }: { racks?: PlacedRack[]; cen
     first.current = false
     let target: THREE.Vector3, dist: number
     if (only.length) {
-      const bs = only.map((r) => placementRect(r.placement))
+      const bs = only.map((r) => placementBounds(r.placement))
       const x0 = Math.min(...bs.map((b) => b.x)), y0 = Math.min(...bs.map((b) => b.y))
       const x1 = Math.max(...bs.map((b) => b.x + b.w)), y1 = Math.max(...bs.map((b) => b.y + b.h))
       const h = Math.max(...only.map((r) => m(r.structure.config.height)))
@@ -1306,7 +1314,7 @@ function FlyControls({ center, span, half, racks }: { center: THREE.Vector3; spa
       const use = chosen.length ? chosen : all
       let to = center.clone(), reach = span * 0.6
       if (use.length) {
-        const rs = use.map((r) => placementRect(r.placement))
+        const rs = use.map((r) => placementBounds(r.placement))
         const minX = Math.min(...rs.map((r) => r.x)), maxX = Math.max(...rs.map((r) => r.x + r.w))
         const minY = Math.min(...rs.map((r) => r.y)), maxY = Math.max(...rs.map((r) => r.y + r.h))
         const h = Math.max(...use.map((r) => r.structure.config.height)) / 1000

@@ -5,7 +5,7 @@
  * borran juntas. Funciones puras: reciben el plano y devuelven otro.
  */
 import { removeItem } from './edit'
-import { placementRect } from './layout'
+import { placementBounds } from './layout'
 import { freezeRacks, mapRacks, racksInBox, removeRacks } from './racks'
 import type { PickItem, PickKind, Plan, PlanSelection, RackPlacement } from './types'
 
@@ -117,7 +117,7 @@ export function itemsBounds(plan: Plan, items: PickItem[], racks: RackPlacement[
   const add = (x: number, y: number) => { xs.push(x); ys.push(y) }
   for (const i of items) {
     switch (i.kind) {
-      case 'rack': { const r = racks.find((x) => x.id === i.id) ?? plan.racks?.find((x) => x.id === i.id); if (r) { const b = placementRect(r); add(b.x, b.y); add(b.x + b.w, b.y + b.h) } break }
+      case 'rack': { const r = racks.find((x) => x.id === i.id) ?? plan.racks?.find((x) => x.id === i.id); if (r) { const b = placementBounds(r); add(b.x, b.y); add(b.x + b.w, b.y + b.h) } break }
       case 'column': { const c = plan.columns.find((x) => x.id === i.id); if (c) { add(c.x - c.w / 2, c.y - c.d / 2); add(c.x + c.w / 2, c.y + c.d / 2) } break }
       case 'zone': case 'area': case 'aisle': {
         const list = i.kind === 'zone' ? plan.zones : i.kind === 'area' ? plan.rackAreas ?? [] : plan.aisles ?? []

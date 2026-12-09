@@ -4,8 +4,8 @@
  * La primera edición copia la distribución automática al plano (`plan.racks`).
  */
 import { newId } from './edit'
-import { outlinePolygon, pointInPolygon } from './geometry'
-import { depotBox, placementRect, type LayoutResult, type RackModuleSize } from './layout'
+import { edges, outlinePolygon, pointInPolygon } from './geometry'
+import { depotBox, placementAngle, placementBounds, placementCenter, placementPolygon, placementRect, rotateAround, type LayoutResult, type RackModuleSize } from './layout'
 import type { ModulePieces, Plan, PlanPoint, PlanSelection, RackPlacement } from './types'
 import { UPRIGHT_PROFILES } from '../rack/technicalSpecs'
 
@@ -95,13 +95,90 @@ export function rotateRack(plan: Plan, id: string): Plan {
   })
 }
 
+/** Un ángulo llevado a (−180, 180] (a 180° el rack ocupa lo mismo pero con la espalda del otro lado). */
+export const normalizeAngle = (deg: number) => { let a = ((deg % 360) + 360) % 360; if (a > 180) a -= 360; return Math.round(a * 10) / 10 }
+
+/** Gira un rack en ángulo (grados, sobre su centro), además de su orientación. Con 0 queda derecho. */
+export function setRackAngle(plan: Plan, id: string, deg: number): Plan {
+  const a = normalizeAngle(deg)
+  return mapRack(plan, id, (r) => { if (a) return { ...r, angle: a }; const { angle: _drop, ...rest } = r; return rest })
+}
+
+/**
+ * La pared más cercana a un punto (una del contorno o un tabique): su ángulo en grados, el punto de
+ * la pared más cercano, a cuánto queda y su espesor. Null si el plano no tiene paredes.
+ */
+export function nearestWall(plan: Plan, at: PlanPoint): { angle: number; foot: PlanPoint; dist: number; thickness: number } | null {
+  const segs = [
+    ...(plan.outline.points.length >= 3 ? edges(plan.outline).map((e) => ({ a: e.a, b: e.b, thickness: plan.wallThickness })) : []),
+    ...plan.walls.map((w) => ({ a: w.a, b: w.b, thickness: w.thickness })),
+  ]
+  let best: { angle: number; foot: PlanPoint; dist: number; thickness: number } | null = null
+  for (const sg of segs) {
+    const dx = sg.b.x - sg.a.x, dy = sg.b.y - sg.a.y, l2 = dx * dx + dy * dy
+    if (!l2) continue
+    const t = Math.max(0, Math.min(1, ((at.x - sg.a.x) * dx + (at.y - sg.a.y) * dy) / l2))
+    const foot = { x: sg.a.x + dx * t, y: sg.a.y + dy * t }
+    const dist = Math.hypot(at.x - foot.x, at.y - foot.y)
+    if (!best || dist < best.dist) best = { angle: (Math.atan2(dy, dx) * 180) / Math.PI, foot, dist, thickness: sg.thickness }
+  }
+  return best
+}
+
+/**
+ * El mismo rack, sin moverse de su centro ni cambiar de orientación, girado para quedar paralelo a una
+ * pared y con la espalda hacia ella (`u` apunta del centro del rack a la pared). La espalda de una fila
+ * a lo largo de +x da hacia −y; girada 90° (orientación 'y'), hacia +x.
+ */
+function faceWall(q: RackPlacement, u: PlanPoint): RackPlacement {
+  const a = (Math.atan2(u.x, -u.y) * 180) / Math.PI // giro de una fila 'x' para que su espalda apunte a `u`
+  const angle = normalizeAngle(a - (q.orientation === 'x' ? 0 : 90))
+  const { angle: _drop, ...rest } = q
+  return angle ? { ...rest, angle } : rest
+}
+
+/**
+ * Gira un rack para que quede paralelo a la pared más cercana, con la espalda hacia ella (sin moverlo).
+ * Con `size`, mide el rack ajustado al módulo (el largo guardado puede estar viejo).
+ */
+export function alignRackToWall(plan: Plan, id: string, size?: RackModuleSize): Plan {
+  const r0 = (plan.racks ?? []).find((x) => x.id === id)
+  if (!r0) return plan
+  const r = size ? fitPlacement(r0, size) : r0
+  const c = placementCenter(r)
+  const w = nearestWall(plan, c)
+  if (!w || w.dist < 1) return plan
+  return mapRack(plan, id, (q) => faceWall(q, { x: (w.foot.x - c.x) / w.dist, y: (w.foot.y - c.y) / w.dist }))
+}
+
+/**
+ * Pega un rack a la pared más cercana: paralelo a ella, con la espalda a `gap` mm de la cara de la
+ * pared (el eje de la pared menos medio espesor). Se mueve por su centro, derecho hacia la pared.
+ */
+export function snapRackToWall(plan: Plan, id: string, gap: number, size?: RackModuleSize): Plan {
+  const r0 = (plan.racks ?? []).find((x) => x.id === id)
+  if (!r0) return plan
+  const r = size ? fitPlacement(r0, size) : r0
+  const c = placementCenter(r)
+  const w = nearestWall(plan, c)
+  if (!w || w.dist < 1) return plan
+  const u = { x: (w.foot.x - c.x) / w.dist, y: (w.foot.y - c.y) / w.dist }
+  const want = r.depth / 2 + gap + w.thickness / 2
+  const nc = { x: w.foot.x - u.x * want, y: w.foot.y - u.y * want }
+  return mapRack(plan, id, (q) => {
+    const f = faceWall(q, u), b = placementRect(size ? fitPlacement(f, size) : f)
+    return { ...f, x: Math.round(nc.x - b.w / 2), y: Math.round(nc.y - b.h / 2) }
+  })
+}
+
 /** Copia al lado (del lado de la profundidad, dejando un pasillo). Devuelve el plano y el id nuevo. */
 export function duplicateRack(plan: Plan, id: string, aisle: number): { plan: Plan; id: string } {
   const r = (plan.racks ?? []).find((x) => x.id === id)
   if (!r) return { plan, id }
   const nid = newId('r')
   const off = r.depth + aisle
-  const copy = { ...r, id: nid, x: r.orientation === 'x' ? r.x : r.x + off, y: r.orientation === 'x' ? r.y + off : r.y }
+  const d = rotateAround(r.orientation === 'x' ? { x: 0, y: off } : { x: off, y: 0 }, { x: 0, y: 0 }, placementAngle(r))
+  const copy = { ...r, id: nid, x: Math.round(r.x + d.x), y: Math.round(r.y + d.y) }
   return { plan: { ...plan, racks: [...(plan.racks ?? []), copy] }, id: nid }
 }
 
@@ -135,7 +212,7 @@ function findSpot(plan: Plan, r: RackPlacement, size: RackModuleSize): RackPlace
   if (pts.length < 3) return null
   const areas = plan.rackAreas?.length ? plan.rackAreas : [depotBox(plan)]
   const regions = areas.map((a) => ({ x0: a.x, y0: a.y, x1: a.x + a.w, y1: a.y + a.d }))
-  const others = (plan.racks ?? []).map((o) => placementRect(fitPlacement(o, size)))
+  const others = (plan.racks ?? []).map((o) => footprint(fitPlacement(o, size)))
   for (const g of regions) {
     const b = placementRect(r)
     const step = Math.max(500, Math.round(Math.max(g.x1 - g.x0, g.y1 - g.y0) / 60))
@@ -146,8 +223,8 @@ function findSpot(plan: Plan, r: RackPlacement, size: RackModuleSize): RackPlace
     cands.sort((a, c) => a.d - c.d)
     for (const c of cands.slice(0, 4000)) {
       const cand = { ...r, x: Math.round(c.x), y: Math.round(c.y) }
-      const cb = placementRect(cand)
-      if (!blockedReason(plan, cand) && !others.some((o) => overlap(cb, o))) return cand
+      const cb = footprint(cand)
+      if (!blockedReason(plan, cand) && !others.some((o) => footOverlap(cb, o))) return cand
     }
   }
   return null
@@ -161,10 +238,10 @@ function findSpot(plan: Plan, r: RackPlacement, size: RackModuleSize): RackPlace
  * automático y dónde cae un rack nuevo, pero un rack a mano va donde se quiera.
  */
 export function blockedReason(plan: Plan, r: RackPlacement, poly = plan.outline.points.length >= 3 ? outlinePolygon(plan.outline, 200) : null): string | null {
-  const b = placementRect(r)
-  if (poly && !rectInside(b, poly)) return 'Queda fuera del depósito'
-  if (plan.zones.some((z) => overlap(b, { x: z.x, y: z.y, w: z.w, h: z.d }))) return 'Pisa una zona libre'
-  if ((plan.aisles ?? []).some((a) => overlap(b, { x: a.x, y: a.y, w: a.w, h: a.d }))) return 'Pisa un pasillo'
+  const b = placementRect(r), f = footprint(r)
+  if (poly && !(placementAngle(r) ? footInside(f, poly) : rectInside(b, poly))) return 'Queda fuera del depósito'
+  if (plan.zones.some((z) => footOverlap(f, rectFoot({ x: z.x, y: z.y, w: z.w, h: z.d })))) return 'Pisa una zona libre'
+  if ((plan.aisles ?? []).some((a) => footOverlap(f, rectFoot({ x: a.x, y: a.y, w: a.w, h: a.d })))) return 'Pisa un pasillo'
   return null
 }
 
@@ -200,14 +277,15 @@ export function duplicateWithin(plan: Plan, id: string, aisle: number, size: Rac
   if (!r) return null
   const cur = fitPlacement(r, size)
   const across = cur.depth + aisle, along = cur.length + 200
-  const offs = cur.orientation === 'x'
+  const offs = (cur.orientation === 'x'
     ? [[0, across], [0, -across], [along, 0], [-along, 0]]
-    : [[across, 0], [-across, 0], [0, along], [0, -along]]
-  const others = (plan.racks ?? []).map((o) => placementRect(fitPlacement(o, size)))
+    : [[across, 0], [-across, 0], [0, along], [0, -along]])
+    .map(([dx, dy]) => { const d = rotateAround({ x: dx, y: dy }, { x: 0, y: 0 }, placementAngle(cur)); return [Math.round(d.x), Math.round(d.y)] })
+  const others = (plan.racks ?? []).map((o) => footprint(fitPlacement(o, size)))
   for (const [dx, dy] of offs) {
     const cand = { ...r, id: newId('r'), x: r.x + dx, y: r.y + dy }
-    const cb = placementRect(fitPlacement(cand, size))
-    if (!blockedReason(plan, fitPlacement(cand, size)) && !others.some((o) => overlap(cb, o))) return { plan: { ...plan, racks: [...(plan.racks ?? []), cand] }, id: cand.id }
+    const cb = footprint(fitPlacement(cand, size))
+    if (!blockedReason(plan, fitPlacement(cand, size)) && !others.some((o) => footOverlap(cb, o))) return { plan: { ...plan, racks: [...(plan.racks ?? []), cand] }, id: cand.id }
   }
   return null
 }
@@ -218,6 +296,47 @@ const TOL = 2 // mm: tocarse no es pisarse
 
 function overlap(a: Rect, b: Rect): boolean {
   return a.x + TOL < b.x + b.w && b.x + TOL < a.x + a.w && a.y + TOL < b.y + b.h && b.y + TOL < a.y + a.h
+}
+
+/** Lo que ocupa un rack en el plano, con su giro: sus 4 esquinas. */
+export const footprint = (p: RackPlacement): PlanPoint[] => placementPolygon(p)
+const rectFoot = (b: Rect): PlanPoint[] => [{ x: b.x, y: b.y }, { x: b.x + b.w, y: b.y }, { x: b.x + b.w, y: b.y + b.h }, { x: b.x, y: b.y + b.h }]
+const isAxisRect = (f: PlanPoint[]) => f.length === 4 && f[0].y === f[1].y && f[1].x === f[2].x && f[2].y === f[3].y && f[3].x === f[0].x
+const footRect = (f: PlanPoint[]): Rect => ({ x: f[0].x, y: f[0].y, w: f[1].x - f[0].x, h: f[3].y - f[0].y })
+
+/** ¿Se pisan dos racks (o un rack y un rectángulo)? Derechos: por rectángulo; girados: separando por ejes (SAT). Tocarse no cuenta. */
+export function footOverlap(a: PlanPoint[], b: PlanPoint[]): boolean {
+  if (isAxisRect(a) && isAxisRect(b)) return overlap(footRect(a), footRect(b))
+  for (const poly of [a, b]) {
+    for (let i = 0; i < poly.length; i++) {
+      const p = poly[i], q = poly[(i + 1) % poly.length]
+      const nx = -(q.y - p.y), ny = q.x - p.x, l = Math.hypot(nx, ny) || 1
+      const ax = nx / l, ay = ny / l
+      const pa = a.map((v) => v.x * ax + v.y * ay), pb = b.map((v) => v.x * ax + v.y * ay)
+      if (Math.max(...pa) <= Math.min(...pb) + TOL || Math.max(...pb) <= Math.min(...pa) + TOL) return false
+    }
+  }
+  return true
+}
+
+/** ¿Un punto queda estrictamente adentro de lo que ocupa un rack (con su giro), agrandado `grow` mm por lado? */
+function insideFoot(pt: PlanPoint, p: RackPlacement, grow = 0): boolean {
+  const b = placementRect(p)
+  const q = rotateAround(pt, { x: b.x + b.w / 2, y: b.y + b.h / 2 }, -placementAngle(p))
+  return strictlyInside(q, { x: b.x - grow, y: b.y - grow, w: b.w + 2 * grow, h: b.h + 2 * grow })
+}
+
+/** ¿Un rack girado queda dentro del contorno? Sus esquinas (un poco hacia adentro) adentro, ninguna pared que lo cruce y ningún vértice del contorno metido en él. */
+function footInside(f: PlanPoint[], poly: PlanPoint[]): boolean {
+  const cx = f.reduce((n, q) => n + q.x, 0) / f.length, cy = f.reduce((n, q) => n + q.y, 0) / f.length
+  const inner = f.map((q) => { const d = Math.hypot(q.x - cx, q.y - cy) || 1; return { x: q.x - ((q.x - cx) / d) * TOL * 1.5, y: q.y - ((q.y - cy) / d) * TOL * 1.5 } })
+  if (inner.some((q) => !pointInPolygon(q, poly))) return false
+  if (poly.some((v) => pointInPolygon(v, inner))) return false
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], c = poly[(i + 1) % poly.length]
+    for (let k = 0; k < inner.length; k++) if (segmentsCross(a, c, inner[k], inner[(k + 1) % inner.length])) return false
+  }
+  return true
 }
 
 function strictlyInside(p: PlanPoint, b: Rect): boolean {
@@ -254,7 +373,8 @@ export function rackIssues(plan: Plan, racks: RackPlacement[]): Record<string, s
   const out: Record<string, string> = {}
   if (plan.outline.points.length < 3) return out
   const poly = outlinePolygon(plan.outline, 200)
-  const rects = racks.map(placementRect)
+  const rects = racks.map(placementBounds)
+  const feet = racks.map(footprint)
   // grilla de 10 m: cada rack se compara sólo con los que caen en sus mismas celdas (miles de racks al instante)
   const CELL = 10_000
   const grid = new Map<string, number[]>()
@@ -271,20 +391,19 @@ export function rackIssues(plan: Plan, racks: RackPlacement[]): Record<string, s
     return found
   }
   racks.forEach((r, i) => {
-    const b = rects[i]
-    if (!rectInside(b, poly)) { out[r.id] = 'Queda fuera del depósito'; return }
+    const b = rects[i], f = feet[i]
+    if (!(placementAngle(r) ? footInside(f, poly) : rectInside(b, poly))) { out[r.id] = 'Queda fuera del depósito'; return }
     const why = blockedReason(plan, r, poly)
     if (why) { out[r.id] = why; return }
-    if (plan.columns.some((c) => overlap(b, { x: c.x - c.w / 2, y: c.y - c.d / 2, w: c.w, h: c.d }))) { out[r.id] = 'Choca con una columna'; return }
+    if (plan.columns.some((c) => footOverlap(f, rectFoot({ x: c.x - c.w / 2, y: c.y - c.d / 2, w: c.w, h: c.d })))) { out[r.id] = 'Choca con una columna'; return }
     const hitsWall = plan.walls.some((w) => {
       const half = w.thickness / 2
-      const grown = { x: b.x - half, y: b.y - half, w: b.w + 2 * half, h: b.h + 2 * half }
       const n = Math.max(1, Math.ceil(Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y) / 100))
-      for (let k = 0; k <= n; k++) if (strictlyInside({ x: w.a.x + ((w.b.x - w.a.x) * k) / n, y: w.a.y + ((w.b.y - w.a.y) * k) / n }, grown)) return true
+      for (let k = 0; k <= n; k++) if (insideFoot({ x: w.a.x + ((w.b.x - w.a.x) * k) / n, y: w.a.y + ((w.b.y - w.a.y) * k) / n }, r, half)) return true
       return false
     })
     if (hitsWall) { out[r.id] = 'Choca con un tabique'; return }
-    for (const j of neighbours(b, i)) if (overlap(b, rects[j])) { out[r.id] = 'Se pisa con otro rack'; break }
+    for (const j of neighbours(b, i)) if (footOverlap(f, feet[j])) { out[r.id] = 'Se pisa con otro rack'; break }
   })
   return out
 }
@@ -337,7 +456,7 @@ export function moveRacksBy(plan: Plan, ids: string[], dx: number, dy: number, s
 /** Racks cuyo rectángulo toca el recuadro [x0,y0]–[x1,y1] (selección arrastrando). */
 export function racksInBox(racks: RackPlacement[], x0: number, y0: number, x1: number, y1: number): string[] {
   const bx = Math.min(x0, x1), by = Math.min(y0, y1), bw = Math.abs(x1 - x0), bh = Math.abs(y1 - y0)
-  return racks.filter((r) => overlap(placementRect(r), { x: bx, y: by, w: bw, h: bh })).map((r) => r.id)
+  return racks.filter((r) => overlap(placementBounds(r), { x: bx, y: by, w: bw, h: bh })).map((r) => r.id)
 }
 
 /* ------------------------------ Partir y unir racks ------------------------------ */
@@ -477,7 +596,7 @@ export function attachRack(plan: Plan, id: string, size: RackModuleSize, reach =
   let best: { other: RackPlacement; before: boolean; gap: number } | null = null
   for (const x of plan.racks ?? []) {
     // también se unen los de distinto módulo del proyecto (A con B…): comparten el pórtico de la unión en vez de duplicarlo
-    if (x.id === id || x.orientation !== o || x.pair !== me.pair) continue
+    if (x.id === id || x.orientation !== o || x.pair !== me.pair || placementAngle(x) !== placementAngle(me)) continue
     const other = fitPlacement(x, size)
     if (Math.abs(across(other) - across(me)) > 400) continue
     // yo después del otro, o yo antes del otro (se permite que se pisen hasta medio módulo)

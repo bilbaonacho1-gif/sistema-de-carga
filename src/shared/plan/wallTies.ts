@@ -5,6 +5,7 @@
  * regulación): de espaldas, en la columna de atrás; y, si se eligió, en las puntas de la fila.
  */
 import { outlinePolygon, rayToPolygon } from './geometry'
+import { placementAngle, placementCenter, rotateAround } from './layout'
 import type { Plan, PlanPoint, PlanWall, RackPlacement } from './types'
 import type { RackStructure, RowEnd } from '../rack/types'
 import { wallTieSpec } from '../rack/connectors'
@@ -32,17 +33,22 @@ export function wallGap(plan: Plan, pt: PlanPoint, dir: PlanPoint): number {
  * Los pórticos de un rack ubicado que quedan contra una pared por atrás (por su `index` en la fila).
  * Un par espalda con espalda no da a la pared con ninguna de sus dos filas.
  */
+/** Un punto del rack (en coordenadas del rack derecho) llevado a donde queda con el giro del rack. */
+const turned = (p: RackPlacement, pt: PlanPoint): PlanPoint => rotateAround(pt, placementCenter(p), placementAngle(p))
+/** Una dirección del rack derecho, girada con el rack. */
+const turnedDir = (p: RackPlacement, d: PlanPoint): PlanPoint => rotateAround(d, { x: 0, y: 0 }, placementAngle(p))
+/** La espalda del rack: hacia dónde da y dónde queda la de cada pórtico (a `along` mm del principio de la fila). */
+const backDir = (p: RackPlacement) => turnedDir(p, p.orientation === 'x' ? { x: 0, y: -1 } : { x: 1, y: 0 })
+const backAt = (p: RackPlacement, along: number) => turned(p, p.orientation === 'x' ? { x: p.x + along, y: p.y } : { x: p.x + p.depth, y: p.y + along })
+
 export function wallTieFrames(plan: Plan, p: RackPlacement, s: RackStructure): number[] {
   if (p.pair || !s.accessories.wallTies || plan.outline.points.length < 3) return []
   const reach = wallTieSpec(s.accessories, 0).reach
-  // la fila corre a lo largo de +x (o de +y, girada): la espalda queda arriba (o a la derecha)
-  const dir = p.orientation === 'x' ? { x: 0, y: -1 } : { x: 1, y: 0 }
+  // la fila corre a lo largo de +x (o de +y, girada): la espalda queda arriba (o a la derecha); con ángulo, todo gira
+  const dir = backDir(p)
   const row = s.rows[0]
   if (!row) return []
-  return row.frames.filter((f) => {
-    const pt = p.orientation === 'x' ? { x: p.x + f.x, y: p.y } : { x: p.x + p.depth, y: p.y + f.x }
-    return wallGap(plan, pt, dir) <= reach
-  }).map((f) => f.index)
+  return row.frames.filter((f) => wallGap(plan, backAt(p, f.x), dir) <= reach).map((f) => f.index)
 }
 
 /**
@@ -55,8 +61,8 @@ export function wallTieEnds(plan: Plan, p: RackPlacement, s: RackStructure): Row
   const row = s.rows[0]
   if (!row) return []
   const last = row.frames[row.frames.length - 1]
-  const along = p.orientation === 'x' ? { x: 1, y: 0 } : { x: 0, y: 1 }
-  const at = (x: number): PlanPoint => (p.orientation === 'x' ? { x: p.x + x, y: p.y + p.depth / 2 } : { x: p.x + p.depth / 2, y: p.y + x })
+  const along = turnedDir(p, p.orientation === 'x' ? { x: 1, y: 0 } : { x: 0, y: 1 })
+  const at = (x: number): PlanPoint => turned(p, p.orientation === 'x' ? { x: p.x + x, y: p.y + p.depth / 2 } : { x: p.x + p.depth / 2, y: p.y + x })
   const out: RowEnd[] = []
   if (spec.ends.includes('left') && wallGap(plan, at(0), { x: -along.x, y: -along.y }) <= spec.reach) out.push('left')
   if (spec.ends.includes('right') && last && wallGap(plan, at(last.x), along) <= spec.reach) out.push('right')
@@ -71,7 +77,7 @@ export function wallTieEnds(plan: Plan, p: RackPlacement, s: RackStructure): Row
 export function wallTieStatus(plan: Plan, p: RackPlacement, s: RackStructure): { frames: number[]; ends: RowEnd[]; gap: number; reach: number; total: number } {
   const spec = wallTieSpec(s.accessories, 0)
   const row = s.rows[0]
-  const dir = p.orientation === 'x' ? { x: 0, y: -1 } : { x: 1, y: 0 }
-  const gaps = row && plan.outline.points.length >= 3 ? row.frames.map((f) => wallGap(plan, p.orientation === 'x' ? { x: p.x + f.x, y: p.y } : { x: p.x + p.depth, y: p.y + f.x }, dir)) : []
+  const dir = backDir(p)
+  const gaps = row && plan.outline.points.length >= 3 ? row.frames.map((f) => wallGap(plan, backAt(p, f.x), dir)) : []
   return { frames: wallTieFrames(plan, p, s), ends: wallTieEnds(plan, p, s), gap: gaps.length ? Math.min(...gaps) : Infinity, reach: spec.reach, total: row?.frames.length ?? 0 }
 }

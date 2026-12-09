@@ -9,7 +9,7 @@
 import { moduleColor } from '../../shared/rack/modules'
 import { typeOf } from '../../shared/plan/racks'
 import { memo, useMemo } from 'react'
-import { placementRect, type RackModuleSize, type RackPlacement } from '../../shared/plan/layout'
+import { placementAngle, placementCenter, placementRect, type RackModuleSize, type RackPlacement } from '../../shared/plan/layout'
 import { frameCenters, moduleTypeAt, moduleWidths, rackDims } from '../../shared/plan/racks'
 
 interface Props {
@@ -117,7 +117,39 @@ function rackShapes(r: RackPlacement, size: RackModuleSize, withFrames: boolean)
   return { rows, frames }
 }
 
-export const PlanRacks = memo(function PlanRacks({ racks, size, px, selected = NONE, issues = {}, onDown, view }: Props) {
+/** El giro de un rack en ángulo, como transformación SVG (sobre el centro de su rectángulo). */
+const turn = (r: RackPlacement) => { const c = placementCenter(r); return `rotate(${placementAngle(r)} ${c.x} ${c.y})` }
+
+/** Un rack girado en ángulo: se dibuja derecho y se gira todo el grupo (filas, bastidores, pallets y su recuadro). */
+function TurnedRack({ r, size, px, selected, bad, detail, showSlats, showPallets, typeIndex, onDown }: {
+  r: RackPlacement; size: RackModuleSize; px: (n: number) => number; selected: boolean; bad: boolean
+  detail: boolean; showSlats: boolean; showPallets: boolean; typeIndex: number; onDown?: Props['onDown']
+}) {
+  const s = rackShapes(r, size, detail || selected)
+  const color = typeIndex >= 0 ? moduleColor(typeIndex) : { fill: '#fdebd3', stroke: ORANGE }
+  const fill = selected ? (bad ? '#f8d4d8' : '#ffe2c4') : bad ? '#f8d4d8' : color.fill
+  const stroke = selected || bad ? RED : color.stroke
+  const frameStroke = bad ? '#a3192a' : typeIndex >= 0 ? color.stroke : '#c2651a'
+  const b = placementRect(r)
+  return (
+    <g transform={turn(r)}>
+      <g pointerEvents="none">
+        <path d={s.rows} fill={fill} stroke={stroke} strokeWidth={selected ? 2.5 : 1.2} vectorEffect="non-scaling-stroke" />
+        {s.frames && <path d={s.frames} stroke={frameStroke} strokeWidth={selected ? Math.max(1.4, size.upright / px(1)) : 1.4} vectorEffect="non-scaling-stroke" />}
+        {typeIndex >= 0 && mixedShapes(r, size).map((x, i) => { const k = Object.keys(size.types ?? {}).indexOf(x.type); return k >= 0 && <path key={i} d={x.d} fill={moduleColor(k).fill} stroke={moduleColor(k).stroke} strokeWidth={1.2} vectorEffect="non-scaling-stroke" /> })}
+        {showSlats && <path d={slatShapes(r, size)} fill="#e9cf9f" stroke="#a9792f" strokeWidth={0.8} vectorEffect="non-scaling-stroke" />}
+        {showPallets && <path d={palletShapes(r, size)} fill="#f3d9b5" fillOpacity={0.55} stroke="#b0702c" strokeWidth={0.8} strokeDasharray="3 2" vectorEffect="non-scaling-stroke" />}
+        {selected && <rect x={b.x - px(4)} y={b.y - px(4)} width={b.w + px(8)} height={b.h + px(8)} fill="none" stroke={RED} strokeWidth={px(1.5)} strokeDasharray={`${px(6)} ${px(4)}`} />}
+      </g>
+      {onDown && <rect x={b.x} y={b.y} width={b.w} height={b.h} fill="transparent" style={{ cursor: 'move' }} onPointerDown={(e) => onDown(e, r)} />}
+    </g>
+  )
+}
+
+export const PlanRacks = memo(function PlanRacks({ racks: all, size, px, selected = NONE, issues = {}, onDown, view }: Props) {
+  // los racks derechos van todos juntos en pocos trazos; los girados en ángulo, cada uno en su grupo girado
+  const racks = useMemo(() => all.filter((r) => !placementAngle(r)), [all])
+  const turned = useMemo(() => all.filter((r) => placementAngle(r)), [all])
   // con más de ~60 mm por pixel los bastidores serían una mancha: se muestran al acercarse
   const detail = px(1) < 60
   // más cerca todavía, cada pallet en su lugar (sólo los racks a la vista)
@@ -162,6 +194,7 @@ export const PlanRacks = memo(function PlanRacks({ racks, size, px, selected = N
   }, [racks, size, detail, selected, issues])
   // un solo rack elegido: con su recuadro punteado
   const single = selected.size === 1 ? racks.find((r) => selected.has(r.id)) : undefined
+  const typeIds = Object.keys(size.types ?? {})
   const selBad = single && !!issues[single.id]
   const selBox = single && placementRect(single)
 
@@ -194,6 +227,10 @@ export const PlanRacks = memo(function PlanRacks({ racks, size, px, selected = N
         const b = placementRect(r)
         return <rect key={r.id} x={b.x} y={b.y} width={b.w} height={b.h} fill="transparent" style={{ cursor: 'move' }} onPointerDown={(e) => onDown(e, r)} />
       })}
+      {turned.map((r) => (
+        <TurnedRack key={r.id} r={r} size={size} px={px} selected={selected.has(r.id)} bad={!!issues[r.id]} detail={detail}
+          showSlats={showSlats} showPallets={showPallets} typeIndex={typeIds.length > 1 ? Math.max(0, typeIds.indexOf(typeOf(r, size) ?? '')) : -1} onDown={onDown} />
+      ))}
     </g>
   )
 })

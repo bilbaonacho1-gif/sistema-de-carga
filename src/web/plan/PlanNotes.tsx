@@ -10,7 +10,7 @@ import { CotaX } from './PlanCotas'
 import { moduleColor } from '../../shared/rack/modules'
 import { usePlan } from './planStore'
 import { useMemo, useState } from 'react'
-import { placementRect, type RackPlacement } from '../../shared/plan/layout'
+import { placementAngle, placementCenter, placementRect, type RackPlacement } from '../../shared/plan/layout'
 import type { Plan } from '../../shared/plan/types'
 import { metros } from '../../shared/units'
 
@@ -52,7 +52,8 @@ export function aisleGaps(racks: RackPlacement[]): Gap[] {
   const out: Gap[] = []
   const seen = new Set<string>()
   for (const orient of ['x', 'y'] as const) {
-    const g = racks.filter((r) => r.orientation === orient).map((r) => ({ r, b: placementRect(r) }))
+    // los racks girados en ángulo no forman pasillos derechos con nadie
+    const g = racks.filter((r) => r.orientation === orient && !placementAngle(r)).map((r) => ({ r, b: placementRect(r) }))
     // filas a lo largo de X: el vecino está más abajo; a lo largo de Y, más a la derecha
     const across = (b: { x: number; y: number }) => (orient === 'x' ? b.y : b.x)
     g.sort((a, b) => across(a.b) - across(b.b))
@@ -98,9 +99,12 @@ export function PlanRackNotes({ racks, px, gone, onRemove }: { racks: RackPlacem
       {showNames && racks.map((r) => {
         const b = placementRect(r)
         const name = names.get(r.id)
-        return r.orientation === 'x'
-          ? <text key={r.id} x={b.x - px(5)} y={b.y + b.h / 2} fontSize={font} textAnchor="end" dominantBaseline="middle" fill="#9a4a0c">{name}</text>
-          : <text key={r.id} x={b.x + b.w / 2} y={b.y - px(5)} fontSize={font} textAnchor="middle" fill="#9a4a0c">{name}</text>
+        const label = r.orientation === 'x'
+          ? <text x={b.x - px(5)} y={b.y + b.h / 2} fontSize={font} textAnchor="end" dominantBaseline="middle" fill="#9a4a0c">{name}</text>
+          : <text x={b.x + b.w / 2} y={b.y - px(5)} fontSize={font} textAnchor="middle" fill="#9a4a0c">{name}</text>
+        // el nombre gira con el rack
+        const c = placementCenter(r)
+        return <g key={r.id} transform={placementAngle(r) ? `rotate(${placementAngle(r)} ${c.x} ${c.y})` : undefined}>{label}</g>
       })}
       {gaps.filter((g) => g.value / mmPerPx >= 16 && !gone?.includes(gapKey(g))).map((g, i) => {
         const tick = px(3)

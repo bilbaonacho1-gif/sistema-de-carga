@@ -14,6 +14,7 @@ import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import type { PlacedRack } from '../../shared/plan/depot'
 import type { RackPlacement } from '../../shared/plan/types'
+import { placementAngle, placementCenter } from '../../shared/plan/layout'
 import type { RackStructure } from '../../shared/rack/types'
 import { braceMaterial, MATERIALS, m, paintMaterial } from '../three/materials'
 import { loadOf, stackBoxes } from '../../shared/rack/load'
@@ -108,10 +109,18 @@ function partsFor(s: RackStructure): Parts {
 }
 
 /** Lugar y giro de un rack ubicado (igual que PlacedRackModel). */
+const TURN = new THREE.Matrix4(), TO_CENTER = new THREE.Matrix4(), FROM_CENTER = new THREE.Matrix4()
 export function placementMatrix(p: RackPlacement, out = new THREE.Matrix4()): THREE.Matrix4 {
-  return p.orientation === 'x'
-    ? out.makeTranslation(m(p.x), 0, m(p.y + p.depth))
-    : out.makeRotationY(-Math.PI / 2).setPosition(m(p.x), 0, m(p.y))
+  if (p.orientation === 'x') out.makeTranslation(m(p.x), 0, m(p.y + p.depth))
+  else out.makeRotationY(-Math.PI / 2).setPosition(m(p.x), 0, m(p.y))
+  const a = placementAngle(p)
+  if (!a) return out
+  // girado en ángulo: sobre el centro de su rectángulo; en el plano el giro positivo es horario (y hacia abajo), que en el 3D es −Y
+  const c = placementCenter(p)
+  TO_CENTER.makeTranslation(m(c.x), 0, m(c.y))
+  FROM_CENTER.makeTranslation(-m(c.x), 0, -m(c.y))
+  TURN.makeRotationY((-a * Math.PI) / 180)
+  return out.premultiply(FROM_CENTER).premultiply(TURN).premultiply(TO_CENTER)
 }
 
 export interface InstanceStats { racks: number; pieces: number; detail: Detail }

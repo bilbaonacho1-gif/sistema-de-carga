@@ -5,7 +5,7 @@
  */
 import { dxfBulge, edges } from './geometry'
 import { doorEdge, doorLabel } from './doors'
-import { placementRect, type RackModuleSize } from './layout'
+import { placementAngle, placementCenter, placementRect, rotateAround, type RackModuleSize } from './layout'
 import { frameCenters, rackDims } from './racks'
 import type { Plan, PlanPoint, RackPlacement } from './types'
 import { metros } from '../units'
@@ -67,18 +67,21 @@ export function planToDxf(plan: Plan, racks: RackPlacement[] = [], size?: RackMo
     const dims = size && rackDims(r, size)
     const D = dims?.depth ?? (r.pair ? r.depth / 2 : r.depth)
     const offsets = r.pair ? [0, r.depth - D] : [0]
+    // girado en ángulo: todo gira sobre el centro del rectángulo
+    const c = placementCenter(r), ang = placementAngle(r)
+    const R = (q: PlanPoint) => rotateAround(q, c, ang)
     for (const off of offsets) {
       const x = horizontal ? b.x : b.x + off, y = horizontal ? b.y + off : b.y
       const rw = horizontal ? r.length : D, rh = horizontal ? D : r.length
-      rect('RACKS', x, y, rw, rh)
+      if (ang) poly('RACKS', [{ x, y }, { x: x + rw, y }, { x: x + rw, y: y + rh }, { x, y: y + rh }].map(R)); else rect('RACKS', x, y, rw, rh)
       const fc = size ? frameCenters(r, size) : []
       if (dims) for (let k = 0; k <= r.modules; k++) {
         const f = fc[k]
-        line('BASTIDORES', horizontal ? { x: x + f, y } : { x, y: y + f }, horizontal ? { x: x + f, y: y + rh } : { x: x + rw, y: y + f })
+        line('BASTIDORES', R(horizontal ? { x: x + f, y } : { x, y: y + f }), R(horizontal ? { x: x + f, y: y + rh } : { x: x + rw, y: y + f }))
       }
     }
     const name = names.get(r.id)
-    if (name) text('RACKS', horizontal ? { x: b.x - 600, y: b.y + b.h / 2 } : { x: b.x + b.w / 2, y: b.y - 600 }, 350, name)
+    if (name) text('RACKS', R(horizontal ? { x: b.x - 600, y: b.y + b.h / 2 } : { x: b.x + b.w / 2, y: b.y - 600 }), 350, name)
   }
 
   for (const t of plan.texts ?? []) text('TEXTOS', t, t.size, t.text)

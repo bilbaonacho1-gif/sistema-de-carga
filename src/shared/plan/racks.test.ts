@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { buildDepot } from './depot'
 import { rectanglePlan } from './geometry'
-import { DEFAULT_LAYOUT, autoLayout, placementRect, type RackModuleSize } from './layout'
-import { addRack, attachRack, duplicateRack, extendRack, fitPlacement, freezeRacks, joinRacks, moveRack, rackIssues, rotateRack, setRackModules, splitRack, removeRackModule } from './racks'
+import { DEFAULT_LAYOUT, autoLayout, placementAngle, placementCenter, placementPolygon, placementRect, type RackModuleSize } from './layout'
+import { addRack, attachRack, duplicateRack, extendRack, fitPlacement, footOverlap, footprint, freezeRacks, joinRacks, moveRack, nearestWall, normalizeAngle, rackIssues, rotateRack, setRackAngle, setRackModules, snapRackToWall, splitRack, removeRackModule } from './racks'
 import { DEFAULT_CONFIGURATION } from '../rack/technicalSpecs'
 import type { Plan, RackPlacement } from './types'
 import { wholeDepotArea } from './edit'
@@ -329,5 +329,77 @@ describe('puertas en tabiques', () => {
     // cambiar el contorno no la toca; borrar el tabique se la lleva
     expect(removeVertex({ ...withDoor, outline: { points: [...base.outline.points, { x: 20_000, y: 25_000 }], sags: [0, 0, 0, 0, 0] } }, 4).doors).toEqual([door])
     expect(removeItem(withDoor, 'wall', 'w1').doors).toEqual([])
+  })
+})
+
+describe('racks girados en ángulo', () => {
+  const plan = zoned(30_000, 20_000)
+
+  it('el ángulo se normaliza a (−180, 180] y con 0 desaparece', () => {
+    expect(normalizeAngle(135)).toBe(135)
+    expect(normalizeAngle(-180)).toBe(180)
+    expect(normalizeAngle(360)).toBe(0)
+    expect(normalizeAngle(-270)).toBe(90)
+    const p = { ...plan, racks: [rack()] }
+    expect(setRackAngle(p, 'a', 30).racks![0].angle).toBe(30)
+    expect(setRackAngle(setRackAngle(p, 'a', 30), 'a', 0).racks![0]).not.toHaveProperty('angle')
+  })
+
+  it('gira sobre su centro: el centro no se mueve y las esquinas sí', () => {
+    const r = rack({ angle: 45 })
+    const c0 = placementCenter(rack()), c1 = placementCenter(r)
+    expect(c1).toEqual(c0)
+    const f = placementPolygon(r)
+    expect(f).toHaveLength(4)
+    // la diagonal de las esquinas opuestas mide lo mismo que la del rectángulo derecho
+    const b = placementRect(rack())
+    expect(Math.hypot(f[2].x - f[0].x, f[2].y - f[0].y)).toBeCloseTo(Math.hypot(b.w, b.h), 3)
+    expect(f[1].y).toBeGreaterThan(f[0].y) // 45° horario: la punta derecha baja
+  })
+
+  it('dos racks se pisan sólo si de verdad se cruzan sus siluetas giradas', () => {
+    const a = rack({ x: 2000, y: 2000 })
+    // derecho al lado: no se pisan por el rectángulo
+    const b = rack({ id: 'b', x: 2000, y: 3100 })
+    expect(footOverlap(footprint(a), footprint(b))).toBe(false)
+    // el mismo girado 20° cruza al de al lado
+    expect(footOverlap(footprint({ ...a, angle: 20 }), footprint(b))).toBe(true)
+    // y uno girado lejos no toca
+    expect(footOverlap(footprint({ ...a, angle: 20 }), footprint(rack({ id: 'c', x: 2000, y: 8000 })))).toBe(false)
+    const issues = rackIssues(plan, [{ ...a, angle: 20 }, b])
+    expect(issues.a).toBe('Se pisa con otro rack')
+  })
+
+  it('girado contra la pared queda afuera; derecho en el mismo lugar no', () => {
+    const r = rack({ x: 100, y: 500 })
+    expect(rackIssues(plan, [r]).a).toBeUndefined()
+    expect(rackIssues(plan, [{ ...r, angle: 30 }]).a).toBe('Queda fuera del depósito')
+  })
+
+  it('se pega a la pared más cercana con la espalda contra ella y el pasillo pedido', () => {
+    // un tabique en diagonal (45°) cerca del rack
+    const diag = { ...plan, walls: [{ id: 'w', a: { x: 4000, y: 12_000 }, b: { x: 14_000, y: 2000 }, thickness: 150 }] }
+    const r = rack({ x: 9000, y: 9000, modules: 2 })
+    const w = nearestWall(diag, placementCenter(r))!
+    expect(w.angle).toBeCloseTo(-45, 3)
+    const snapped = snapRackToWall({ ...diag, racks: [r] }, 'a', 200).racks![0]
+    // paralelo al tabique, sin cambiar de orientación, con la espalda (hacia −y, girada) mirando al tabique (que queda arriba a la izquierda)
+    expect(snapped.orientation).toBe('x')
+    expect(placementAngle(snapped)).toBeCloseTo(-45, 3)
+    // su centro queda a fondo/2 + pasillo + medio espesor del eje del tabique
+    const c = placementCenter(snapped), w2 = nearestWall(diag, c)!
+    expect(w2.dist).toBeCloseTo(snapped.depth / 2 + 200 + 75, 0)
+    // y no se pisa ni queda afuera
+    expect(rackIssues(diag, [snapped]).a).toBeUndefined()
+  })
+
+  it('duplicar y sumar módulo siguen el giro del rack', () => {
+    const p = { ...plan, racks: [rack({ x: 8000, y: 8000, angle: 90 })] }
+    const d = duplicateRack(p, 'a', 1000)
+    const copy = d.plan.racks![1]
+    // a 90°, "al lado" (profundidad + pasillo) es hacia −x
+    expect(copy.x).toBe(8000 - 2000)
+    expect(copy.y).toBe(8000)
+    expect(rackIssues(d.plan, d.plan.racks!)).toEqual({})
   })
 })

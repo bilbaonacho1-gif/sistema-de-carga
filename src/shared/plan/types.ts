@@ -173,6 +173,11 @@ export interface RackPlacement {
   x: number
   y: number
   orientation: 'x' | 'y'
+  /**
+   * Giro en grados sobre el centro de su rectángulo, además de la orientación (para seguir una pared
+   * en diagonal). Positivo: en el sentido de las agujas del reloj mirando el plano. Sin esto, 0.
+   */
+  angle?: number
   modules: number
   /** Con qué módulo del proyecto está armado (A, B, C…). Sin esto, el primero. */
   type?: string

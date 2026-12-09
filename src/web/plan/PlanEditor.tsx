@@ -36,7 +36,7 @@ import { resizeRect, type Side } from '../../shared/plan/transform'
 import { ObjectBar, patchRect, type RectKind } from './ObjectBar'
 import { outlinePolygon } from '../../shared/plan/geometry'
 import { DEFAULT_DOOR_COLOR, DOOR_DEFAULTS, doorEdge, doorLabel, doorSpan, nearestDoorSpot } from '../../shared/plan/doors'
-import { placementRect } from '../../shared/plan/layout'
+import { placementAngle, placementCenter, placementRect, rotateAround } from '../../shared/plan/layout'
 import { PlanRacks } from './PlanRacks'
 import { fitPlacement } from '../../shared/plan/racks'
 import { usePlan } from './planStore'
@@ -258,7 +258,7 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
     const x0 = horizontal ? Math.min(a.x, b.x) : a.x, y0 = horizontal ? a.y : Math.min(a.y, b.y)
     const box = placementRect({ ...base, x: x0, y: y0 })
     const others = layer.racks.map(placementRect)
-    const g = snapRack(box, others, usePlan.getState().layout.aisle, px(10))
+    const g = snapRack(box, others.filter((_, i) => !placementAngle(layer.racks[i])), usePlan.getState().layout.aisle, px(10))
     return { rack: { ...base, x: g.x, y: g.y }, guides: g.guides }
   }
   /**
@@ -711,9 +711,10 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
         let nx = sn(raw.x - d.dx, e.altKey), ny = sn(raw.y - d.dy, e.altKey)
         // guías: se alinea con las otras filas y se pega dejando el pasillo justo (Alt: libre)
         const me = layer?.racks.find((r) => r.id === d.id)
-        if (layer && me && !e.altKey) {
+        // (un rack girado en ángulo va libre: las guías son para filas derechas)
+        if (layer && me && !e.altKey && !placementAngle(me)) {
           const b = placementRect({ ...me, x: nx, y: ny })
-          const g = snapRack(b, layer.racks.filter((r) => r.id !== d.id).map(placementRect), usePlan.getState().layout.aisle, px(10))
+          const g = snapRack(b, layer.racks.filter((r) => r.id !== d.id && !placementAngle(r)).map(placementRect), usePlan.getState().layout.aisle, px(10))
           nx = g.x; ny = g.y
           setGuides(g.guides)
         }
@@ -928,8 +929,9 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
         {rackLayer && selection?.kind === 'racks' && focusRack && selection.ids.includes(focusRack) && (() => {
           const r = rackLayer.racks.find((x) => x.id === focusRack)
           if (!r) return null
-          const b = placementRect(r)
-          return <rect className="no-export" x={b.x - px(6)} y={b.y - px(6)} width={b.w + px(12)} height={b.h + px(12)} fill="none" stroke={BLUE} strokeWidth={px(2.5)} strokeDasharray={`${px(8)} ${px(4)}`} pointerEvents="none" />
+          const b = placementRect(r), c = placementCenter(r)
+          return <rect className="no-export" x={b.x - px(6)} y={b.y - px(6)} width={b.w + px(12)} height={b.h + px(12)} fill="none" stroke={BLUE} strokeWidth={px(2.5)} strokeDasharray={`${px(8)} ${px(4)}`} pointerEvents="none"
+            transform={placementAngle(r) ? `rotate(${placementAngle(r)} ${c.x} ${c.y})` : undefined} />
         })()}
         {rackLayer && showCotas && !hidden.numeros && !hidden.racks && <PlanRackNotes racks={rackLayer.racks} px={px} gone={plan.noDims} onRemove={tool === 'select' ? (key) => commit((p) => hideDim(p, key)) : undefined} />}
         {/* arriostres superiores: de la columna de un rack a la del de enfrente, o a la pared */}
@@ -1111,8 +1113,11 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
           return (['start', 'end'] as const).map((side) => {
             const next = extendRack(base, me.id, side, rackLayer.size)
             const off = px(20) * (side === 'start' ? -1 : 1)
-            const cx = horizontal ? (side === 'start' ? b.x : b.x + b.w) + off : b.x + b.w / 2
-            const cy = horizontal ? b.y + b.h / 2 : (side === 'start' ? b.y : b.y + b.h) + off
+            // el + sigue la punta del rack, también si está girado en ángulo
+            const { x: cx, y: cy } = rotateAround({
+              x: horizontal ? (side === 'start' ? b.x : b.x + b.w) + off : b.x + b.w / 2,
+              y: horizontal ? b.y + b.h / 2 : (side === 'start' ? b.y : b.y + b.h) + off,
+            }, placementCenter(me), placementAngle(me))
             return (
               <g key={side} className="no-export" style={{ cursor: next ? 'pointer' : 'not-allowed' }} opacity={next ? 1 : 0.4}
                 onPointerDown={(e) => { e.stopPropagation(); if (next) commit(() => next) }}>
@@ -1126,9 +1131,10 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
         {/* distancias del rack elegido a lo que tiene alrededor, y guías al moverlo */}
         {rackLayer && tool === 'select' && selection?.kind === 'rack' && (() => {
           const me = rackLayer.racks.find((r) => r.id === selection.id)
-          if (!me) return null
+          // (las distancias derechas no le sirven a un rack girado en ángulo)
+          if (!me || placementAngle(me)) return null
           const poly = outlinePolygon(plan.outline, 200)
-          const gs = clearances(placementRect(me), poly, rackLayer.racks.filter((r) => r.id !== me.id).map(placementRect))
+          const gs = clearances(placementRect(me), poly, rackLayer.racks.filter((r) => r.id !== me.id && !placementAngle(r)).map(placementRect))
           return <GuideLines guides={gs} px={px} color="#0f8a8a" />
         })()}
         {guides.length > 0 && <GuideLines guides={guides} px={px} color="#c2189a" />}

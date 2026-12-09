@@ -3,7 +3,7 @@
  * esquina, la punta, el medio o el centro más cercano (paredes, tabiques, columnas, zonas, racks).
  */
 import { edges, midpoint } from './geometry'
-import { placementRect } from './layout'
+import { placementAngle, placementPolygon, placementRect } from './layout'
 import type { Plan, PlanPoint, RackPlacement } from './types'
 
 export type SnapKind = 'esquina' | 'medio' | 'centro' | 'punta'
@@ -27,7 +27,10 @@ export function snapPoints(plan: Plan, racks: RackPlacement[] = []): SnapPoint[]
     if (c.shape === 'rect') rectPoints(c.x - c.w / 2, c.y - c.d / 2, c.w, c.d, out)
   }
   for (const z of [...plan.zones, ...(plan.rackAreas ?? []), ...(plan.aisles ?? [])]) rectPoints(z.x, z.y, z.w, z.d, out)
-  for (const r of racks) { const b = placementRect(r); rectPoints(b.x, b.y, b.w, b.h, out) }
+  for (const r of racks) {
+    if (placementAngle(r)) { const f = placementPolygon(r); f.forEach((q, i) => { out.push({ ...q, kind: 'esquina' }); out.push({ ...midpoint(q, f[(i + 1) % 4]), kind: 'medio' }) }); continue }
+    const b = placementRect(r); rectPoints(b.x, b.y, b.w, b.h, out)
+  }
   for (const d of plan.dims ?? []) out.push({ ...d.a, kind: 'punta' }, { ...d.b, kind: 'punta' })
   for (const s of plan.symbols ?? []) out.push({ x: s.x, y: s.y, kind: 'centro' })
   return out

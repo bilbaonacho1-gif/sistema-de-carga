@@ -8,7 +8,7 @@ import { dropBraces } from './edit'
 import { frameCenters } from './racks'
 import { wallGap } from './wallTies'
 import type { PlacedRack } from './depot'
-import type { RackModuleSize } from './layout'
+import { placementAngle, type RackModuleSize } from './layout'
 import { isWallEnd, type BraceRackEnd, type BraceWallEnd, type Plan, type PlanBrace, type PlanPoint, type RackPlacement } from './types'
 
 /** Hasta cuánto se cruza con un arriostre (mm): más lejos no hay rack ni pared "enfrente". */
@@ -26,12 +26,13 @@ export interface BraceTarget { rack: string; frame: number; gap: number; side: -
 /** Los racks de enfrente de un pórtico (uno por lado, el más cercano), a no más de `maxGap` de pasillo. */
 export function braceTargets(racks: RackPlacement[], id: string, frame: number, size: RackModuleSize, maxGap = BRACE_MAX_GAP): BraceTarget[] {
   const r = racks.find((x) => x.id === id)
-  if (!r || frame < 0 || frame > r.modules) return []
+  // un rack girado en ángulo no lleva arriostres (no tiene racks "enfrente" en el mismo eje)
+  if (!r || frame < 0 || frame > r.modules || placementAngle(r)) return []
   const X = alongAt(r, size, frame)
   const lo = acrossOf(r), hi = lo + r.depth
   const best = new Map<number, BraceTarget>()
   for (const o of racks) {
-    if (o.id === id || o.orientation !== r.orientation || X < startOf(o) || X > startOf(o) + o.length) continue
+    if (o.id === id || o.orientation !== r.orientation || placementAngle(o) || X < startOf(o) || X > startOf(o) + o.length) continue
     const olo = acrossOf(o), ohi = olo + o.depth
     const side = olo >= hi ? 1 : ohi <= lo ? -1 : 0
     if (!side) continue
@@ -51,7 +52,7 @@ export function braceTargets(racks: RackPlacement[], id: string, frame: number, 
  */
 export function braceWallTarget(plan: Plan, racks: RackPlacement[], id: string, frame: number, size: RackModuleSize, side: -1 | 1, maxGap = BRACE_MAX_GAP): { gap: number; side: -1 | 1 } | null {
   const r = racks.find((x) => x.id === id)
-  if (!r || frame < 0 || frame > r.modules || plan.outline.points.length < 3) return null
+  if (!r || frame < 0 || frame > r.modules || placementAngle(r) || plan.outline.points.length < 3) return null
   const from = point(r, alongAt(r, size, frame), side === 1 ? acrossOf(r) + r.depth : acrossOf(r))
   const gap = wallGap(plan, from, acrossDir(r, side))
   return Number.isFinite(gap) && gap >= 0 && gap <= maxGap ? { gap: Math.round(gap), side } : null
@@ -60,7 +61,7 @@ export function braceWallTarget(plan: Plan, racks: RackPlacement[], id: string, 
 /** Dónde arranca y termina un arriostre en el plano (en el borde de cada rack, del lado del pasillo; o en la cara de la pared). Null si ya no existe alguna de las dos puntas. */
 export function braceEnds(plan: Plan, racks: RackPlacement[], br: PlanBrace, size: RackModuleSize): { a: PlanPoint; b: PlanPoint; length: number } | null {
   const ra = racks.find((x) => x.id === br.a.rack)
-  if (!ra || br.a.frame > ra.modules) return null
+  if (!ra || br.a.frame > ra.modules || placementAngle(ra)) return null
   if (isWallEnd(br.b)) {
     const t = braceWallTarget(plan, racks, ra.id, br.a.frame, size, br.b.wall)
     if (!t) return null
@@ -69,7 +70,7 @@ export function braceEnds(plan: Plan, racks: RackPlacement[], br: PlanBrace, siz
     return { a, b: { x: a.x + d.x * t.gap, y: a.y + d.y * t.gap }, length: t.gap }
   }
   const rb = racks.find((x) => x.id === (br.b as BraceRackEnd).rack)
-  if (!rb || ra.orientation !== rb.orientation || br.b.frame > rb.modules) return null
+  if (!rb || ra.orientation !== rb.orientation || placementAngle(rb) || br.b.frame > rb.modules) return null
   const up = acrossOf(rb) >= acrossOf(ra) + ra.depth
   const ea = up ? acrossOf(ra) + ra.depth : acrossOf(ra), eb = up ? acrossOf(rb) : acrossOf(rb) + rb.depth
   const a = point(ra, alongAt(ra, size, br.a.frame), ea), b = point(rb, alongAt(rb, size, br.b.frame), eb)
@@ -135,6 +136,7 @@ export function toggleBraceAt(plan: Plan, size: RackModuleSize, at: PlanPoint, l
   const racks = plan.racks ?? []
   const r = racks.find((q) => { const x0 = q.orientation === 'x' ? q.x : q.y, y0 = acrossOf(q); const al = q.orientation === 'x' ? at.x : at.y, ac = q.orientation === 'x' ? at.y : at.x; return al >= x0 - 100 && al <= x0 + q.length + 100 && ac >= y0 - 100 && ac <= y0 + q.depth + 100 })
   if (!r) return { plan, result: 'none', reason: 'Tocá un rack.' }
+  if (placementAngle(r)) return { plan, result: 'none', reason: 'Los arriostres no van en racks girados en ángulo: enderezalo (ángulo 0) para ponerle uno.' }
   const along = r.orientation === 'x' ? at.x : at.y, across = r.orientation === 'x' ? at.y : at.x
   const centers = frameCenters(r, size).map((c) => c + startOf(r))
   const frame = centers.reduce((k, c, i) => (Math.abs(c - along) < Math.abs(centers[k] - along) ? i : k), 0)

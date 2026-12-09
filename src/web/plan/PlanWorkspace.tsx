@@ -9,9 +9,9 @@ import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'rea
 import type { PlacedRack } from '../../shared/plan/depot'
 import { hideDim, rotateFigure, removeItem, removeVertex, setEdgeHeight } from '../../shared/plan/edit'
 import { removeItems } from '../../shared/plan/selection'
-import { duplicateWithin, fitPlacement, freezeRacks, joinRacks, mapRacks, rackSelection, removeRacks, selectedRackIds, moveRack, rotateRack, setRackModules, setRackPair, splitRack, typeOf } from '../../shared/plan/racks'
+import { duplicateWithin, fitPlacement, freezeRacks, joinRacks, mapRacks, rackSelection, removeRacks, selectedRackIds, moveRack, nearestWall, rotateRack, setRackAngle, setRackModules, setRackPair, snapRackToWall, splitRack, typeOf } from '../../shared/plan/racks'
 import { outlinePolygon, planBounds, pointInPolygon } from '../../shared/plan/geometry'
-import { placementRect } from '../../shared/plan/layout'
+import { placementAngle, placementCenter, placementRect } from '../../shared/plan/layout'
 import { metros } from '../../shared/units'
 import { NumberStepper } from '../components/fields'
 import type { Plan, PlanSelection, RackPlacement } from '../../shared/plan/types'
@@ -362,6 +362,11 @@ export function RackEditor({ rackLayer, defaults: all }: { rackLayer: PlanRackLa
   const pair = tryEdit((p) => setRackPair(p, r.id, !r.pair))
   const rotated = tryEdit((p) => rotateRack(p, r.id))
   const dup = duplicateWithin(base, r.id, layout.aisle, size)
+  // girado en ángulo: para seguir una pared en diagonal
+  const angle = placementAngle(r)
+  const wall = nearestWall(plan, placementCenter(r))
+  const onWall = wall ? (snapRackToWall(base, r.id, layout.wallGap ?? 200, size).racks ?? []).find((q) => q.id === r.id) : undefined
+  const alreadyOnWall = !!onWall && onWall.x === r.x && onWall.y === r.y && onWall.orientation === r.orientation && placementAngle(onWall) === angle
   const apply = (next: Plan | null) => { if (next) commit(() => next) }
   const noRoom = 'No entra: pisaría una zona libre o un pasillo'
   const issue = rackLayer.issues?.[r.id]
@@ -394,6 +399,14 @@ export function RackEditor({ rackLayer, defaults: all }: { rackLayer: PlanRackLa
         </div>
       </div>
       {rejected && <p className="rack-editor__issue"><AlertTriangle size={14} aria-hidden /> {rejected.why}</p>}
+      <div className="rack-editor__fields rack-editor__angle">
+        <NumberStepper label="Ángulo" unit="°" value={angle} min={-180} max={180} step={5} typedStep={1}
+          onChange={(v) => { commit(() => setRackAngle(base, r.id, v)); setRejected(null) }}
+          hint={angle ? `Girado sobre su centro${Math.abs(angle) % 90 ? ' (positivo: en el sentido del reloj). Sin arriostres ni guías mientras esté en ángulo' : angle === 180 ? ': la espalda quedó del otro lado' : ''}.` : 'Derecho. Giralo para seguir una pared en diagonal.'} />
+        <button type="button" className="vp-btn" disabled={!wall || alreadyOnWall} title={!wall ? 'El plano no tiene paredes' : alreadyOnWall ? 'Ya está pegado a esa pared' : `Lo gira paralelo a la pared más cercana y lo deja a ${metros(layout.wallGap ?? 200)} de ella (la espalda contra la pared)`}
+          onClick={() => { commit(() => snapRackToWall(base, r.id, layout.wallGap ?? 200, size)); setRejected(null) }}>Pegar a la pared más cercana</button>
+        {angle !== 0 && <button type="button" className="vp-btn" onClick={() => { commit(() => setRackAngle(base, r.id, 0)); setRejected(null) }}>Enderezar</button>}
+      </div>
       {/* con las piezas a mano, el alto va con los parantes (abajo) */}
       <RackOverrides racks={[r]} defaults={defaults} onlyLevels={!!defaults.config} onChange={(patch) => commit(() => mapRacks(base, [r.id], (q) => ({ ...q, ...patch })))} />
       <div className="rack-editor__actions">

@@ -259,7 +259,38 @@ function layoutRegion(plan: Plan, size: RackModuleSize, opt: LayoutOptions, area
   return placements
 }
 
-/** Rectángulo que ocupa un rack en el plano. */
+/** Rectángulo que ocupa un rack en el plano, sin su giro en ángulo (ver placementPolygon). */
 export function placementRect(p: RackPlacement): { x: number; y: number; w: number; h: number } {
   return p.orientation === 'x' ? { x: p.x, y: p.y, w: p.length, h: p.depth } : { x: p.x, y: p.y, w: p.depth, h: p.length }
+}
+
+/** Giro de un rack en grados (0 si no se giró en ángulo). */
+export const placementAngle = (p: Pick<RackPlacement, 'angle'>) => (Number.isFinite(p.angle) ? (p.angle as number) : 0)
+
+/** Centro del rectángulo de un rack (el giro en ángulo es sobre este punto). */
+export function placementCenter(p: RackPlacement): PlanPoint {
+  const b = placementRect(p)
+  return { x: b.x + b.w / 2, y: b.y + b.h / 2 }
+}
+
+/** Un punto girado `deg` grados alrededor de `c` (en el plano: positivo es en el sentido del reloj, con la y hacia abajo). */
+export function rotateAround(pt: PlanPoint, c: PlanPoint, deg: number): PlanPoint {
+  if (!deg) return pt
+  const a = (deg * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a)
+  const dx = pt.x - c.x, dy = pt.y - c.y
+  return { x: c.x + dx * cos - dy * sin, y: c.y + dx * sin + dy * cos }
+}
+
+/** Las 4 esquinas que ocupa un rack en el plano, con su giro: arriba-izquierda, arriba-derecha, abajo-derecha, abajo-izquierda del rectángulo sin girar. */
+export function placementPolygon(p: RackPlacement): PlanPoint[] {
+  const b = placementRect(p), c = { x: b.x + b.w / 2, y: b.y + b.h / 2 }, a = placementAngle(p)
+  return [{ x: b.x, y: b.y }, { x: b.x + b.w, y: b.y }, { x: b.x + b.w, y: b.y + b.h }, { x: b.x, y: b.y + b.h }].map((q) => rotateAround(q, c, a))
+}
+
+/** El rectángulo derecho que envuelve a un rack (con su giro): para buscar, encuadrar y elegir. */
+export function placementBounds(p: RackPlacement): { x: number; y: number; w: number; h: number } {
+  if (!placementAngle(p)) return placementRect(p)
+  const pts = placementPolygon(p)
+  const x0 = Math.min(...pts.map((q) => q.x)), y0 = Math.min(...pts.map((q) => q.y))
+  return { x: x0, y: y0, w: Math.max(...pts.map((q) => q.x)) - x0, h: Math.max(...pts.map((q) => q.y)) - y0 }
 }
