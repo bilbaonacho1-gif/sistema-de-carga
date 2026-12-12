@@ -1,6 +1,6 @@
 /**
  * Los conectores (plano «Conector entre racks y a pared regulable»), con sus medidas y su ubicación
- * editables desde Accesorios → Refuerzos. Sin nada elegido, van como en el plano:
+ * editables desde Accesorios → Conectores y arriostres. Sin nada elegido, van como en el plano:
  *  - conector entre racks: el largo es la separación del par espalda con espalda (300), la C mide 110 de
  *    alto y va a 35 % y 70 % del alto del pórtico (más uno arriba si hay conectores superiores);
  *  - conector regulable a pared: chapa de 350 × 130, a 200 del tope de la columna de atrás; también puede

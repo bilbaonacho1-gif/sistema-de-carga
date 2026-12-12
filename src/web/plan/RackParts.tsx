@@ -142,16 +142,16 @@ function BraceControls({ r, frame, top, loadTop, rackLayer }: { r: RackPlacement
  */
 export function WallTieNote({ r, config }: { r: RackPlacement; config: RackConfiguration }) {
   const plan = usePlan((st) => st.plan)
-  if (!config.accessories?.wallTies) return null
   const st = wallTieStatus(plan, r, placementStructure(config, r))
+  if (!st.on) return null
   const cm = (mm: number) => `${Math.round(mm / 10)} cm`
   const ends = st.ends.length === 2 ? ' y en las dos puntas de la fila' : st.ends[0] === 'left' ? ' y en la punta izquierda de la fila' : st.ends[0] === 'right' ? ' y en la punta derecha de la fila' : ''
   let text: string
-  if (r.pair) text = `Un par espalda con espalda no da a la pared por atrás: el conector a pared${st.ends.length ? ` va sólo${ends.replace(' y en', ' en')}` : ' sólo iría en las puntas de la fila (se eligen en Accesorios → Refuerzos)'}.`
+  if (r.pair && !st.frames.length) text = `Un par espalda con espalda no da a la pared por atrás: el conector a pared${st.ends.length ? ` va sólo${ends.replace(' y en', ' en')}` : ' sólo iría en las puntas de la fila (se eligen en Accesorios → Conectores y arriostres). Para ponerlo igual en la fila de atrás, tildá "a pared" en la barrita del plano'}.`
   else if (st.frames.length === st.total && st.total) text = `Conector a pared en los ${st.total} pórticos${ends}: la espalda queda a ${cm(Math.max(0, st.gap))} de la pared (llega hasta ${cm(st.reach)}).`
   else if (st.frames.length) text = `Conector a pared en ${st.frames.length} de ${st.total} pórticos${ends}: los demás quedan a más de ${cm(st.reach)} de la pared.`
   else if (!Number.isFinite(st.gap)) text = `Sin conector a pared${ends ? ` por atrás (va${ends.replace(' y en', ' en')})` : ''}: no hay pared detrás de este rack.`
-  else text = `Sin conector a pared${ends ? ` por atrás (va${ends.replace(' y en', ' en')})` : ''}: la espalda queda a ${cm(st.gap)} de la pared y el conector llega hasta ${cm(st.reach)}. Acercá el rack o alargá la chapa en Accesorios → Refuerzos.`
+  else text = `Sin conector a pared${ends ? ` por atrás (va${ends.replace(' y en', ' en')})` : ''}: la espalda queda a ${cm(st.gap)} de la pared y el conector llega hasta ${cm(st.reach)}. Acercá el rack ("Pegar a la pared" en la barrita) o alargá la chapa en Accesorios → Conectores y arriostres.`
   return <p className={`muted small wall-tie-note${!st.frames.length && !r.pair && Number.isFinite(st.gap) ? ' wall-tie-note--off' : ''}`}>{text}</p>
 }
 

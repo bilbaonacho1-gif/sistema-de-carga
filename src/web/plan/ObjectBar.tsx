@@ -4,15 +4,18 @@
  * zonas de racks, pasillos, columnas, tabiques, textos, símbolos, cotas, racks y el depósito entero
  * (tocando una de sus paredes).
  */
-import { AlignStartHorizontal, AlignStartVertical, ClipboardCopy, Combine, Copy, Focus, GripVertical, Maximize, Minus, Plus, RotateCw, Scissors, SlidersHorizontal, Trash2 } from 'lucide-react'
+import { AlignStartHorizontal, AlignStartVertical, ClipboardCopy, Combine, Copy, Focus, GripVertical, Magnet, Maximize, Minus, Plus, RotateCw, Scissors, SlidersHorizontal, Trash2 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import { addObject, objectFootprint, removeItem, removeVertex, rotateFigure, setTotal, updateObject } from '../../shared/plan/edit'
 import { placementRect, type RackModuleSize } from '../../shared/plan/layout'
-import { duplicateWithin, fitPlacement, freezeRacks, joinRacks, mapRacks, rackSelection, removeRacks, rotateRack, selectedRackIds, setRackModules, setRackPair, splitRack } from '../../shared/plan/racks'
+import { duplicateWithin, fitPlacement, freezeRacks, joinRacks, mapRacks, rackSelection, removeRacks, rotateRack, selectedRackIds, setRackModules, setRackPair, snapRackToWall, splitRack } from '../../shared/plan/racks'
+import { cachedStructure } from '../../shared/plan/depot'
+import { spacerQty, spacersOn, wallTieQty, wallTieStatus, wallTiesOn } from '../../shared/plan/wallTies'
+import type { RackConfiguration } from '../../shared/rack/types'
 import { fitToDepot, growRect, growWall, rotatePlan, rotateRect, rotateWall, type Rect } from '../../shared/plan/transform'
-import type { Plan, RackPlacement } from '../../shared/plan/types'
+import type { Plan, RackConnectors, RackPlacement } from '../../shared/plan/types'
 import { metros } from '../../shared/units'
 import { describeItems, itemsBounds, removeItems, selectionOf } from '../../shared/plan/selection'
 import { useDock } from '../components/dock'
@@ -55,8 +58,20 @@ export function patchRect(pl: Plan, kind: RectKind, id: string, fn: (r: Rect) =>
 interface Props {
   vb: { x: number; y: number; w: number; h: number }
   size: { w: number; h: number }
-  layer?: { racks: RackPlacement[]; size: RackModuleSize }
+  layer?: { racks: RackPlacement[]; size: RackModuleSize; /** El proyecto (sus módulos), para saber qué conectores lleva cada rack. */ config?: RackConfiguration }
   onFit(): void
+}
+
+/** Un tilde de la barrita. */
+const Chk = ({ label, title, checked, onChange }: { label: string; title: string; checked: boolean; onChange(v: boolean): void }) => (
+  <label className={`obar__chk${checked ? ' is-on' : ''}`} title={title}><input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} /> {label}</label>
+)
+
+/** Los conectores de un rack, con lo que se tocó: lo que queda "como sale solo" no se guarda. */
+export function patchConnectors(q: RackPlacement, patch: Partial<RackConnectors>): RackPlacement {
+  const c: RackConnectors = { ...q.connectors, ...patch }
+  for (const k of Object.keys(c) as (keyof RackConnectors)[]) if (c[k] === undefined) delete c[k]
+  return Object.keys(c).length ? { ...q, connectors: c } : (({ connectors: _c, ...rest }) => rest)(q)
 }
 
 const Btn = ({ title, onClick, children, disabled }: { title: string; onClick(): void; children: ReactNode; disabled?: boolean }) => (
@@ -207,19 +222,53 @@ export function ObjectBar({ vb, size, layer, onFit, reserveRight = 0 }: Props & 
       const dup = duplicateWithin(base, r.id, layout.aisle, layer.size)
       // partir al medio: quedan dos racks que se editan por separado
       const cut = r.modules > 1 ? splitRack(base, r.id, Math.ceil(r.modules / 2), layer.size) : null
-      body = <>
-        <Btn title="Girar 90°" onClick={() => rot && commit(() => rot)} disabled={!rot}><RotateCw size={15} aria-hidden /></Btn>
-        <Step label="Módulos" value={String(r.modules)} onMinus={() => less && commit(() => less)} onPlus={() => more && commit(() => more)} minusOff={!less} plusOff={!more} />
-        <button type="button" className="obar__t" onClick={() => pair && commit(() => pair)} disabled={!pair}>{r.pair ? 'Hacer simple' : 'Hacer doble'}</button>
-        <Btn title="Duplicar al lado" onClick={() => { if (dup) { commit(() => dup.plan); select({ kind: 'rack', id: dup.id }) } }} disabled={!dup}><Copy size={15} aria-hidden /></Btn>
-        <Btn title={r.modules > 1 ? 'Partir en dos (al medio)' : 'Tiene un solo módulo: no se puede partir'} onClick={() => { if (cut) { commit(() => cut.plan); select(rackSelection(cut.ids)) } }} disabled={!cut}><Scissors size={15} aria-hidden /></Btn>
-        <Btn title="Borrar" onClick={() => del(() => removeRacks(base, [r.id]))}><Trash2 size={15} aria-hidden /></Btn>
-        <span className="obar__v obar__v--info">{metros(fitPlacement(r, layer.size).length)}</span>
-        <span className="obar__sep" aria-hidden />
-        {copyBtn([r])}
-        {isoBtn([r.id])}
-        {editBtn}
-      </>
+      // conectores: a pared (se ponen solos en los pórticos que dan a la pared) y entre racks (las dos filas del par), con la cantidad
+      const s = layer.config ? cachedStructure(layer.config, r) : null
+      let conn: ReactNode = null
+      if (s) {
+        const wst = wallTieStatus(plan, r, s), wq = wallTieQty(plan, r, s), sq = spacerQty(r, s)
+        const cm = (mm: number) => `${Math.round(mm / 10)} cm`
+        const setConn = (patch: Partial<RackConnectors>) => commit(() => mapRacks(base, [r.id], (q) => patchConnectors(q, patch)))
+        const behind = Number.isFinite(wst.gap) ? `la espalda queda a ${cm(Math.max(0, wst.gap))} de la pared y el conector llega hasta ${cm(wst.reach)}` : 'no hay pared detrás de este rack'
+        const wallTitle = wst.on
+          ? (wst.frames.length === wst.total && wst.total ? `Conector regulable a pared en los ${wst.total} pórticos: ${behind}. Destildá para sacarlos`
+            : wst.frames.length ? `Conector regulable a pared en ${wst.frames.length} de ${wst.total} pórticos: los demás quedan a más de ${cm(wst.reach)} de la pared`
+              : `Con conector a pared, pero ningún pórtico la tiene al alcance: ${behind}. Acercalo o usá "Pegar a la pared"`)
+          : `Tildá y se le ponen solos los conectores a pared (uno por pórtico que da a la pared${r.pair ? ', en la fila de atrás' : ''}): ${behind}`
+        const betweenTitle = r.pair
+          ? (spacersOn(r) ? `Conectores entre las dos filas del par (${sq.auto} salen solos: dos por pórtico). Destildá para sacarlos` : 'Tildá para ponerle conectores entre las dos filas del par')
+          : 'Es un rack simple: al tildar se hace doble (espalda con espalda) y lleva conectores entre sus dos filas'
+        const qtyLabel = (what: string, q: { auto: number; qty: number }) => (q.qty === q.auto ? what : `${what} · solos ${q.auto}`)
+        conn = <div className="obar__row obar__row--conn">
+          <span className="obar__lbl">Conectores</span>
+          <Chk label="a pared" title={wallTitle} checked={wst.on} onChange={(v) => setConn({ wall: v === !!s.accessories.wallTies ? undefined : v, wallQty: undefined })} />
+          {wst.on && <Step label={qtyLabel('a pared', wq)} value={String(wq.qty)} minusOff={wq.qty <= 0}
+            onMinus={() => setConn({ wallQty: wq.qty - 1 === wq.auto ? undefined : wq.qty - 1 })} onPlus={() => setConn({ wallQty: wq.qty + 1 === wq.auto ? undefined : wq.qty + 1 })} />}
+          <Chk label="entre racks" title={betweenTitle} checked={spacersOn(r)}
+            onChange={(v) => (r.pair ? setConn({ between: v ? undefined : false, betweenQty: undefined }) : pair && commit(() => mapRacks(pair, [r.id], (q) => patchConnectors(q, { between: undefined, betweenQty: undefined }))))} />
+          {spacersOn(r) && <Step label={qtyLabel('entre racks', sq)} value={String(sq.qty)} minusOff={sq.qty <= 0}
+            onMinus={() => setConn({ betweenQty: sq.qty - 1 === sq.auto ? undefined : sq.qty - 1 })} onPlus={() => setConn({ betweenQty: sq.qty + 1 === sq.auto ? undefined : sq.qty + 1 })} />}
+          <span className="obar__sep" aria-hidden />
+          <button type="button" className="obar__t" title={plan.outline.points.length >= 3 ? `Lo gira paralelo a la pared más cercana y lo deja con la espalda contra ella, a ${metros(layout.wallGap ?? 200)} (así los conectores a pared llegan)` : 'El plano no tiene paredes'} disabled={plan.outline.points.length < 3}
+            onClick={() => commit(() => snapRackToWall(base, r.id, layout.wallGap ?? 200, layer.size))}><Magnet size={14} aria-hidden /> Pegar a la pared</button>
+        </div>
+      }
+      body = <div className="obar__rows">
+        <div className="obar__row">
+          <Btn title="Girar 90°" onClick={() => rot && commit(() => rot)} disabled={!rot}><RotateCw size={15} aria-hidden /></Btn>
+          <Step label="Módulos" value={String(r.modules)} onMinus={() => less && commit(() => less)} onPlus={() => more && commit(() => more)} minusOff={!less} plusOff={!more} />
+          <button type="button" className="obar__t" onClick={() => pair && commit(() => pair)} disabled={!pair}>{r.pair ? 'Hacer simple' : 'Hacer doble'}</button>
+          <Btn title="Duplicar al lado" onClick={() => { if (dup) { commit(() => dup.plan); select({ kind: 'rack', id: dup.id }) } }} disabled={!dup}><Copy size={15} aria-hidden /></Btn>
+          <Btn title={r.modules > 1 ? 'Partir en dos (al medio)' : 'Tiene un solo módulo: no se puede partir'} onClick={() => { if (cut) { commit(() => cut.plan); select(rackSelection(cut.ids)) } }} disabled={!cut}><Scissors size={15} aria-hidden /></Btn>
+          <Btn title="Borrar" onClick={() => del(() => removeRacks(base, [r.id]))}><Trash2 size={15} aria-hidden /></Btn>
+          <span className="obar__v obar__v--info">{metros(fitPlacement(r, layer.size).length)}</span>
+          <span className="obar__sep" aria-hidden />
+          {copyBtn([r])}
+          {isoBtn([r.id])}
+          {editBtn}
+        </div>
+        {conn}
+      </div>
       break
     }
     case 'racks': {
@@ -244,7 +293,20 @@ export function ObjectBar({ vb, size, layer, onFit, reserveRight = 0 }: Props & 
         const v = Math.min(...bs.map((b) => b[axis]))
         commit(() => mapRacks(base, [...ids], (r) => ({ ...r, [axis]: v })))
       }
-      body = <>
+      // conectores de todos los elegidos: a pared y entre racks (los simples se hacen dobles)
+      const allWall = layer.config ? rs.every((r) => wallTiesOn(r, cachedStructure(layer.config!, r))) : false
+      const allBetween = rs.every(spacersOn)
+      const connAll = layer.config && <div className="obar__row obar__row--conn">
+        <span className="obar__lbl">Conectores</span>
+        <Chk label="a pared" title={allWall ? 'Todos con conector a pared (en los pórticos que dan a la pared). Destildá para sacárselos a todos' : 'Tildá y a todos se les ponen solos los conectores a pared, en los pórticos que dan a la pared'} checked={allWall}
+          onChange={(v) => commit(() => mapRacks(base, [...ids], (q) => patchConnectors(q, { wall: v === !!cachedStructure(layer.config!, q).accessories.wallTies ? undefined : v, wallQty: undefined })))} />
+        <Chk label="entre racks" title={allBetween ? 'Todos con conectores entre las dos filas del par. Destildá para sacárselos' : 'Tildá: los dobles llevan conectores entre sus dos filas (los simples se hacen dobles)'} checked={allBetween}
+          onChange={(v) => each((p, id) => { const r = p.racks?.find((x) => x.id === id); if (!r) return p; const p2 = v && !r.pair ? setRackPair(p, id, true) : p; return mapRacks(p2, [id], (q) => patchConnectors(q, { between: v ? undefined : false, betweenQty: undefined })) })} />
+        <span className="obar__sep" aria-hidden />
+        <button type="button" className="obar__t" title={`Cada uno se gira paralelo a su pared más cercana y queda con la espalda contra ella, a ${metros(layout.wallGap ?? 200)}`} disabled={plan.outline.points.length < 3}
+          onClick={() => each((p, id) => snapRackToWall(p, id, layout.wallGap ?? 200, layer.size))}><Magnet size={14} aria-hidden /> Pegar a la pared</button>
+      </div>
+      body = <div className="obar__rows"><div className="obar__row">
         <span className="obar__v obar__v--info">{rs.length} racks</span>
         <Btn title="Girar cada uno" onClick={() => each((p, id) => rotateRack(p, id))}><RotateCw size={15} aria-hidden /></Btn>
         <Step label="Módulos" value="±1" onMinus={() => each((p, id) => { const r = p.racks?.find((x) => x.id === id); return r && r.modules > 1 ? setRackModules(p, id, r.modules - 1) : p })}
@@ -258,7 +320,7 @@ export function ObjectBar({ vb, size, layer, onFit, reserveRight = 0 }: Props & 
         {copyBtn(rs)}
         {isoBtn([...ids])}
         {editBtn}
-      </>
+      </div>{connAll}</div>
       break
     }
     case 'many': {

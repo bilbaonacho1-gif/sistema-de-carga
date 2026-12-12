@@ -88,7 +88,7 @@ export function DepotFlow() {
   const showRacks = flowStep !== 'rack'
   const rackView = flowStep === 'rack'
   const tops = useMemo(() => Object.fromEntries(depot.racks.map((r) => [r.placement.id, loadTopOf(r)])), [depot.racks])
-  const rackLayer = showRacks ? { racks: depot.layout.placements, size, issues: depot.issues, tops } : undefined
+  const rackLayer = showRacks ? { racks: depot.layout.placements, size, issues: depot.issues, tops, config } : undefined
   // lo que se está editando en el plano va arriba de todo en el panel (en lugar de la ayuda del paso)
   const selection = usePlan((s) => s.selection)
   const editing = !rackView && !!selection && ((selection.kind !== 'rack' && selection.kind !== 'racks') || !!rackLayer)

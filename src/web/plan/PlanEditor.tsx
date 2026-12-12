@@ -103,7 +103,9 @@ function fitView(plan: Plan, aspect: number, reserve = 0): VB {
 }
 
 /** Racks a dibujar sobre el plano (de la distribución automática o ubicados a mano). */
-export interface PlanRackLayer { racks: RackPlacement[]; size: RackModuleSize; issues?: Record<string, string>; /** Hasta dónde llega la carga de cada rack (mm), para los arriostres. */ tops?: Record<string, number> }
+import type { RackConfiguration } from '../../shared/rack/types'
+
+export interface PlanRackLayer { racks: RackPlacement[]; size: RackModuleSize; issues?: Record<string, string>; /** Hasta dónde llega la carga de cada rack (mm), para los arriostres. */ tops?: Record<string, number>; /** El proyecto (sus módulos), para saber qué conectores lleva cada rack. */ config?: RackConfiguration }
 
 export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitRequest: number; rackLayer?: PlanRackLayer; /** Píxeles a la derecha que tapa un panel suelto: al encuadrar se dejan libres. */ reserveRight?: number }) {
   const reserveRef = useRef(reserveRight)

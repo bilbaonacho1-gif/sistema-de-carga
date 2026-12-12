@@ -805,11 +805,11 @@ export function AccessoriesStep({ s, counts, multiRow, closed }: { s: RackStruct
         <LevelAccessoriesEditor s={s} />
       </AccGroup>
 
-      <AccGroup title="Refuerzos" summary={on(a.topTies, !!a.wallTies, a.crossBracing)} defaultOpen={a.topTies || !!a.wallTies || a.crossBracing}>
+      <AccGroup title="Conectores y arriostres" summary={on(a.topTies, !!a.wallTies, a.crossBracing)} defaultOpen={a.topTies || !!a.wallTies || a.crossBracing}>
         <Switch label="Conectores superiores" checked={a.topTies} onChange={(topTies) => set({ topTies })}
           hint={(multiRow ?? config.layout.rows > 1) ? `Unen las filas por arriba y les dan rigidez${qty(c.topTies)}.` : 'Unen filas entre sí: sirven con dos filas o más.'} />
         <Switch label="Conector regulable a pared" checked={!!a.wallTies} onChange={(v) => set({ wallTies: v || undefined })}
-          hint={`Ata la fila que queda de espaldas a una pared: uno por pórtico, con ojales para regular. En el depósito va sólo en los pórticos a menos de ${Math.round(wallTieSpec(a, 0).reach / 10)} cm de una pared o tabique${qty(c.wallTies)}.`} />
+          hint={`Ata la fila que queda de espaldas a una pared: uno por pórtico, con ojales para regular. En el depósito va sólo en los pórticos a menos de ${Math.round(wallTieSpec(a, 0).reach / 10)} cm de una pared o tabique${qty(c.wallTies)}. Rack por rack se pone, se saca o se corrige la cantidad desde la barrita del plano (Conectores).`} />
         <ConnectorsEditor a={a} s={s} set={set} />
         <Switch label="Cruces de arriostramiento" checked={a.crossBracing} onChange={(crossBracing) => set({ crossBracing })}
           hint={`Cruz en la cara posterior, una cada ${DESIGN_RULES.modulesPerCrossBrace} módulos${qty(c.crossBraces)}.`} />

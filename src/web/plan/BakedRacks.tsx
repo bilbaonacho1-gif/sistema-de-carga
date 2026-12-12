@@ -10,14 +10,15 @@
  * livianos (LightModel). Para tocar piezas (un rack visto solo) se sigue usando el modelo vivo.
  */
 import { invalidate } from '@react-three/fiber'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ContextType } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { PlacedRack } from '../../shared/plan/depot'
 import type { RackPlacement } from '../../shared/plan/types'
 import type { RackStructure } from '../../shared/rack/types'
 import { LightModel, StillModel } from '../three/Animated'
-import { LoadCardsContext, RackModel, RackPickContext, ShowNotesContext, ShowWeightsContext } from '../three/RackModel'
+import { LoadCardsContext, RackModel, RackPickContext, ShowNotesContext, ShowWeightsContext, WallTieFramesContext } from '../three/RackModel'
+import { spacersOn } from '../../shared/plan/wallTies'
 import { placementMatrix } from './RackInstances'
 
 interface Baked { geometry: THREE.BufferGeometry; material: THREE.Material; cast: boolean; receive: boolean }
@@ -63,7 +64,7 @@ function bake(root: THREE.Group): Baked[] {
 }
 
 /** Arma una estructura escondida, la funde y avisa (después se desmonta). */
-function Oven({ structure, cards, onDone }: { structure: RackStructure; cards: { weights: boolean; notes: boolean }; onDone(parts: Baked[]): void }) {
+function Oven({ structure, cards, ties, onDone }: { structure: RackStructure; cards: { weights: boolean; notes: boolean }; ties: Ties; onDone(parts: Baked[]): void }) {
   const ref = useRef<THREE.Group>(null)
   useLayoutEffect(() => { if (ref.current) onDone(bake(ref.current)) }, []) // eslint-disable-line react-hooks/exhaustive-deps -- se hornea una vez, al armarse
   return (
@@ -73,7 +74,10 @@ function Oven({ structure, cards, onDone }: { structure: RackStructure; cards: {
         <StillModel.Provider value>
           <RackPickContext.Provider value={NO_PICK}>
             {/* cada carga con su cartel de peso, igual que en el módulo */}
-            <LoadCardsContext.Provider value><ShowWeightsContext.Provider value={cards.weights}><ShowNotesContext.Provider value={cards.notes}><RackModel structure={structure} /></ShowNotesContext.Provider></ShowWeightsContext.Provider></LoadCardsContext.Provider>
+            {/* los conectores a pared van sólo donde el plano dice (y los del par se pueden haber sacado): cada variante se hornea aparte */}
+            <WallTieFramesContext.Provider value={ties}>
+              <LoadCardsContext.Provider value><ShowWeightsContext.Provider value={cards.weights}><ShowNotesContext.Provider value={cards.notes}><RackModel structure={structure} /></ShowNotesContext.Provider></ShowWeightsContext.Provider></LoadCardsContext.Provider>
+            </WallTieFramesContext.Provider>
           </RackPickContext.Provider>
         </StillModel.Provider>
       </LightModel.Provider>
@@ -123,6 +127,29 @@ function withCards(s: RackStructure, weights: boolean, notes: boolean): RackStru
   if (!b) { b = { ...s }; by.set(k, b); cardsOf.set(b, { weights, notes }) }
   return b
 }
+/** Los conectores de un rack ubicado, como los lee el modelo: pórticos y puntas con conector a pared, a cuánto queda la pared y si el par lleva conectores entre racks. */
+type Ties = NonNullable<ContextType<typeof WallTieFramesContext>>
+const NO_TIES: Ties = { frames: [], ends: [] }
+const tiesOf = new WeakMap<RackStructure, Ties>()
+const tieVariants = new WeakMap<RackStructure, Map<string, RackStructure>>()
+/**
+ * La misma estructura con otros conectores (contra la pared, o sin los del par): otro objeto, así se
+ * hornea aparte. Los racks con los mismos conectores (lo común: toda una fila contra la misma pared) comparten.
+ */
+function withTies(s: RackStructure, r: PlacedRack): RackStructure {
+  const gaps = r.wallBehind ? Object.fromEntries(Object.entries(r.wallBehind).map(([k, v]) => [k, Math.round(v.gap / 10) * 10])) : undefined
+  const ties: Ties = { frames: r.wallFrames ?? [], ends: r.wallEnds ?? [], gaps, spacers: spacersOn(r.placement) }
+  const k = `${ties.frames.join(',')}|${ties.ends.join(',')}|${gaps ? Object.entries(gaps).map(([a, b]) => `${a}:${b}`).join(',') : ''}|${ties.spacers ? 1 : 0}`
+  if (k === '|||1' || (k === '|||0' && !r.placement.pair)) return s
+  let by = tieVariants.get(s)
+  if (!by) { by = new Map(); tieVariants.set(s, by) }
+  let v = by.get(k)
+  if (!v) {
+    v = { ...s }; by.set(k, v); tiesOf.set(v, ties)
+    const cards = cardsOf.get(s); if (cards) cardsOf.set(v, cards)
+  }
+  return v
+}
 /** La estructura sin los pallets (para "Ver pallets" apagado), siempre el mismo objeto. */
 function bare(s: RackStructure): RackStructure {
   let b = withoutLoads.get(s)
@@ -139,7 +166,7 @@ export function BakedRacks({ racks, showLoads, showWeights = true, showNotes = t
     const map = new Map<RackStructure, RackPlacement[]>()
     for (const r of racks) {
       const s0 = showLoads ? r.structure : bare(r.structure)
-      const s = showLoads ? withCards(s0, showWeights, showNotes) : s0
+      const s = withTies(showLoads ? withCards(s0, showWeights, showNotes) : s0, r)
       const list = map.get(s)
       if (list) list.push(r.placement); else map.set(s, [r.placement])
     }
@@ -163,7 +190,7 @@ export function BakedRacks({ racks, showLoads, showWeights = true, showNotes = t
   return (
     <>
       {[...byStructure.keys()].filter((s) => !baked.has(s)).map((s) => (
-        <Oven key={`o${idOf(s)}`} structure={s} cards={cardsOf.get(s) ?? { weights: true, notes: true }} onDone={(parts) => setBaked((prev) => new Map(prev).set(s, parts))} />
+        <Oven key={`o${idOf(s)}`} structure={s} cards={cardsOf.get(s) ?? { weights: true, notes: true }} ties={tiesOf.get(s) ?? NO_TIES} onDone={(parts) => setBaked((prev) => new Map(prev).set(s, parts))} />
       ))}
       {[...byStructure].map(([s, placements]) => {
         const parts = baked.get(s)

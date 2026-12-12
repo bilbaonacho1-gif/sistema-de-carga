@@ -201,6 +201,24 @@ export interface RackPlacement {
   frameHeights?: Record<number, number>
   /** Riendas y bases propias de algunos pórticos (índice del pórtico, de 0). */
   frameParts?: Record<number, FrameParts>
+  /** Conectores de este rack, elegidos desde la barrita del plano (sin esto, lo del módulo y lo que sale solo). */
+  connectors?: RackConnectors
+}
+
+/**
+ * Conectores de un rack ubicado (barrita negra del plano → "Conectores"). Lo que no está, sale solo:
+ * el conector a pared según el módulo (Accesorios → Conectores y arriostres) y los pórticos que quedan
+ * contra una pared; los conectores entre racks, en todo par espalda con espalda.
+ */
+export interface RackConnectors {
+  /** Conector regulable a pared en este rack: sí o no (sin esto, lo del módulo). Con sí, se ponen solos en los pórticos que dan a la pared. */
+  wall?: boolean
+  /** Cuántos conectores a pared lleva, si se corrigió a mano la cantidad que sale sola (más 4, más 5…). */
+  wallQty?: number
+  /** Conectores entre racks (las dos filas del par espalda con espalda): sí o no (sin esto, sí en todo par). */
+  between?: boolean
+  /** Cuántos conectores entre racks lleva, si se corrigió a mano la cantidad que sale sola. */
+  betweenQty?: number
 }
 
 /** Las vigas de un módulo (el hueco entre dos parantes) con medidas propias. */

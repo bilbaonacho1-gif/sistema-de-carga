@@ -30,6 +30,8 @@ import { aisleGaps } from './PlanNotes'
 import { Door3D, Puerta3D } from './Door3D'
 import { doorEdge, doorKind, doorSpan, doorWall } from '../../shared/plan/doors'
 import { braceLines, loadTopOf } from '../../shared/plan/braces'
+import { backAt, backDir, spacersOn } from '../../shared/plan/wallTies'
+import { wallTieSpec } from '../../shared/rack/connectors'
 import { braceClick } from './braceTool'
 import { RackInstances, type InstanceStats } from './RackInstances'
 import { EYE_HEIGHT, Forklift, Person } from './Figures'
@@ -580,6 +582,52 @@ function Legend({ plan, issues }: { plan: Plan; issues?: Record<string, string> 
 
 /* ------------------------------ Racks ------------------------------ */
 
+const stubMaterials = new Map<string, THREE.Material>()
+/** Un pedazo de pared, del color de las paredes y un poco transparente (la pared entera está más baja o apagada). */
+function stubMaterial(color?: string): THREE.Material {
+  const key = color ?? ''
+  let mt = stubMaterials.get(key)
+  if (!mt) {
+    mt = new THREE.MeshStandardMaterial({ color: new THREE.Color(color ?? '#d9dce0'), roughness: 0.9, transparent: true, opacity: 0.6, depthWrite: false })
+    stubMaterials.set(key, mt)
+  }
+  return mt
+}
+
+/**
+ * Donde un conector a pared llega más arriba de lo que mide la pared ahí (paredes bajas, de 1 m, para
+ * ver los racks), se dibuja un pedacito de pared a la altura del conector: así se ve agarrado a la pared
+ * y no flotando en el aire.
+ */
+function WallTieStubs({ plan, racks }: { plan: Plan; racks: PlacedRack[] }) {
+  const t = Math.max(100, plan.wallThickness)
+  const stubs: { key: string; at: PlanPoint; dir: PlanPoint; y0: number; y1: number }[] = []
+  for (const r of racks) {
+    if (!r.wallBehind) continue
+    const p = r.placement, s = r.structure
+    const row = s.rows[s.rows.length - 1]
+    const dir = backDir(p)
+    for (const [k, hit] of Object.entries(r.wallBehind)) {
+      const f = row?.frames.find((x) => x.index === Number(k))
+      if (!f) continue
+      const spec = wallTieSpec(s.accessories, f.columns[1])
+      if (hit.gap > spec.reach || !spec.heights.length) continue
+      const lo = Math.min(...spec.heights), hi = Math.max(...spec.heights) + spec.width
+      // la pared llega: no hace falta
+      if (hit.top >= hi) continue
+      const face = backAt(p, f.x)
+      stubs.push({ key: `${p.id}-${k}`, at: { x: face.x + dir.x * hit.gap, y: face.y + dir.y * hit.gap }, dir, y0: Math.max(hit.top, lo - 250), y1: hi + 250 })
+    }
+  }
+  if (!stubs.length) return null
+  const mat = stubMaterial(plan.wallColor)
+  return <>{stubs.map((st) => (
+    <mesh key={st.key} material={mat} position={[m(st.at.x + st.dir.x * t / 2), m((st.y0 + st.y1) / 2), m(st.at.y + st.dir.y * t / 2)]} rotation-y={Math.atan2(st.dir.x, st.dir.y)} castShadow>
+      <boxGeometry args={[0.5, m(st.y1 - st.y0), m(t)]} />
+    </mesh>
+  ))}</>
+}
+
 /**
  * Un rack ubicado: el modelo del cotizador arma la fila a lo largo de +X con el frente en z = 0 y
  * la profundidad hacia -z; se corre a su lugar y, si la fila va a lo largo del plano, se gira 90°.
@@ -588,7 +636,11 @@ function Legend({ plan, issues }: { plan: Plan; issues?: Record<string, string> 
 const PlacedRackModel = memo(function PlacedRackModel({ rack, showLoads }: { rack: PlacedRack; showLoads: boolean }) {
   const { placement: p, structure } = rack
   const s = useMemo(() => (showLoads ? structure : { ...structure, pallets: [] }), [structure, showLoads])
-  const model = <WallTieFramesContext.Provider value={{ frames: rack.wallFrames ?? [], ends: rack.wallEnds ?? [] }}><RackModel structure={s} /></WallTieFramesContext.Provider>
+  const ties = useMemo(() => ({
+    frames: rack.wallFrames ?? [], ends: rack.wallEnds ?? [], spacers: spacersOn(p),
+    gaps: rack.wallBehind ? Object.fromEntries(Object.entries(rack.wallBehind).map(([k, v]) => [k, v.gap])) : undefined,
+  }), [rack.wallFrames, rack.wallEnds, rack.wallBehind, p])
+  const model = <WallTieFramesContext.Provider value={ties}><RackModel structure={s} /></WallTieFramesContext.Provider>
   const placed = p.orientation === 'x'
     ? <group position={[m(p.x), 0, m(p.y + p.depth)]}>{model}</group>
     : <group position={[m(p.x), 0, m(p.y)]} rotation-y={-Math.PI / 2}>{model}</group>
@@ -598,6 +650,7 @@ const PlacedRackModel = memo(function PlacedRackModel({ rack, showLoads }: { rac
   const b = placementRect(p), cx = m(b.x + b.w / 2), cz = m(b.y + b.h / 2)
   return <group position={[cx, 0, cz]} rotation-y={(-a * Math.PI) / 180}><group position={[-cx, 0, -cz]}>{placed}</group></group>
 }, (a, b) => a.showLoads === b.showLoads && a.rack.structure === b.rack.structure && (a.rack.wallFrames ?? []).join() === (b.rack.wallFrames ?? []).join() && (a.rack.wallEnds ?? []).join() === (b.rack.wallEnds ?? []).join()
+  && JSON.stringify(a.rack.wallBehind ?? null) === JSON.stringify(b.rack.wallBehind ?? null) && a.rack.placement.connectors === b.rack.placement.connectors
   && a.rack.placement.x === b.rack.placement.x && a.rack.placement.y === b.rack.placement.y && placementAngle(a.rack.placement) === placementAngle(b.rack.placement)
   && a.rack.placement.orientation === b.rack.placement.orientation && a.rack.placement.depth === b.rack.placement.depth)
 
@@ -946,6 +999,7 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
           {pickRack && <PickableRack key={pickRack.placement.id} rack={pickRack} showLoads={showLoads} all={racks} />}
         </>)}
       {!hidden.racks && shown === racks && size && <Braces plan={plan} racks={racks} size={size} />}
+      {!hidden.racks && shown === racks && <WallTieStubs plan={plan} racks={racks} />}
       {/* viendo un rack solo no hay caja para agarrarlo: se tocan sus piezas (vigas y parantes) */}
       {!simple && !hidden.racks && shown === racks && shown.map(({ placement: p, structure }) => {
         const b = placementRect(p)

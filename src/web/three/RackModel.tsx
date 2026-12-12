@@ -44,7 +44,12 @@ export const RackPickContext = createContext<{ picked: PickedPart | null; onPick
  * las puntas de la fila que quedan contra una pared de costado. null = el módulo solo: la fila de atrás entera
  * y las puntas que se eligieron.
  */
-export const WallTieFramesContext = createContext<{ frames: number[]; ends: RowEnd[] } | null>(null)
+/**
+ * Conectores de un rack ubicado en el plano: en qué pórticos va el conector a pared y en qué puntas; a
+ * cuánto queda la pared detrás de cada pórtico (para que la chapa llegue hasta ella); y si el par lleva
+ * conectores entre racks (desde la barrita se pueden sacar).
+ */
+export const WallTieFramesContext = createContext<{ frames: number[]; ends: RowEnd[]; gaps?: Record<number, number>; spacers?: boolean } | null>(null)
 const hover = {
   onPointerOver: (e: { stopPropagation(): void }) => { e.stopPropagation(); document.body.style.cursor = 'pointer' },
   onPointerOut: () => { document.body.style.cursor = '' },
@@ -166,8 +171,13 @@ function Frame({ frame, row, structure, isNew, delay }: {
   // conector regulable a pared: en la fila que no tiene otra detrás, y en las puntas elegidas
   const wallCtx = useContext(WallTieFramesContext)
   const wall = wallTieSpec(acc, frame.columns[1])
-  const wallTie = !!acc.wallTies && (wallCtx ? wallCtx.frames.includes(frame.index) : backToBack ? row.facing === 1 && row.index + 1 >= structure.rows.length : row.index === structure.rows.length - 1)
-  const endTie: RowEnd | null = !acc.wallTies ? null : frame.index === 0 && (wallCtx ? wallCtx.ends : wall.ends).includes('left') ? 'left' : frame.index === last && (wallCtx ? wallCtx.ends : wall.ends).includes('right') ? 'right' : null
+  // en el plano, el rack ya sabe qué pórticos dan a la pared (en un par, la fila de atrás); en el módulo, la última fila
+  const wallTie = wallCtx ? wallCtx.frames.includes(frame.index) && row.index === structure.rows.length - 1
+    : !!acc.wallTies && (backToBack ? row.facing === 1 && row.index + 1 >= structure.rows.length : row.index === structure.rows.length - 1)
+  const endTie: RowEnd | null = !wallCtx && !acc.wallTies ? null : frame.index === 0 && (wallCtx ? wallCtx.ends : wall.ends).includes('left') ? 'left' : frame.index === last && (wallCtx ? wallCtx.ends : wall.ends).includes('right') ? 'right' : null
+  // la chapa llega hasta la pared que tiene detrás (si está al alcance): el ala queda apoyada en ella
+  const wallGapMm = wallCtx?.gaps?.[frame.index]
+  const wallLen = wallGapMm !== undefined && wallGapMm <= wall.reach ? Math.max(100, Math.round(wallGapMm) + 50) : wall.length
   // el conector superior va arriba de la columna de atrás (la que mira a la otra fila)
   const tieY = m(frame.columns[1]) - 0.12
   // guardarraíl de cabecera: uno por bloque (el par espalda con espalda comparte uno)
@@ -208,10 +218,10 @@ function Frame({ frame, row, structure, isNew, delay }: {
       {frame.bases[1] && <mesh geometry={plateGeo} material={MATERIALS.painted} position={[0, 0, -D]} rotation-y={Math.PI} />}
       {hasProtector && <mesh geometry={protectorGeometry(upright, acc.protectorType, paintHex(acc.protectorColor))} material={MATERIALS.painted} castShadow />}
       {/* conectores entre racks (plano «Conector entre racks»): C de 110 abulonada a las dos columnas */}
-      {pairedBehind && [...spacer.heights.map((h) => m(h)), ...(acc.topTies && !spacer.manual ? [tieY - m(spacer.width) / 2] : [])].map((y) => (
+      {pairedBehind && wallCtx?.spacers !== false && [...spacer.heights.map((h) => m(h)), ...(acc.topTies && !spacer.manual ? [tieY - m(spacer.width) / 2] : [])].map((y) => (
         <mesh key={y} geometry={spacerGeometry(gapMm, paintHex(acc.beamColor), spacer.width)} material={MATERIALS.painted} position={[0, y, -D]} castShadow />
       ))}
-      {wallTie && wall.heights.map((h) => <mesh key={h} geometry={wallTieGeometry(upright, paintHex(acc.beamColor), wall.length, wall.width)} material={MATERIALS.painted} position={[0, m(h), -D]} castShadow />)}
+      {wallTie && wall.heights.map((h) => <mesh key={h} geometry={wallTieGeometry(upright, paintHex(acc.beamColor), wallLen, wall.width)} material={MATERIALS.painted} position={[0, m(h), -D]} castShadow />)}
       {/* en la punta de la fila: la misma chapa, del frente de la columna de la cabecera hacia la pared de costado */}
       {endTie && wall.heights.map((h) => <mesh key={h} geometry={endTieGeometry(upright, paintHex(acc.beamColor), endTie === 'left' ? -1 : 1, wall.length, wall.width)} material={MATERIALS.painted} position={[0, m(h), 0]} castShadow />)}
       {tieAcross && <Bar a={[0, tieY, -D + 0.03]} b={[0, tieY, -D - m(aisleWidth) - 0.03]} size={0.05} material={paintMaterial(acc.beamColor)} />}

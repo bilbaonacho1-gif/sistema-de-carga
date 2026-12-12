@@ -19,7 +19,7 @@ import { useDesigner } from '../web/pages/designer/designerStore'
 import { FLOW, usePlan, type FlowStep } from '../web/plan/planStore'
 import { canEdit, CloudError, getProject, openShared, saveProject, useAuth } from './cloud'
 
-interface Snapshot { v: 1; plan: Plan; layout: typeof DEFAULT_LAYOUT; config: RackConfiguration }
+interface Snapshot { v: 1; plan: Plan; layout: typeof DEFAULT_LAYOUT; config: RackConfiguration; /** Capas apagadas (paredes, cotas…): el link del cliente se ve igual que acá. */ hidden?: Record<string, boolean> }
 
 interface ProjectState {
   /** El proyecto que está abierto (lo que se cambia se guarda en él). Si es de otro, dice de quién. */
@@ -50,7 +50,8 @@ export const requestSave = () => useProject.setState((s) => ({ saveTick: s.saveT
 /** Lo que se está armando ahora, listo para guardar. */
 export function snapshot(): Snapshot {
   const p = usePlan.getState()
-  return { v: 1, plan: p.plan, layout: p.layout, config: useDesigner.getState().config }
+  const hidden = Object.fromEntries(Object.entries(p.hidden).filter(([, v]) => v))
+  return { v: 1, plan: p.plan, layout: p.layout, config: useDesigner.getState().config, ...(Object.keys(hidden).length ? { hidden } : {}) }
 }
 /** ¿Hay algo armado en pantalla? (un depósito dibujado) */
 export const hasWork = () => usePlan.getState().plan.outline.points.length >= 3
@@ -76,6 +77,8 @@ function apply(data: unknown): boolean {
     const st = usePlan.getState()
     usePlan.setState({
       plan, layout: { ...DEFAULT_LAYOUT, ...d.layout }, past: [], future: [], selection: null, draft: [], tool: 'select',
+      // las capas apagadas van con el proyecto (y con el link del cliente); un proyecto viejo las deja como estaban
+      ...(d.hidden ? { hidden: d.hidden as typeof st.hidden } : {}),
       isolate: null, walk: null, piece: null, section: 'deposito', flowStep: plan.outline.points.length >= 3 ? 'distribucion' : 'deposito',
     })
     st.requestFit()
