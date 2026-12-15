@@ -91,13 +91,11 @@ function sanitizeAccessories(a: Partial<AccessoryConfig> | undefined): Accessory
   }
 }
 
-/** En una estantería de carga manual todos los estantes llevan piso: si no se eligió ninguno, de tablillas (las de la viga Z). */
-const manualDeck = (a: AccessoryConfig, manual: boolean): AccessoryConfig => (manual && a.decking === 'none' ? { ...a, decking: 'tablilla' } : a)
-
 /** Lleva cualquier entrada a valores válidos (el usuario puede tipear cualquier cosa). */
 export function sanitizeConfiguration(c: RackConfiguration): RackConfiguration {
   const L = DESIGN_RULES.limits
-  // estantería de carga manual: sin pallets en el piso, un "lugar" por estante y siempre con piso
+  // estantería de carga manual: sin pallets en el piso y un "lugar" por estante (el piso lo propone el panel al
+  // elegir carga manual, pero se puede sacar: «sin» en accesorios vale también ahí)
   const manual = c.loadKind === 'manual'
   if (manual) c = { ...c, floorStorage: false, palletsPerModule: 1 }
   const minLevels = c.floorStorage ? 2 : 1
@@ -159,22 +157,11 @@ export function sanitizeConfiguration(c: RackConfiguration): RackConfiguration {
     uprightId: all.uprights.some((u) => u.id === c.uprightId) ? c.uprightId : 'auto',
     beamId: all.beams.some((b) => b.id === c.beamId) ? c.beamId : 'auto',
     ...(customProfiles.uprights.length || customProfiles.beams.length || customProfiles.objects?.length ? { customProfiles } : { customProfiles: undefined }),
-    accessories: manualDeck(sanitizeAccessories(c.accessories), manual),
+    accessories: sanitizeAccessories(c.accessories),
     loadKind: manual ? 'manual' : undefined,
     // carga propia de algunos niveles: sólo las que traen algo
     levelLoads: !manual && Array.isArray(c.levelLoads) && c.levelLoads.some((l) => l && typeof l === 'object') ? c.levelLoads.slice(0, L.levels.max).map((l) => (l && typeof l === 'object' ? l : null)) : undefined,
     palletLoads: sanitizePalletLoads(c.palletLoads),
-  }
-  // un nivel de carga manual siempre lleva piso: si no se le eligió ninguno, de chapa
-  if (out.levelLoads?.some((l) => l?.mode === 'manual')) {
-    const acc = out.accessories as AccessoryConfig
-    const n = Math.max(acc.levels?.length ?? 0, out.levelLoads.length)
-    const levels = Array.from({ length: n }, (_, k) => {
-      const own = { ...acc.levels?.[k] }
-      if (out.levelLoads?.[k]?.mode === 'manual' && (own.decking ?? acc.decking) === 'none') own.decking = 'steel'
-      return own
-    })
-    out.accessories = { ...acc, levels }
   }
   // con tramos, los valores generales describen el rack completo (los usan cotas y resumen)
   if (sections.length) {

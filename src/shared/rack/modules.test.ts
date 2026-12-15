@@ -407,9 +407,10 @@ describe('medidas estándar', () => {
 })
 
 describe('estantería de carga manual (sin pallets)', () => {
-  it('un lugar por estante, siempre con piso, sin pallets en el piso y la carga por estante', async () => {
+  it('un lugar por estante, sin pallets en el piso y la carga por estante', async () => {
     const { calculateRackStructure } = await import('./calculateRackStructure')
-    const base: RackConfiguration = { ...DEFAULT_CONFIGURATION, levels: 4, floorStorage: true, positions: 4, palletWeight: 400, loadKind: 'manual' }
+    // (el piso de tablillas lo propone el panel al elegir carga manual; acá viene elegido, y se puede sacar)
+    const base: RackConfiguration = { ...DEFAULT_CONFIGURATION, levels: 4, floorStorage: true, positions: 4, palletWeight: 400, loadKind: 'manual', accessories: { ...DEFAULT_CONFIGURATION.accessories, decking: 'tablilla' } }
     const s = calculateRackStructure(base)
     expect(s.config.loadKind).toBe('manual')
     expect(s.config.floorStorage).toBe(false)
@@ -425,8 +426,11 @@ describe('estantería de carga manual (sin pallets)', () => {
     expect(s.materials.some((l) => l.code.startsWith('TAB') || /tablilla/i.test(l.name))).toBe(true)
     // sin avisos de pallet (voladizo, holguras, altura libre para el pallet)
     expect(s.warnings.filter((w) => ['depth', 'overhang', 'clearance', 'pallet-weight'].includes(w.code) || w.code.startsWith('ppm') || w.code.startsWith('width'))).toEqual([])
-    // se puede elegir otro piso; y viaja con el módulo
+    // se puede elegir otro piso, o sacarlo («sin» también vale en carga manual); y viaja con el módulo
     expect(calculateRackStructure({ ...base, accessories: { ...base.accessories, decking: 'mesh' } }).counts.deckMesh).toBeGreaterThan(0)
+    const bare = calculateRackStructure({ ...base, accessories: { ...base.accessories, decking: 'none' } })
+    expect(bare.accessories.decking).toBe('none')
+    expect(bare.counts.deckSlat200 + bare.counts.deckSlat150 + bare.counts.deckMesh).toBe(0)
     expect(packModule(base).spec.loadKind).toBe('manual')
     // para pallets, todo como antes
     expect(calculateRackStructure({ ...base, loadKind: undefined }).config.loadKind).toBeUndefined()
@@ -449,9 +453,9 @@ describe('carga distinta en cada nivel del módulo', () => {
     // la carga del estante es la del estante entero; arriba, por pallet
     expect(s.levelLoad).toBe(ppm * 1000)
     expect(s.totalCapacity).toBe(s.modules.length * (300 + 300 + 2 * ppm * 1000))
-    // los estantes manuales llevan piso aunque no se haya elegido
-    expect(s.accessories.levels?.[0]?.decking).toBe('steel')
-    expect(s.counts.deckSteel).toBeGreaterThan(0)
+    // el piso del estante manual lo propone el panel al elegirlo, pero no se fuerza: «sin» vale también ahí
+    expect(s.accessories.levels?.[0]?.decking).toBeUndefined()
+    expect(s.accessories.decking).toBe(a.accessories.decking)
   })
   it('cajas: las sacadas no cuentan, las de arriba bajan y cada una puede pesar distinto', async () => {
     const { stackBoxes, boxNumber, DEFAULT_LOAD, loadAt } = await import('./load')
