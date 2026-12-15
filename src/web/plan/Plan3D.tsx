@@ -4,7 +4,7 @@
  * se selecciona y arrastrándola se mueve sobre el piso (columnas, tabiques, zonas, portones a lo
  * largo de su pared, esquinas del contorno y racks). Arrastrar el fondo gira la cámara.
  */
-import { Grid, OrbitControls } from '@react-three/drei'
+import { Environment, Grid, Lightformer, OrbitControls } from '@react-three/drei'
 import { Canvas, invalidate, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { restoreCamera, saveCamera } from '../three/cameraMemory'
 import { memo, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
@@ -701,6 +701,13 @@ export function Plan3D(props: Props) {
       onPointerMissed={() => { const s = usePlan.getState(); s.select(null); s.setPiece(null) }}>
       <color attach="background" args={['#eef0f2']} />
       <hemisphereLight args={['#ffffff', '#cfd3d8', 1]} />
+      {/* reflejos del galvanizado (tablillas, riendas): el mismo entorno de paneles de luz que el módulo; sin esto el metal sale oscuro */}
+      <Environment resolution={256} frames={1}>
+        <Lightformer intensity={2.2} position={[0, 6, 0]} rotation-x={Math.PI / 2} scale={[20, 20, 1]} />
+        <Lightformer intensity={1.2} position={[-8, 2, 4]} rotation-y={Math.PI / 2} scale={[12, 4, 1]} />
+        <Lightformer intensity={1.6} position={[8, 3, 6]} rotation-y={-Math.PI / 2} scale={[12, 4, 1]} />
+        <Lightformer intensity={0.6} color="#ffe9e9" position={[0, 1, -10]} scale={[20, 3, 1]} />
+      </Environment>
       <directionalLight position={[center.x + span, span * 1.5, center.z + span * 0.6]} intensity={1.4} castShadow shadow-bias={-0.0005} shadow-normalBias={0.05}
         shadow-mapSize={[2048, 2048]} shadow-camera-left={-span} shadow-camera-right={span} shadow-camera-top={span} shadow-camera-bottom={-span} />
       {!photo && <Grid position={[0, -0.002, 0]} infiniteGrid cellSize={1} sectionSize={5} cellColor="#dfe2e6" sectionColor="#c9cdd2" fadeDistance={span * 4} />}
