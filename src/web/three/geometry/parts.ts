@@ -127,16 +127,23 @@ export function beamGeometry(beam: BeamProfile) {
  *  - ala frontal: apoya sobre la cara del parante y tapa la columna de ranuras (ganchos)
  *  - ala lateral: corre por el costado del parante; ahí se suelda la viga
  */
+/**
+ * Cuánto asoma la garra arriba del tope de la viga (mm). Las ranuras de la columna van cada 75 desde 121
+ * (≡ 46), y las uñas a 55 del tope de la garra: con la viga a un múltiplo de 75, 26 + 75k − 55 = 75(k−1) + 46.
+ */
+const CLAW_ABOVE_BEAM = 26
+
 export function connectorGeometry(side: 1 | -1, profile: UprightProfile, beam: BeamProfile, color: string = COLORS.red, claw: 'normal' | 'tope' = 'normal') {
   return cached(store, `conn-${color}-${side}-${claw}-${profile.id}:${profile.faceWidth}x${profile.depth}x${profile.thickness}-${beam.id}:${beam.height}x${beam.depth}`, () => {
     if (beam.kind === 'sigma' && !beam.shape) return sigmaClaw(side, profile, beam, color)
     const e = 0.005
     const H = m(VISUAL.connectorHeight)
-    // garra normal: centrada en la viga (asoma lo mismo arriba que abajo, sea cual sea el alto de la viga);
-    // tope: la misma corrida dos ranuras para arriba, así sube desde la viga y frena el pallet.
-    // Las uñas van cada 75, como las ranuras de la columna.
-    const y0 = (claw === 'tope' ? 0.15 : 0) - m(beam.height) / 2 - H / 2
-    const top = y0 + H
+    // la garra se ubica por la matriz de la columna, no por la viga: con la viga a un múltiplo de 75, las
+    // uñas (a 55, 130 y 205 del tope de la garra) caen en las ranuras si el tope queda 26 arriba del tope
+    // de la viga (uñas a 29, 104 y 179 bajo la viga), sea cual sea el alto de la viga.
+    // Tope: la misma, corrida dos ranuras para arriba, así sube desde la viga y frena el pallet.
+    const top = m(CLAW_ABOVE_BEAM + (claw === 'tope' ? 150 : 0))
+    const y0 = top - H
     const width = m(profile.faceWidth) / 2 - m(VISUAL.holes.grooveHalfBase) - 0.002 + e
     const bd = m(beam.depth)
     const parts = [
@@ -152,14 +159,15 @@ export function connectorGeometry(side: 1 | -1, profile: UprightProfile, beam: B
 }
 
 /**
- * La garra de la viga sigma (plano «Vigas sigma y garras»): 220 de alto, centrada en la viga; la cara de
+ * La garra de la viga sigma (plano «Vigas sigma y garras»): 220 de alto, ubicada por la matriz; la cara de
  * 50 apoya en el frente de la columna con tres uñas cada 75 (la de abajo a 16 del borde) y dos agujeros
  * redondos (el de arriba lleva la traba de seguridad); el costado de 62 va contra el lateral de la
  * columna y ahí se suelda la viga. Chapa de 2,5 o 3,2 mm.
  */
-function sigmaClaw(side: 1 | -1, profile: UprightProfile, beam: BeamProfile, color: string) {
+function sigmaClaw(side: 1 | -1, profile: UprightProfile, _beam: BeamProfile, color: string) {
   const H = 220, t = 3.2, lat = 62
-  const top = H / 2 - beam.height / 2, bottom = top - H
+  // ubicada por la matriz (ver connectorGeometry): el tope de la garra 26 arriba del tope de la viga
+  const top = CLAW_ABOVE_BEAM, bottom = top - H
   // la cara de adelante: hasta antes del pliegue del medio de la columna
   const wF = Math.min(50, profile.faceWidth / 2 - VISUAL.holes.grooveHalfBase - 2)
   const xc = profile.faceWidth / 2 - VISUAL.holes.frontColumnFromEdge
