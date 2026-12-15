@@ -405,6 +405,7 @@ export function Selection({ racks: layerRacks = [] }: { racks?: RackPlacement[] 
     return (
       <div className="plan-sel">
         <h2 className="section-label">Pasillo {vertical ? 'vertical' : 'horizontal'}</h2>
+        <Field label="Nombre" hint="Se escribe en el pasillo, en el plano y en el 3D (sin nombre dice «Pasillo»).">{(id) => <Input id={id} value={a.name ?? ''} maxLength={40} placeholder="Pasillo central" onChange={(e) => upd({ name: e.target.value || undefined })} />}</Field>
         <NumberStepper label="Ancho del pasillo" meters value={width} min={800} max={20_000} step={500} typedStep={10}
           onChange={(v) => upd(vertical ? { w: v, x: Math.round(a.x + (a.w - v) / 2) } : { d: v, y: Math.round(a.y + (a.d - v) / 2) })}
           hint={width === 3000 ? 'Lo habitual: 3 m.' : <>Lo habitual es 3 m. <button type="button" className="link-btn" onClick={() => upd(vertical ? { w: 3000, x: Math.round(a.x + (a.w - 3000) / 2) } : { d: 3000, y: Math.round(a.y + (a.d - 3000) / 2) })}>Volver a 3 m</button></>} />

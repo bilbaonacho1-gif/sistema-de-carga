@@ -15,8 +15,8 @@ import { box, cached, hexNut, merge, paint } from './utils'
 const store = new Map<string, THREE.BufferGeometry>()
 
 /* ---------- Bastidor: las riendas (horizontales y diagonales en zigzag), ver bracing.ts ---------- */
-export function bracingGeometry(profile: UprightProfile, heightMm: number, depthMm: number, diagonals?: number, horizontals = 2) {
-  return riendasGeometry(profile, heightMm, depthMm, diagonals, horizontals, false)
+export function bracingGeometry(profile: UprightProfile, heightMm: number, depthMm: number, diagonals?: number, horizontals = 2, nodes?: number[]) {
+  return riendasGeometry(profile, heightMm, depthMm, diagonals, horizontals, false, nodes)
 }
 
 /* ---------- Base de la columna (planos «BASES 90 - 110 - 130» y «UNION BASE PATA») ---------- */

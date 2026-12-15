@@ -278,6 +278,12 @@ export type Facing = 1 | -1
 export interface FrameParts {
   diagonals?: number
   horizontals?: number
+  /**
+   * Dónde van las riendas: la altura (mm, desde el piso) de cada nudo del zigzag, de abajo hacia arriba.
+   * Entre cada dos nudos va una diagonal (dos nudos en filas seguidas = doble horizontal). Con esto,
+   * `diagonals` y `horizontals` salen de los nudos.
+   */
+  braceNodes?: number[]
   /** Sin la base de la columna del lado del pasillo. */
   noBaseFront?: boolean
   /** Sin la base de la columna de atrás. */
@@ -300,6 +306,8 @@ export interface FrameLayout {
   /** Riendas del pórtico: diagonales y horizontales. */
   diagonals: number
   horizontals: number
+  /** Alturas propias de los nudos de las riendas (mm): sólo si se ubicaron a mano. */
+  braceNodes?: number[]
   /** Si lleva base la columna de adelante (lado del pasillo) y la de atrás. */
   bases: [boolean, boolean]
   /** Alto de la columna de adelante y de la de atrás (pueden ser distintas). `height` es la más baja: hasta ahí llegan las riendas. */

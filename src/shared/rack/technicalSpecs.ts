@@ -108,7 +108,8 @@ export const DESIGN_RULES = {
   /** Si no se usa el piso, altura del primer larguero. */
   firstBeamWithoutFloor: 200,
   /** Los largueros se enganchan cada este paso (perforación del parante). */
-  holePitch: 50,
+  /** Las vigas van a alturas múltiplo de este paso: las ranuras de la columna (plano «PATAS») van cada 75. */
+  holePitch: 75,
   /** Las columnas se hacen de alturas que cambian cada este paso (plano «PATAS»: ranuras cada 75). */
   columnStep: 75,
   /** Altura máxima de carga dibujada sobre un pallet. */

@@ -11,8 +11,7 @@
  * Ejes del pórtico: x = 0 en el eje de las columnas, z = 0 la cara de la columna de adelante, y arriba.
  */
 import * as THREE from 'three'
-import { BRACE, bracingPlan } from '../../../shared/rack/bracingPlan'
-import { VISUAL } from '../../../shared/rack/technicalSpecs'
+import { BRACE, braceLayout } from '../../../shared/rack/bracingPlan'
 import type { UprightProfile } from '../../../shared/rack/types'
 import { m } from '../materials'
 import { sheetOutline, type P } from './beams'
@@ -35,35 +34,22 @@ function spec(profile: UprightProfile) {
 
 interface Bar { za: number; ya: number; zb: number; yb: number; side: 1 | -1 }
 
-/** Las riendas del pórtico (mm) y los bulones donde se juntan. */
-function layout(profile: UprightProfile, heightMm: number, depthMm: number, diagonals?: number, horizontals = 2) {
-  const H = VISUAL.holes, s = spec(profile)
-  // cada unión en una fila de agujeros
-  const snap = (y: number) => H.startAt + Math.round((y - H.startAt) / H.pitch) * H.pitch
-  const y0 = H.startAt
-  const y1 = Math.max(y0 + H.pitch, snap(heightMm - 150) > heightMm - 100 ? snap(heightMm - 150) - H.pitch : snap(heightMm - 150))
+/** Las riendas del pórtico (mm) y los bulones donde se juntan. `nodes` = alturas propias de los nudos (riendas ubicadas a mano). */
+function layout(profile: UprightProfile, heightMm: number, depthMm: number, diagonals?: number, horizontals = 2, ownNodes?: number[]) {
+  const s = spec(profile)
   const zF = -s.zBolt, zB = -(depthMm - s.zBolt)
   const bars: Bar[] = []
   let side: 1 | -1 = 1
   const push = (za: number, ya: number, zb: number, yb: number) => { bars.push({ za, ya, zb, yb, side }); side = side === 1 ? -1 : 1 }
-  const plan = bracingPlan(heightMm)
-  if ((diagonals ?? plan.diagonals.length) === plan.diagonals.length && horizontals === plan.horizontals.length) {
-    // las del plano: de abajo hacia arriba, cada horizontal con el zigzag de su tramo (cada una contra la otra pared que la anterior)
-    const hs = [...plan.horizontals]
-    for (const d of plan.diagonals) {
-      while (hs.length && hs[0] <= d.from) { const y = hs.shift()!; push(zF, y, zB, y) }
-      d.startBack ? push(zB, d.from, zF, d.to) : push(zF, d.from, zB, d.to)
-    }
-    for (const y of hs) push(zF, y, zB, y)
-  } else {
-    // las que se le pusieron a mano: repartidas parejo entre la de abajo y la de arriba
-    const n = diagonals ?? plan.diagonals.length
-    const ys = Array.from({ length: n + 1 }, (_, i) => snap(y0 + ((y1 - y0) * i) / Math.max(1, n)))
-    const hy = horizontals <= 0 ? [] : horizontals === 1 ? [y0] : Array.from({ length: horizontals }, (_, i) => snap(y0 + ((y1 - y0) * i) / (horizontals - 1)))
-    if (hy.length) push(zF, hy[0], zB, hy[0])
-    for (let i = 0; i < n; i++) i % 2 === 0 ? push(zF, ys[i], zB, ys[i + 1]) : push(zB, ys[i], zF, ys[i + 1])
-    for (const y of hy.slice(1)) push(zF, y, zB, y)
+  // cómo van (shared/rack/bracingPlan.ts): de abajo hacia arriba, cada horizontal con el zigzag de su tramo
+  // (cada una contra la otra pared que la anterior)
+  const plan = braceLayout(heightMm, diagonals, horizontals, ownNodes)
+  const hs = [...plan.horizontals]
+  for (const d of plan.diagonals) {
+    while (hs.length && hs[0] <= d.from) { const y = hs.shift()!; push(zF, y, zB, y) }
+    d.startBack ? push(zB, d.from, zF, d.to) : push(zF, d.from, zB, d.to)
   }
+  for (const y of hs) push(zF, y, zB, y)
   // los bulones: uno por cada punta de rienda (las que coinciden comparten el bulón)
   const nodes = new Map<string, { z: number; y: number; sides: Set<number> }>()
   for (const b of bars) for (const [z, y] of [[b.za, b.ya], [b.zb, b.yb]]) {
@@ -84,12 +70,12 @@ function uSection(width: number, flange: number, t: number, detailed: boolean): 
 }
 
 const store = new Map<string, THREE.BufferGeometry>()
-const keyOf = (p: UprightProfile, h: number, d: number, dg?: number, hz = 2) => `${p.id}:${p.faceWidth}x${p.depth}x${p.thickness}-${h}-${d}-${dg ?? 'a'}-${hz}`
+const keyOf = (p: UprightProfile, h: number, d: number, dg?: number, hz = 2, nodes?: number[]) => `${p.id}:${p.faceWidth}x${p.depth}x${p.thickness}-${h}-${d}-${dg ?? 'a'}-${hz}-${nodes?.join(',') ?? ''}`
 
 /** Las riendas del pórtico (en metros). detailed = con los dobleces redondeados (en el módulo). */
-export function riendasGeometry(profile: UprightProfile, heightMm: number, depthMm: number, diagonals?: number, horizontals = 2, detailed = false) {
-  return cached(store, `riendas-${detailed ? 'd' : 'l'}-${keyOf(profile, heightMm, depthMm, diagonals, horizontals)}`, () => {
-    const { s, bars } = layout(profile, heightMm, depthMm, diagonals, horizontals)
+export function riendasGeometry(profile: UprightProfile, heightMm: number, depthMm: number, diagonals?: number, horizontals = 2, detailed = false, nodes?: number[]) {
+  return cached(store, `riendas-${detailed ? 'd' : 'l'}-${keyOf(profile, heightMm, depthMm, diagonals, horizontals, nodes)}`, () => {
+    const { s, bars } = layout(profile, heightMm, depthMm, diagonals, horizontals, nodes)
     const outline = uSection(s.width, s.flange, s.t, detailed)
     const shape = new THREE.Shape(outline.map(([u, v]) => new THREE.Vector2(m(u), m(v))))
     const parts: THREE.BufferGeometry[] = bars.map((b) => {
@@ -116,9 +102,9 @@ export function riendasGeometry(profile: UprightProfile, heightMm: number, depth
 }
 
 /** Los bulones BYT de 5/16" de cada unión (cabeza, tuerca y la varilla) y los tubitos separadores. */
-export function riendasBoltsGeometry(profile: UprightProfile, heightMm: number, depthMm: number, diagonals?: number, horizontals = 2) {
-  return cached(store, `bulones-${keyOf(profile, heightMm, depthMm, diagonals, horizontals)}`, () => {
-    const { s, nodes } = layout(profile, heightMm, depthMm, diagonals, horizontals)
+export function riendasBoltsGeometry(profile: UprightProfile, heightMm: number, depthMm: number, diagonals?: number, horizontals = 2, ownNodes?: number[]) {
+  return cached(store, `bulones-${keyOf(profile, heightMm, depthMm, diagonals, horizontals, ownNodes)}`, () => {
+    const { s, nodes } = layout(profile, heightMm, depthMm, diagonals, horizontals, ownNodes)
     const parts: THREE.BufferGeometry[] = []
     const outer = s.neck + 0.5
     for (const nd of nodes) {

@@ -22,7 +22,7 @@ export function setBeamElevation(s: RackStructure, i: number, v: number) {
   arr[i] = v
   for (let k = i + 1; k < arr.length; k++) arr[k] = Math.max(arr[k], arr[k - 1] + GAP)
   for (let k = i - 1; k >= 0; k--) arr[k] = Math.min(arr[k], arr[k + 1] - GAP)
-  if (arr[0] < 100) return
+  if (arr[0] < DESIGN_RULES.holePitch) return
   useDesigner.getState().update({ beamElevations: arr })
 }
 
@@ -33,7 +33,7 @@ export function newBeamSpot(s: RackStructure, i: number, where: 'above' | 'below
   const from = where === 'above' ? arr[i] : i > 0 ? arr[i - 1] : 0
   const to = where === 'above' ? (i + 1 < arr.length ? arr[i + 1] : s.config.height - DESIGN_RULES.topMargin) : arr[i]
   if (to - from < ROOM) return null
-  return Math.round((from + to) / 2 / 50) * 50
+  return Math.round((from + to) / 2 / DESIGN_RULES.holePitch) * DESIGN_RULES.holePitch
 }
 
 /** Corre lo propio de cada plano de vigas al agregar (`add`) o sacar una viga en el lugar `at`. */

@@ -51,9 +51,10 @@ export async function planSvg(plan: Plan): Promise<{ svg: string; w: number; h: 
   return { svg, w, h }
 }
 
-export async function exportPng(plan: Plan): Promise<boolean> {
+/** El plano como imagen PNG (data URL), encuadrado al depósito y con fondo blanco. */
+export async function planPng(plan: Plan): Promise<string | null> {
   const r = await planSvg(plan)
-  if (!r) return false
+  if (!r) return null
   const img = new Image()
   const url = URL.createObjectURL(new Blob([r.svg], { type: 'image/svg+xml' }))
   await new Promise<void>((ok, bad) => { img.onload = () => ok(); img.onerror = () => bad(new Error('svg')); img.src = url })
@@ -63,9 +64,55 @@ export async function exportPng(plan: Plan): Promise<boolean> {
   g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height)
   g.drawImage(img, 0, 0)
   URL.revokeObjectURL(url)
-  const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/png'))
-  if (blob) download(blob, 'plano-deposito.png')
-  return !!blob
+  return c.toDataURL('image/png')
+}
+
+async function dataUrlBlob(url: string): Promise<Blob> {
+  return (await fetch(url)).blob()
+}
+
+export async function exportPng(plan: Plan): Promise<boolean> {
+  const url = await planPng(plan)
+  if (!url) return false
+  download(await dataUrlBlob(url), 'plano-deposito.png')
+  return true
+}
+
+/** Baja cada foto como archivo (JPG), una atrás de otra. */
+export async function downloadPhotos(photos: { name: string; url: string }[]) {
+  for (let i = 0; i < photos.length; i++) {
+    download(await dataUrlBlob(photos[i].url), `foto-${i + 1}-${photos[i].name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.jpg`)
+    await new Promise((r) => setTimeout(r, 350))
+  }
+}
+
+/** Abre el diálogo de impresión con una página armada; se saca al terminar. */
+async function printPage(id: string, html: string) {
+  document.getElementById(id)?.remove()
+  const page = document.createElement('div')
+  page.id = id
+  page.innerHTML = html
+  document.body.appendChild(page)
+  const done = () => { page.remove(); window.removeEventListener('afterprint', done) }
+  window.addEventListener('afterprint', done)
+  await new Promise((ok) => setTimeout(ok, 80))
+  window.print()
+  setTimeout(done, 60_000)
+}
+
+/**
+ * Book de fotos para el presupuesto: una hoja con el plano y el rótulo, y una foto del 3D por hoja
+ * (sin grilla, cotas ni nada de la pantalla). Se imprime o se guarda como PDF desde el diálogo.
+ */
+export async function printBook(planUrl: string | null, photos: { name: string; url: string }[], data: SheetData): Promise<boolean> {
+  if (!planUrl && !photos.length) return false
+  const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
+  const head = `<div class="pb-head"><span class="pb-brand">SISTEMAS DE CARGA S.A.</span><span class="pb-title">${esc(data.title)}</span><span class="pb-date">${esc(data.rows.find(([k]) => k === 'Fecha')?.[1] ?? '')}</span></div>`
+  const pages: string[] = []
+  if (planUrl) pages.push(`<section class="pb-page">${head}<div class="pb-img"><img src="${planUrl}" alt="Plano" /></div><div class="pb-cap">Plano del depósito</div></section>`)
+  photos.forEach((ph, i) => pages.push(`<section class="pb-page">${head}<div class="pb-img"><img src="${ph.url}" alt="${esc(ph.name)}" /></div><div class="pb-cap">Foto ${i + 1} · ${esc(ph.name)}</div></section>`))
+  await printPage('print-book', pages.join(''))
+  return true
 }
 
 export function exportDxf(plan: Plan, racks: RackPlacement[], size?: RackModuleSize) {

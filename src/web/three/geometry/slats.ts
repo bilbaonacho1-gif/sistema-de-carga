@@ -44,8 +44,12 @@ function selectivoSection(width: number, detailed: boolean): P[] {
   // costado izquierdo: baja y dobla 10 hacia adentro; derecho: baja y vuelve hacia arriba (dobladillo)
   const chain: P[] = [[-a + 10, 0], [-a, 0], [-a, h], [a, h], [a, 2], [a - 4, 2], [a - 4, 9]]
   if (detailed) return sheetOutline(chain.reverse(), t)
-  return [[-a + 10, 0], [-a + 10, t], [-a + t, t], [-a + t, h - t], [a - t, h - t], [a - t, 0], [a, 0], [a, h], [-a, h], [-a, 0]]
+  // liviana: sin dobleces, pero con un chaflán arriba de cada lado: así se nota cada tablilla desde lejos (si no, se ve una plancha lisa)
+  const c = LIGHT_CHAMFER
+  return [[-a + 10, 0], [-a + 10, t], [-a + t, t], [-a + t, h - t], [a - t, h - t], [a - t, 0], [a, 0], [a, h - c], [a - c, h], [-a + c, h], [-a, h - c], [-a, 0]]
 }
+/** Chaflán de las tablillas livianas (mm): un quiebre de luz que marca el borde de cada una. */
+const LIGHT_CHAMFER = 6
 
 function finish(parts: THREE.BufferGeometry[]) {
   for (const g of parts) g.deleteAttribute('uv')
@@ -103,8 +107,8 @@ export function slatGeometry(kind: Extract<DeckKind, 'tablilla' | 'ranurada'>, w
   return cached(store, `slat-${kind}-${widthMm}-${len}-${detailed ? 'd' : 'l'}`, () => {
     if (kind === 'ranurada') {
       if (detailed) return ranuradaDetailed(len)
-      const a = 205 / 2, t = 1.6
-      return finish([alongZ([[-a, 0], [-a, 50], [a, 50], [a, 0], [a - t, 0], [a - t, 50 - t], [-a + t, 50 - t], [-a + t, 0]], len)])
+      const a = 205 / 2, t = 1.6, c = LIGHT_CHAMFER
+      return finish([alongZ([[-a, 0], [-a, 50 - c], [-a + c, 50], [a - c, 50], [a, 50 - c], [a, 0], [a - t, 0], [a - t, 50 - t], [-a + t, 50 - t], [-a + t, 0]], len)])
     }
     return finish([alongZ(selectivoSection(widthMm, detailed), len)])
   })

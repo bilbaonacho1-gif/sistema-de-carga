@@ -147,6 +147,9 @@ interface PlanState {
    */
   walk: Walk | null
   setWalk(w: Walk | null): void
+  /** Sacando fotos del 3D: sin grilla, sin cotas, sin carteles de aviso ni nada elegido (no se guarda). */
+  photo: boolean
+  setPhoto(v: boolean): void
   /** Camina `move` mm hacia donde mira y gira `turn` radianes. */
   /** Caminar `move` mm hacia donde se mira, girar `turn` rad y dar `side` mm de costado (a la derecha). */
   walkBy(move: number, turn: number, side?: number): void
@@ -268,6 +271,8 @@ export const usePlan = create<PlanState>()(
       setClipRacks: (clipRacks) => set({ clipRacks }),
       walk: null,
       setWalk: (walk) => set({ walk }),
+      photo: false,
+      setPhoto: (photo) => set({ photo }),
       walkBy: (move, turn, side = 0) => set((s) => {
         if (!s.walk) return s
         const yaw = s.walk.yaw + turn

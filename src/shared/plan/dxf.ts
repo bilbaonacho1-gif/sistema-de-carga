@@ -58,7 +58,7 @@ export function planToDxf(plan: Plan, racks: RackPlacement[] = [], size?: RackMo
   }
   for (const z of plan.zones) { rect('ZONAS_LIBRES', z.x, z.y, z.w, z.d); text('ZONAS_LIBRES', { x: z.x + z.w / 2, y: z.y + z.d / 2 }, 400, z.name) }
   for (const a of plan.rackAreas ?? []) { rect('ZONAS_RACKS', a.x, a.y, a.w, a.d); text('ZONAS_RACKS', { x: a.x + 300, y: a.y + 600 }, 400, a.name, false) }
-  for (const a of plan.aisles ?? []) { rect('PASILLOS', a.x, a.y, a.w, a.d); text('PASILLOS', { x: a.x + a.w / 2, y: a.y + a.d / 2 }, 300, `PASILLO ${metros(Math.min(a.w, a.d))}`) }
+  for (const a of plan.aisles ?? []) { rect('PASILLOS', a.x, a.y, a.w, a.d); text('PASILLOS', { x: a.x + a.w / 2, y: a.y + a.d / 2 }, 300, `${(a.name?.trim() || 'PASILLO').toUpperCase()} ${metros(Math.min(a.w, a.d))}`) }
 
   // racks: cada fila como rectángulo, y sus bastidores
   for (const r of racks) {

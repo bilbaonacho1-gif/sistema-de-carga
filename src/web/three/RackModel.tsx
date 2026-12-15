@@ -21,6 +21,7 @@ import { slatGeometry } from './geometry/slats'
 import { riendasBoltsGeometry, riendasGeometry } from './geometry/bracing'
 import { endTieGeometry, guardrailGeometry, spacerGeometry, wallTieGeometry } from './geometry/connectors'
 import { backToBackGapOf, spacerSpec, wallTieSpec } from '../../shared/rack/connectors'
+import { BRACE, braceLayout, braceRow } from '../../shared/rack/bracingPlan'
 import { detailedBaseGeometry, detailedUprightGeometry, useDetailedParts } from './geometry/detailed'
 import { lightUprightGeometry, slotTexture, uprightGeometry } from './geometry/upright'
 import { boxMaterial, braceMaterial, loadCard, MATERIALS, m, paintHex, paintMaterial, perforatedMaterial, PICK_BLUE, STEEL_DECK, wireMeshMaterial } from './materials'
@@ -155,12 +156,13 @@ function Frame({ frame, row, structure, isNew, delay }: {
   const upGeo = light ? null : colGeo(frame.columns[0])
   const upGeoBack = light ? null : frame.columns[1] === frame.columns[0] ? upGeo : colGeo(frame.columns[1])
   // las riendas: en el módulo, con los dobleces redondeados y sus bulones; con muchos racks, livianas
-  const braceGeo = light ? bracingGeometry(upright, frame.height, config.depth, frame.diagonals, frame.horizontals) : riendasGeometry(upright, frame.height, config.depth, frame.diagonals, frame.horizontals, true)
-  const boltGeo = light ? null : riendasBoltsGeometry(upright, frame.height, config.depth, frame.diagonals, frame.horizontals)
+  const braceGeo = light ? bracingGeometry(upright, frame.height, config.depth, frame.diagonals, frame.horizontals, frame.braceNodes) : riendasGeometry(upright, frame.height, config.depth, frame.diagonals, frame.horizontals, true, frame.braceNodes)
+  const boltGeo = light ? null : riendasBoltsGeometry(upright, frame.height, config.depth, frame.diagonals, frame.horizontals, frame.braceNodes)
   const plateGeo = det ? detailedBaseGeometry(det, upright) : basePlateGeometry(upright)
   const last = row.frames.length - 1
   const isEnd = frame.index === 0 || frame.index === last
-  const hasProtector = acc.protectors === 'all' || (acc.protectors === 'ends' && isEnd)
+  // la defensa de cabecera reemplaza al protector del pórtico de punta
+  const hasProtector = !(acc.guardrails && isEnd) && (acc.protectors === 'all' || (acc.protectors === 'ends' && isEnd))
   const { backToBack, aisleWidth } = config.layout
   const pairedBehind = backToBack && row.facing === 1 && row.index + 1 < structure.rows.length
   // conector entre racks: su largo es la separación del par, y va a las alturas elegidas (o a 35 % y 70 %)
@@ -194,6 +196,9 @@ function Frame({ frame, row, structure, isNew, delay }: {
   const upMat = upPicked ? MATERIALS.yellow : paintMaterial(acc.uprightColor)
   const brMat = upPicked ? MATERIALS.yellow : braceMaterial(acc.uprightColor)
   const guardMat = paintMaterial(acc.protectorColor)
+  // las riendas se ubican arrastrando sus nudos (un rack del depósito visto solo)
+  const braceCtx = useContext(BraceDragContext)
+  const braceNodes = braceCtx ? braceLayout(frame.height, frame.diagonals, frame.horizontals, frame.braceNodes).nodes : null
   const pickUp = pc ? { onClick: (e: { stopPropagation(): void }) => { e.stopPropagation(); pc.onPick({ kind: 'upright', frame: frame.key }) }, ...hover }
     : inDesigner ? { onClick: (e: { stopPropagation(): void; delta?: number }) => { if ((e.delta ?? 0) > 5) return; e.stopPropagation(); const st = useDesigner.getState(); st.pickFrame(!st.pickedFrame) }, ...hover } : {}
 
@@ -213,6 +218,7 @@ function Frame({ frame, row, structure, isNew, delay }: {
       })}
       <mesh geometry={braceGeo} material={brMat} castShadow {...pickUp} />
       {boltGeo && <mesh geometry={boltGeo} material={MATERIALS.galvanized} />}
+      {braceNodes && <BraceHandles nodes={braceNodes} height={frame.height} faceWidth={upright.faceWidth} frameKey={frame.key} />}
       {/* las bases del pórtico: una por columna (alguna puede faltar) */}
       {frame.bases[0] && <mesh geometry={plateGeo} material={MATERIALS.painted} />}
       {frame.bases[1] && <mesh geometry={plateGeo} material={MATERIALS.painted} position={[0, 0, -D]} rotation-y={Math.PI} />}
@@ -288,8 +294,9 @@ function Module({ mod, structure: whole, pallets, slots, isNew, delay, prevLevel
             {levelDecking(acc, plane) !== 'none' && (() => {
               const t = m(VISUAL.deck.thickness), n = levelSlats(acc, plane)
               // en la viga Z la tablilla va metida en el escalón (más corta, entre los dos escalones)
-              const pb = lv.beam ?? mod.beam, drop = m(slatDrop(pb)), Dz = drop > 0 ? D - 0.002 : D - 0.02
-              const angle = acc.slatAngle && drop === 0 && levelDecking(acc, plane) !== 'mesh' ? <SlatAngles W={W} D={D} beam={pb} color={acc.beamColor} deck={levelDecking(acc, plane)} /> : null
+              // (con ángulo, la tablilla termina 2 mm antes de cada lado: queda metida entre las dos alas)
+              const pb = lv.beam ?? mod.beam, drop = m(slatDrop(pb)), withAngle = acc.slatAngle && drop === 0 && levelDecking(acc, plane) !== 'mesh', Dz = drop > 0 ? D - 0.002 : withAngle ? D - 0.024 : D - 0.02
+              const angle = withAngle ? <SlatAngles W={W} D={D} beam={pb} color={acc.beamColor} deck={levelDecking(acc, plane)} /> : null
               // el piso de malla es la misma malla de alambre que la de fondo: cuadraditos de 5 × 5 cm
               if (levelDecking(acc, plane) === 'mesh') {
                 const pieces = Math.max(1, n), pitch = (W - 0.02) / pieces, gap = pieces > 1 ? Math.min(0.03, pitch * 0.12) : 0
@@ -305,7 +312,7 @@ function Module({ mod, structure: whole, pallets, slots, isNew, delay, prevLevel
                 const wMm = slatPieceWidth(acc, kind), count = levelPieces(acc, plane, mod.width, mod.palletsPerModule)
                 const geo = slatGeometry(kind, wMm, (Dz * 1000), !lightDeck)
                 // pegadas entre sí (encastran una con otra): reparten el ancho de la viga, sin huecos
-                const pitch = W / count, sx = Math.max(0.5, (pitch - 0.0005) / m(wMm))
+                const pitch = W / count, sx = Math.max(0.5, (pitch - (lightDeck ? 0.002 : 0.0005)) / m(wMm))
                 return <>{angle}{Array.from({ length: count }, (_, i) => (
                   <mesh key={i} geometry={geo} material={MATERIALS.galvanized} position={[pitch * (i + 0.5), -drop, -D / 2]} scale={[sx, 1, 1]} receiveShadow castShadow />
                 ))}</>
@@ -375,7 +382,7 @@ function Module({ mod, structure: whole, pallets, slots, isNew, delay, prevLevel
         return (
           <Animated key={p.id} position={[m(p.x - mod.xStart), m(p.elevation) + deckLift, -D / 2]} appear="drop" delay={d} duration={0.45}>
             <PalletLoad structure={structure} loadHeight={lv.loadHeight} plane={lv.hasBeam ? plane : -1} slot={p.slot} shelf={lv.manual ? { width: mod.width } : undefined}
-              free={lv.clearHeight - pallet.height - DESIGN_RULES.minTopClearance} />
+              free={lv.clearHeight - pallet.height - deckLift * 1000} />
           </Animated>
         )
       })}
@@ -452,6 +459,86 @@ function Supports({ xs, W, D, plane, kind }: { xs: number[]; W: number; D: numbe
 }
 
 /**
+ * Para ubicar las riendas de un pórtico arrastrando sus nudos con el mouse (un rack del depósito visto
+ * solo): recibe el número del pórtico y las alturas nuevas de todos sus nudos (mm, de abajo hacia arriba).
+ */
+export const BraceDragContext = createContext<{ onMove(frameKey: number, nodes: number[]): void } | null>(null)
+const NODE_MAT = new THREE.MeshStandardMaterial({ color: '#f2c200', metalness: 0.2, roughness: 0.45 })
+const NODE_HOT = new THREE.MeshStandardMaterial({ color: '#ffd84d', emissive: '#7a5c00', emissiveIntensity: 0.5, metalness: 0.2, roughness: 0.4 })
+
+/**
+ * Las manijas de los nudos de las riendas: una bolita por nudo, al costado de la columna de adelante.
+ * Se arrastran para arriba o para abajo de fila en fila de agujeros (75 mm), sin pasar al nudo vecino.
+ */
+function BraceHandles({ nodes, height, faceWidth, frameKey }: { nodes: number[]; height: number; faceWidth: number; frameKey: number }) {
+  const ctx = useContext(BraceDragContext)!
+  const controls = useThree((s) => s.controls) as unknown as { enabled: boolean } | null
+  const camera = useThree((s) => s.camera)
+  const drag = useRef<{ i: number; y0: number; orbit: boolean; moved: boolean } | null>(null)
+  const [hot, setHot] = useState<number | null>(null)
+  const [live, setLive] = useState<number[] | null>(null)
+  const liveRef = useRef<number[] | null>(null)
+  const shown = live ?? nodes
+  const pointerY = (e: ThreeEvent<PointerEvent>): number | null => {
+    const at = e.eventObject.getWorldPosition(new THREE.Vector3())
+    const n = camera.getWorldDirection(new THREE.Vector3()); n.y = 0
+    if (n.lengthSq() < 1e-4) return null
+    const hit = e.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(n.normalize(), at), new THREE.Vector3())
+    return hit ? hit.y : null
+  }
+  const stop = (e: ThreeEvent<PointerEvent>) => {
+    const d = drag.current
+    if (!d) return
+    drag.current = null; pieceDrag.active = false; setHot(null); document.body.style.cursor = ''
+    if (controls && d.orbit) controls.enabled = true
+    ;(e.target as Element | null)?.releasePointerCapture?.(e.pointerId)
+    const moved = liveRef.current
+    liveRef.current = null; setLive(null)
+    if (d.moved && moved && moved.some((v, k) => v !== nodes[k])) ctx.onMove(frameKey, moved)
+  }
+  const x = m(faceWidth) / 2 + 0.03, z = -m(BRACE.boltFromFace)
+  return (
+    <>
+      {shown.map((y, i) => (
+        <mesh key={i} material={hot === i ? NODE_HOT : NODE_MAT} position={[x, m(y), z]}
+          onPointerOver={(e) => { e.stopPropagation(); if (!drag.current) { setHot(i); document.body.style.cursor = 'ns-resize' } }}
+          onPointerOut={() => { if (!drag.current) { setHot(null); document.body.style.cursor = '' } }}
+          onPointerDown={(e) => {
+            if (e.button !== 0) return
+            const y0 = pointerY(e)
+            if (y0 === null) return
+            e.stopPropagation()
+            const orbit = !!controls?.enabled
+            if (controls && orbit) controls.enabled = false
+            drag.current = { i, y0, orbit, moved: false }; pieceDrag.active = true; setHot(i)
+            ;(e.target as Element | null)?.setPointerCapture?.(e.pointerId)
+          }}
+          onPointerMove={(e) => {
+            const d = drag.current
+            if (!d || d.i !== i) return
+            e.stopPropagation()
+            const py = pointerY(e)
+            if (py === null) return
+            const dy = (py - d.y0) * 1000
+            if (!d.moved && Math.abs(dy) < 20) return
+            d.moved = true
+            // de fila en fila, entre el nudo de abajo y el de arriba (una fila de aire con cada uno)
+            const lo = i > 0 ? nodes[i - 1] + BRACE.row : BRACE.first
+            const hi = i + 1 < nodes.length ? nodes[i + 1] - BRACE.row : Infinity
+            const next = Math.max(lo, Math.min(hi, braceRow(height, nodes[i] + dy)))
+            const arr = nodes.map((v, k) => (k === i ? next : v))
+            liveRef.current = arr; setLive(arr)
+          }}
+          onPointerUp={stop} onPointerCancel={stop}
+          onClick={(e) => e.stopPropagation()}>
+          <sphereGeometry args={[0.028, 14, 10]} />
+        </mesh>
+      ))}
+    </>
+  )
+}
+
+/**
  * Para subir o bajar una viga arrastrándola con el mouse (el 3D del módulo, o un rack del depósito
  * visto solo): recibe el plano de vigas, la altura nueva (mm, desde el piso) y de qué módulo es.
  */
@@ -459,7 +546,7 @@ export const BeamDragContext = createContext<{ onMove(plane: number, elevation: 
 
 /** Un plano de carga: viga frontal + viga trasera con sus 4 conectores. */
 function BeamLevel({ structure, mod, plane }: { structure: RackStructure; mod: ModuleLayout; plane: number }) {
-  // arrastrar la viga: sube o baja de a 5 cm; al soltar queda a esa altura
+  // arrastrar la viga: sube o baja de ranura en ranura (75 mm); al soltar queda a esa altura
   const dragCtx = useContext(BeamDragContext)
   const controls = useThree((s) => s.controls) as unknown as { enabled: boolean } | null
   const camera = useThree((s) => s.camera)
@@ -496,7 +583,8 @@ function BeamLevel({ structure, mod, plane }: { structure: RackStructure; mod: M
       const dy = (y - d.y0) * 1000
       if (!d.moved && Math.abs(dy) < 25) return
       d.moved = true
-      const next = Math.max(100, Math.min(mod.height - DESIGN_RULES.topMargin, Math.round((elevation + dy) / 50) * 50))
+      const P = DESIGN_RULES.holePitch
+      const next = Math.max(P, Math.min(mod.height - DESIGN_RULES.topMargin, Math.round((elevation + dy) / P) * P))
       liveRef.current = next; setLive(next); document.body.style.cursor = 'ns-resize'
     },
     onPointerUp: (e: ThreeEvent<PointerEvent>) => {
@@ -580,8 +668,10 @@ function BeamLevel({ structure, mod, plane }: { structure: RackStructure; mod: M
  * de cada viga, apoyado arriba y con el ala parada del lado de afuera (pasillo adelante, fondo atrás).
  */
 function SlatAngles({ W, D, color, deck }: { W: number; D: number; beam: BeamProfile; color: string; deck: DeckKind }) {
-  // plano «Vigas sigma y garras»: ángulo 15 × 28 × 2 para madera y 28 × 28 × 2 para tablilla (28 apoyado, el otro parado)
-  const a = 0.028, up = deck === 'wood' ? 0.015 : 0.028, e = 0.002, L = W - 0.02
+  // plano «Vigas sigma y garras»: ángulo 15 × 28 × 2 para madera y 28 × 28 × 2 para tablilla (28 apoyado, el otro parado);
+  // con la tablilla ranurada (50 de alto) el ala parada sube a 50, así no queda más alta que el ángulo
+  // (el ala parada va 2 mm más alta que la tablilla, así se la ve y no se confunden los bordes)
+  const a = 0.028, up = deck === 'wood' ? 0.015 : m(deckThickness(deck) + 2), e = 0.002, L = W - 0.02
   const mat = paintMaterial(color)
   // borde de afuera de cada viga (al ras del frente del parante, detrás de la chapa de la garra)
   const zOut = [-0.003, -D + 0.003]

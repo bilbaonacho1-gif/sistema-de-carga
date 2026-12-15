@@ -6,7 +6,7 @@
 import { colorName, DESIGN_RULES, PRICE_LIST } from './technicalSpecs'
 import type { MaterialLine, RackStructure } from './types'
 import { metros } from '../units'
-import { diagonalLength, horizontalLength } from './bracingPlan'
+import { BRACE, braceLayout, diagonalLength, diagonalLengthFor, horizontalLength } from './bracingPlan'
 import { backToBackGapOf, spacerSpec, wallTieSpec } from './connectors'
 
 const fmt = (n: number) => n.toLocaleString('es-AR')
@@ -26,7 +26,13 @@ export function buildMaterials(s: RackStructure): MaterialLine[] {
     add({ code: `COL-${upright.id}-${height}`, group: 'Estructura', qty, name: `Columna de pórtico · ${metros(height)}`, detail: `${upright.name}, ${paint} · para pórticos de ${metros(config.depth)} de fondo` })
   add({ code: `BASE-${upright.id}`, group: 'Estructura', qty: counts.basePlates, name: 'Base de columna', detail: 'Placa base para abulonar al piso' })
   // largos de corte del plano «Riendas de pórticos» (con 1000 de fondo: 1043 + 30 la diagonal y 902 + 30 la horizontal)
-  add({ code: `RIENDA-D-${config.depth}`, group: 'Estructura', qty: counts.diagonals, name: `Rienda diagonal de ${diagonalLength(config.depth)} mm`, detail: `Para pórtico de ${metros(config.depth)} de fondo · paso de 525` })
+  // las diagonales, por su paso (el de 525 del plano, o el que quedó donde se ubicaron a mano las riendas)
+  const rises = new Map<number, number>()
+  for (const f of s.frames) for (const d of braceLayout(f.height, f.diagonals, f.horizontals, f.braceNodes).diagonals) rises.set(d.to - d.from, (rises.get(d.to - d.from) ?? 0) + 1)
+  const counted = [...rises.values()].reduce((n, q) => n + q, 0)
+  if (counted !== counts.diagonals) rises.set(BRACE.pitch, (rises.get(BRACE.pitch) ?? 0) + counts.diagonals - counted)
+  for (const [rise, qty] of [...rises].sort((a, b) => a[0] - b[0]))
+    add({ code: rise === BRACE.pitch ? `RIENDA-D-${config.depth}` : `RIENDA-D-${config.depth}-${rise}`, group: 'Estructura', qty, name: `Rienda diagonal de ${rise === BRACE.pitch ? diagonalLength(config.depth) : diagonalLengthFor(config.depth, rise)} mm`, detail: `Para pórtico de ${metros(config.depth)} de fondo · paso de ${rise}` })
   add({ code: `RIENDA-H-${config.depth}`, group: 'Estructura', qty: counts.horizontals, name: `Rienda horizontal de ${horizontalLength(config.depth)} mm`, detail: `Para pórtico de ${metros(config.depth)} de fondo` })
 
   // vigas: por perfil y largo
@@ -95,7 +101,7 @@ export function buildMaterials(s: RackStructure): MaterialLine[] {
   add({ code: 'TABLILLA-150', group: 'Accesorios', qty: counts.deckSlat150, name: 'Tablilla de selectivo 150 × 30 (chapa)', detail: slatDetail(150) })
   add({ code: 'TABLILLA-200', group: 'Accesorios', qty: counts.deckSlat200, name: 'Tablilla de selectivo 200 × 30 (chapa)', detail: slatDetail(200) })
   add({ code: 'TABLILLA-RAN', group: 'Accesorios', qty: counts.deckSlatRan, name: 'Tablilla ranurada 205 × 50 (pasarela)', detail: `${slatDetail(205)} · ranuras de 25 × 175 cada 50 mm` })
-  add({ code: 'ANG-TABLILLA', group: 'Accesorios', qty: counts.slatAngles, name: 'Ángulo para tablillas', detail: 'Uno a lo largo de cada viga cajón o sigma con piso: sujeta la tablilla (28 × 28 × 2; con madera, 15 × 28 × 2)' })
+  add({ code: 'ANG-TABLILLA', group: 'Accesorios', qty: counts.slatAngles, name: 'Ángulo para tablillas', detail: 'Uno a lo largo de cada viga cajón o sigma con piso: sujeta la tablilla (28 × 28 × 2; con madera, 15 × 28 × 2; con tablilla ranurada, 50 × 28 × 2)' })
   add({ code: 'TRAV-APOYO', group: 'Accesorios', qty: counts.palletSupports, name: 'Travesaño de apoyo de pallet', detail: acc.supportCount || acc.levels?.some((l) => l?.supports) ? 'Los elegidos para cada nivel, de viga a viga' : `${DESIGN_RULES.supportsPerPallet} por posición, de viga a viga` })
   return lines
 }

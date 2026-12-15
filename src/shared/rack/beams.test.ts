@@ -13,7 +13,7 @@ describe('altura de cada viga', () => {
     expect(Math.abs(e[1] - e[0] - e[0])).toBeLessThanOrEqual(100)
   })
   it('a mano: cada viga a la altura elegida (al paso de los agujeros)', () => {
-    expect(elevations({ ...base, beamElevations: [1520, 4000] })).toEqual([1500, 4000])
+    expect(elevations({ ...base, beamElevations: [1520, 4000] })).toEqual([1500, 3975])
   })
   it('una viga nunca queda debajo de la anterior ni pasa el tope', () => {
     const e = elevations({ ...base, beamElevations: [3000, 2000] })

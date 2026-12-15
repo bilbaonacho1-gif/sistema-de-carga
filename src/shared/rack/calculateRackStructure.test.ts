@@ -133,7 +133,8 @@ describe('pallet, perfiles y accesorios', () => {
     }))
     // 2 filas espalda con espalda de 2 módulos (9 posiciones por fila → 2 módulos de 6)
     expect(s.modulesPerRow).toBe(2)
-    expect(s.counts.protectors).toBe(2 * 2)
+    // con defensas de cabecera, las puntas no llevan protector (la defensa lo reemplaza): «extremos» queda en cero
+    expect(s.counts.protectors).toBe(0)
     expect(s.counts.guardrails).toBe(2)              // un bloque, dos cabeceras
     expect(s.counts.topTies).toBe(3)                 // un par de filas × 3 bastidores
     expect(s.counts.crossBraces).toBe(2)             // una por fila

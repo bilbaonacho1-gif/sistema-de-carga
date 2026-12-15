@@ -45,3 +45,74 @@ export const boltSpan = (depthMm: number) => depthMm - 2 * BRACE.boltFromFace
 /** Largo de corte de cada rienda (mm): entre bulones más 15 de cada punta (el «+ 30» del plano). */
 export const horizontalLength = (depthMm: number) => Math.round(boltSpan(depthMm)) + 2 * BRACE.overhang
 export const diagonalLength = (depthMm: number) => Math.round(Math.hypot(boltSpan(depthMm), BRACE.pitch)) + 2 * BRACE.overhang
+
+/** La fila de agujeros más cercana a esa altura (mm), entre la primera y el tope del pórtico. */
+export const braceRow = (heightMm: number, y: number) => {
+  const { first, row } = BRACE
+  const top = Math.max(first + row, Math.floor((heightMm - first) / row) * row)
+  return Math.min(top, Math.max(first, first + Math.round((y - first) / row) * row))
+}
+
+/**
+ * Los nudos del zigzag (mm, de abajo hacia arriba) como quedan en el pórtico: cada uno en una fila
+ * de agujeros, ordenados, sin dos en la misma fila y dentro del pórtico. Sin alturas (o con menos de
+ * dos), repartidos parejos entre la primera fila y el tope, con una diagonal entre cada dos.
+ */
+export function braceNodeHeights(heightMm: number, diagonals: number, nodes?: number[]): number[] {
+  const { first, row } = BRACE
+  const top = Math.max(first + row, Math.floor((heightMm - first) / row) * row)
+  let ys: number[]
+  const own = nodes?.filter((v) => Number.isFinite(v)) ?? []
+  if (own.length >= 2) ys = own.map((v) => braceRow(heightMm, v)).sort((a, b) => a - b)
+  else {
+    const n = Math.max(1, diagonals)
+    ys = Array.from({ length: n + 1 }, (_, i) => braceRow(heightMm, first + ((top - first) * i) / n))
+  }
+  // sin dos nudos en la misma fila: el de arriba sube una fila (y si no hay lugar arriba, el de abajo baja)
+  for (let i = 1; i < ys.length; i++) ys[i] = Math.max(ys[i], ys[i - 1] + row)
+  for (let i = ys.length - 1; i >= 0; i--) ys[i] = Math.min(ys[i], top - (ys.length - 1 - i) * row)
+  for (let i = 1; i < ys.length; i++) ys[i] = Math.max(ys[i], ys[i - 1] + row)
+  return ys
+}
+
+/**
+ * Las riendas de un pórtico a partir de los nudos de su zigzag: una diagonal entre cada dos nudos, salvo
+ * donde dos quedan en filas seguidas: ahí van dos horizontales (la doble del plano) y el zigzag sigue
+ * del otro lado. Las horizontales de abajo y de arriba van siempre donde dice el plano (a 75 del piso
+ * y en la última fila de agujeros), haya o no un nudo ahí.
+ */
+export function bracingFromNodes(heightMm: number, nodes: number[]): BracingPlan & { nodes: number[] } {
+  const { first, row } = BRACE
+  const top = Math.max(first + row, Math.floor((heightMm - first) / row) * row)
+  const horizontals = new Set<number>([first, top])
+  const diagonals: BracingPlan['diagonals'] = []
+  let back = false
+  for (let i = 0; i + 1 < nodes.length; i++) {
+    const from = nodes[i], to = nodes[i + 1]
+    if (to - from <= row) { horizontals.add(from); horizontals.add(to); continue }
+    diagonals.push({ from, to, startBack: back }); back = !back
+  }
+  return { nodes, horizontals: [...horizontals].sort((a, b) => a - b), diagonals }
+}
+
+/** Los nudos del zigzag del plano (las puntas de cada diagonal). */
+export const planNodes = (heightMm: number) => [...new Set(bracingPlan(heightMm).diagonals.flatMap((d) => [d.from, d.to]))].sort((a, b) => a - b)
+
+/**
+ * Cómo quedan las riendas de un pórtico: con nudos propios, según ellos; si no, las del plano cuando
+ * las cantidades son las del plano, y si no repartidas parejas (las horizontales de más, entre medio).
+ */
+export function braceLayout(heightMm: number, diagonals?: number, horizontals?: number, nodes?: number[]): BracingPlan & { nodes: number[] } {
+  if (nodes && nodes.length >= 2) return bracingFromNodes(heightMm, braceNodeHeights(heightMm, nodes.length - 1, nodes))
+  const plan = bracingPlan(heightMm)
+  const nd = diagonals ?? plan.diagonals.length, nh = horizontals ?? plan.horizontals.length
+  if (nd === plan.diagonals.length && nh === plan.horizontals.length) return { ...plan, nodes: planNodes(heightMm) }
+  const ys = braceNodeHeights(heightMm, nd)
+  const y0 = ys[0], y1 = ys[ys.length - 1]
+  const hs = nh <= 0 ? [] : nh === 1 ? [y0] : Array.from({ length: nh }, (_, i) => braceRow(heightMm, y0 + ((y1 - y0) * i) / (nh - 1)))
+  const diag: BracingPlan['diagonals'] = nd <= 0 ? [] : Array.from({ length: nd }, (_, i) => ({ from: ys[i], to: ys[i + 1], startBack: i % 2 === 1 }))
+  return { nodes: ys, horizontals: [...new Set(hs)].sort((a, b) => a - b), diagonals: diag }
+}
+
+/** Largo de corte de una diagonal que sube `riseMm` entre bulones (mm). */
+export const diagonalLengthFor = (depthMm: number, riseMm: number) => Math.round(Math.hypot(boltSpan(depthMm), riseMm)) + 2 * BRACE.overhang

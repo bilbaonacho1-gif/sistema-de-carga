@@ -17,6 +17,7 @@ import { moduleColor, moduleList } from '../../shared/rack/modules'
 import { isWallEnd, type BraceRackEnd, type BraceWallEnd, type ModulePieces, type RackPlacement } from '../../shared/plan/types'
 import { isOwnProfile, profilesOf } from '../../shared/rack/profiles'
 import { DESIGN_RULES } from '../../shared/rack/technicalSpecs'
+import { BRACE, braceLayout } from '../../shared/rack/bracingPlan'
 import type { FrameParts, LevelLayout, RackConfiguration, RackStructure } from '../../shared/rack/types'
 import { metros } from '../../shared/units'
 import { NumberStepper, Switch } from '../components/fields'
@@ -34,7 +35,7 @@ const GAP = 200
 function withBeamAt(elevs: number[], i: number, v: number, height: number): number[] {
   const arr = [...elevs]
   const top = height - DESIGN_RULES.topMargin
-  arr[i] = Math.max(50 + i * GAP, Math.min(v, top - (arr.length - 1 - i) * GAP))
+  arr[i] = Math.max(DESIGN_RULES.holePitch + i * GAP, Math.min(v, top - (arr.length - 1 - i) * GAP))
   for (let k = i + 1; k < arr.length; k++) arr[k] = Math.max(arr[k], arr[k - 1] + GAP)
   for (let k = i - 1; k >= 0; k--) arr[k] = Math.min(arr[k], arr[k + 1] - GAP)
   return arr
@@ -242,7 +243,7 @@ export function RackParts({ r, rackLayer, config, project = config }: { r: RackP
           {mbeams.map((b, i) => (
             <div key={b.index} className={`rack-part__row rack-part__beam${mine.plane === i ? ' is-picked' : ''}`}
               onFocusCapture={() => { if (mine.plane !== i) setPiece({ rack: r.id, kind: 'beam', module: m, plane: i }) }}>
-              <NumberStepper label={`Viga ${i + 1}${i === mbeams.length - 1 ? ' (la de arriba)' : ''}`} meters value={b.elevation} min={50} max={mod.height} step={50} typedStep={50}
+              <NumberStepper label={`Viga ${i + 1}${i === mbeams.length - 1 ? ' (la de arriba)' : ''}`} meters value={b.elevation} min={75} max={mod.height} step={75} typedStep={75}
                 onChange={(v) => setMod(m, { beamElevations: withBeamAt(elevs, i, v, mod.height) })} hint={freeHint(mod.levels[b.index])} />
               {/* sacar sólo esta viga (por ejemplo, la de abajo para que pase el autoelevador) */}
               <button type="button" className="rack-part__x" disabled={mbeams.length <= 1} aria-label={`Sacar la viga ${i + 1} de este módulo`}
@@ -293,11 +294,12 @@ export function RackParts({ r, rackLayer, config, project = config }: { r: RackP
           </div>
           <p className="muted small">Una columna puede ser más alta que la otra, por ejemplo donde va un arriostre superior. La de adelante es la del lado del pasillo.</p>
           <div className="plan-xy">
-            <NumberStepper label="Riendas diagonales" value={f.diagonals} min={0} max={60} step={1} onChange={(v) => setFrameParts(k, { diagonals: v })}
-              hint={op?.diagonals === undefined ? 'Las de siempre' : 'Propias'} />
-            <NumberStepper label="Riendas horizontales" value={f.horizontals} min={0} max={20} step={1} onChange={(v) => setFrameParts(k, { horizontals: v })}
-              hint={op?.horizontals === undefined ? 'Las de siempre' : 'Propias'} />
+            <NumberStepper label="Riendas diagonales" value={f.diagonals} min={0} max={60} step={1} onChange={(v) => setFrameParts(k, { diagonals: v, braceNodes: undefined })}
+              hint={f.braceNodes ? 'Según los nudos' : op?.diagonals === undefined ? 'Las de siempre' : 'Propias'} />
+            <NumberStepper label="Riendas horizontales" value={f.horizontals} min={0} max={20} step={1} onChange={(v) => setFrameParts(k, { horizontals: v, braceNodes: undefined })}
+              hint={f.braceNodes ? 'Según los nudos' : op?.horizontals === undefined ? 'Las de siempre' : 'Propias'} />
           </div>
+          <BraceNodes f={f} onChange={(nodes) => setFrameParts(k, { braceNodes: nodes })} />
           <Switch label="Base de adelante" checked={f.bases[0]} onChange={(v) => setFrameParts(k, { noBaseFront: v ? undefined : true })} hint="La de la columna del lado del pasillo." />
           <Switch label="Base de atrás" checked={f.bases[1]} onChange={(v) => setFrameParts(k, { noBaseBack: v ? undefined : true })} />
           {(ownH !== undefined || op) && <button type="button" className="link-btn" onClick={() => { const fh = { ...r.frameHeights }, fp = { ...r.frameParts }; delete fh[k]; delete fp[k]; set({ frameHeights: Object.keys(fh).length ? fh : undefined, frameParts: Object.keys(fp).length ? fp : undefined }) }}>Dejar este pórtico como el resto</button>}
@@ -363,7 +365,7 @@ export function RackParts({ r, rackLayer, config, project = config }: { r: RackP
           )}</Field>
           <p className="rack-part__sub">Altura de cada viga (desde el piso)</p>
           {beams.map((b, i) => (
-            <NumberStepper key={b.index} label={`Viga ${i + 1}${i === beams.length - 1 ? ' (la de arriba)' : ''}`} meters value={b.elevation} min={50} max={height} step={50} typedStep={50}
+            <NumberStepper key={b.index} label={`Viga ${i + 1}${i === beams.length - 1 ? ' (la de arriba)' : ''}`} meters value={b.elevation} min={75} max={height} step={75} typedStep={75}
               onChange={(v) => set({ beamElevations: withBeamAt(beams.map((x) => x.elevation), i, v, height) })} hint={freeHint(levels[b.index])} />
           ))}
           {ownElev && <button type="button" className="link-btn" onClick={() => set({ beamElevations: undefined })}>Repartir las vigas parejas</button>}
@@ -390,6 +392,38 @@ export function RackParts({ r, rackLayer, config, project = config }: { r: RackP
       {own && <button type="button" className="link-btn rack-editor__reset"
         onClick={() => { set({ beamLength: undefined, frameDepth: undefined, beamElevations: undefined, uprightId: undefined, beamId: undefined, height: undefined, mods: undefined, frameHeights: undefined, frameParts: undefined }); setPiece(null) }}>
         Volver todas las piezas a como el resto</button>}
+    </div>
+  )
+}
+
+/**
+ * Dónde van las riendas del pórtico: la altura de cada nudo del zigzag (de abajo hacia arriba). Se
+ * cambian acá de a 75 (una fila de agujeros) o arrastrando las bolitas amarillas en el 3D del rack
+ * visto solo. Entre cada dos nudos va una diagonal; dos nudos en filas seguidas son la doble horizontal.
+ */
+function BraceNodes({ f, onChange }: { f: { height: number; diagonals: number; horizontals: number; braceNodes?: number[] }; onChange(nodes: number[] | undefined): void }) {
+  const [open, setOpen] = useState(false)
+  const nodes = braceLayout(f.height, f.diagonals, f.horizontals, f.braceNodes).nodes
+  const own = !!f.braceNodes
+  const top = Math.max(BRACE.first + BRACE.row, Math.floor((f.height - BRACE.first) / BRACE.row) * BRACE.row)
+  return (
+    <div className="rack-part__nodes">
+      <button type="button" className="link-btn" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+        {open ? 'Ocultar la ubicación de las riendas' : `Ubicación de las riendas (${nodes.length} nudos${own ? ', propia' : ''})`}
+      </button>
+      {open && (
+        <>
+          <p className="muted small">La altura de cada nudo del zigzag, de abajo hacia arriba, de a una fila de agujeros (75 mm). Con el rack visto solo, en el 3D las bolitas amarillas de cada nudo se arrastran para arriba o para abajo.</p>
+          <div className="plan-xy">
+            {nodes.map((y, i) => (
+              <NumberStepper key={i} label={`Nudo ${i + 1}${i === nodes.length - 1 ? ' (arriba)' : ''}`} meters value={y} step={BRACE.row} typedStep={BRACE.row}
+                min={i > 0 ? nodes[i - 1] + BRACE.row : BRACE.first} max={i + 1 < nodes.length ? nodes[i + 1] - BRACE.row : top}
+                onChange={(v) => onChange(nodes.map((n, k) => (k === i ? v : n)))} />
+            ))}
+          </div>
+          {own && <button type="button" className="link-btn" onClick={() => onChange(undefined)}>Repartir las riendas parejas otra vez</button>}
+        </>
+      )}
     </div>
   )
 }

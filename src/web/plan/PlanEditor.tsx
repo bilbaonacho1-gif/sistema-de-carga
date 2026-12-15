@@ -906,7 +906,7 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
               <rect x={a.x} y={a.y} width={a.w} height={a.d} fill="url(#plan-aisle)" stroke={sel ? '#8a6500' : '#d9a400'} strokeWidth={px(sel ? 2.5 : 1.2)} />
               <text x={a.x + a.w / 2} y={a.y + a.d / 2} fontSize={px(11)} textAnchor="middle" dominantBaseline="middle" fill="#6f4800"
                 stroke="#fff6cc" strokeWidth={px(4)} transform={vertical ? `rotate(-90 ${a.x + a.w / 2} ${a.y + a.d / 2})` : undefined}
-                style={{ paintOrder: 'stroke', fontFamily: 'var(--f-mono)', fontWeight: 700, pointerEvents: 'none' }}>{`PASILLO ${meters(Math.min(a.w, a.d))}`}</text>
+                style={{ paintOrder: 'stroke', fontFamily: 'var(--f-mono)', fontWeight: 700, pointerEvents: 'none' }}>{`${(a.name?.trim() || 'PASILLO').toUpperCase()} ${meters(Math.min(a.w, a.d))}`}</text>
             </g>
           )
         })}

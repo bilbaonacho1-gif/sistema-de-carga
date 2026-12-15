@@ -1,7 +1,7 @@
 /**
  * Módulos del panel para el plano: Capas, Calcar un plano, Revisión y Exportar.
  */
-import { AlertTriangle, CheckCircle2, FileDown, ImageDown, Info, Lightbulb, Printer, Ruler, Trash2, Upload } from 'lucide-react'
+import { AlertTriangle, Camera, CheckCircle2, FileDown, ImageDown, Info, Lightbulb, Printer, Ruler, Trash2, Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { PlanCheck } from '../../shared/plan/checks'
 import { showAllDims } from '../../shared/plan/edit'
@@ -10,7 +10,8 @@ import type { RackModuleSize } from '../../shared/plan/layout'
 import type { RackPlacement } from '../../shared/plan/types'
 import { Button } from '../components/ui'
 import { loadImage, useCalco } from './calco'
-import { exportDxf, exportPng, printSheet, type SheetData } from './exportPlan'
+import { downloadPhotos, exportDxf, exportPng, planPng, printBook, printSheet, type SheetData } from './exportPlan'
+import { photoBridge, type Photo } from './photos'
 import { usePlan, type PlanLayer } from './planStore'
 
 /* ------------------------------ Capas ------------------------------ */
@@ -141,8 +142,49 @@ export function ExportPanel({ racks, size, sheet }: { racks: RackPlacement[]; si
     if (view3d) { setView3d(false); await new Promise((r) => setTimeout(r, 300)) }
     try { await fn() } finally { setBusy('') }
   }
+  // las fotos del 3D: se saca la grilla, las cotas y lo elegido, la cámara recorre los puntos de vista y vuelve
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+  const shoot = async (): Promise<Photo[]> => {
+    const st = usePlan.getState()
+    const was3d = st.view3d
+    st.select(null); st.setPiece(null)
+    if (!was3d) st.setView3d(true)
+    st.setPhoto(true)
+    try {
+      // hasta que el 3D esté a la vista (y, si recién se abre, que terminen de aparecer los racks)
+      for (let i = 0; i < 40 && !photoBridge.shoot; i++) await wait(100)
+      await wait(was3d ? 250 : 1800)
+      return photoBridge.shoot ? await photoBridge.shoot() : []
+    } finally {
+      st.setPhoto(false)
+      if (!was3d) st.setView3d(false)
+    }
+  }
+  const book = async () => {
+    setBusy('book')
+    try {
+      const st = usePlan.getState(), was3d = st.view3d
+      st.select(null)
+      if (was3d) { st.setView3d(false); await wait(300) }
+      const planUrl = await planPng(plan)
+      const photos = await shoot()
+      if (was3d) st.setView3d(true)
+      await printBook(planUrl, photos, sheet)
+    } finally { setBusy('') }
+  }
+  const photosOnly = async () => {
+    setBusy('fotos')
+    try { await downloadPhotos(await shoot()) } finally { setBusy('') }
+  }
   return (
     <div className="export">
+      <Button size="sm" icon={Camera} disabled={empty || !!busy} onClick={book} block>
+        {busy === 'book' ? 'Sacando las fotos…' : 'Book de fotos (PDF): plano + vistas 3D'}
+      </Button>
+      <Button size="sm" icon={Camera} variant="ghost" disabled={empty || !!busy} onClick={photosOnly} block>
+        {busy === 'fotos' ? 'Sacando las fotos…' : 'Sólo las fotos del 3D (JPG)'}
+      </Button>
+      <p className="muted small">Las fotos salen limpias: sin grilla, sin cotas ni carteles, desde cinco puntos de vista. Para pegar en el presupuesto.</p>
       <Button size="sm" icon={Printer} disabled={empty || !!busy} onClick={() => run('pdf', () => printSheet(plan, sheet))} block>
         {busy === 'pdf' ? 'Preparando…' : 'Lámina para PDF / imprimir'}
       </Button>

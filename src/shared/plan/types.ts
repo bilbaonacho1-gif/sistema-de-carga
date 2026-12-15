@@ -98,6 +98,8 @@ export interface PlanAisle {
   y: number
   w: number
   d: number
+  /** Cómo se llama (sin esto, «Pasillo»). */
+  name?: string
 }
 
 /** Texto suelto sobre el plano (aclaraciones, nombres de sectores…). `size` = alto de letra en mm. */

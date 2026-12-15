@@ -19,7 +19,7 @@ import { snapRack } from '../../shared/plan/guides'
 import { isPicked, moveItems, toggleItem } from '../../shared/plan/selection'
 import type { Plan, PlanPoint, PlanSelection, RackPlacement } from '../../shared/plan/types'
 import { fmt } from '../lib/format'
-import { BeamDragContext, LoadCardsContext, ShowNotesContext, ShowWeightsContext, RackModel, RackPickContext, SupportDragContext, WallTieFramesContext, type PickedPart } from '../three/RackModel'
+import { BeamDragContext, BraceDragContext, LoadCardsContext, ShowNotesContext, ShowWeightsContext, RackModel, RackPickContext, SupportDragContext, WallTieFramesContext, type PickedPart } from '../three/RackModel'
 import { pieceDrag } from '../three/pieceDrag'
 import { useDesigner } from '../pages/designer/designerStore'
 import { withSupportPositions } from '../../shared/rack/levelAccessories'
@@ -38,6 +38,7 @@ import { EYE_HEIGHT, Forklift, Person } from './Figures'
 import { usePlan, type DimKind } from './planStore'
 import { SignPost } from './Signs3D'
 import { flyBridge, isFlying as flyingNow, type FlyKey } from './fly'
+import { photoBridge, photoFrame, photoSpots } from './photos'
 import { attachTouchNav } from '../three/touchNav'
 import { useDock } from '../components/dock'
 
@@ -691,6 +692,7 @@ export function Plan3D(props: Props) {
   const zoomRef = useRef<((k: number) => void) | null>(null)
   const many = modulesIn(props.racks) > MANY_MODULES
   const walking = usePlan((s) => !!s.walk)
+  const photo = usePlan((s) => s.photo)
   useEffect(() => { if (!many) setStats(null) }, [many])
   return (
     <div className="plan3d">
@@ -701,7 +703,7 @@ export function Plan3D(props: Props) {
       <hemisphereLight args={['#ffffff', '#cfd3d8', 1]} />
       <directionalLight position={[center.x + span, span * 1.5, center.z + span * 0.6]} intensity={1.4} castShadow shadow-bias={-0.0005} shadow-normalBias={0.05}
         shadow-mapSize={[2048, 2048]} shadow-camera-left={-span} shadow-camera-right={span} shadow-camera-top={span} shadow-camera-bottom={-span} />
-      <Grid position={[0, -0.002, 0]} infiniteGrid cellSize={1} sectionSize={5} cellColor="#dfe2e6" sectionColor="#c9cdd2" fadeDistance={span * 4} />
+      {!photo && <Grid position={[0, -0.002, 0]} infiniteGrid cellSize={1} sectionSize={5} cellColor="#dfe2e6" sectionColor="#c9cdd2" fadeDistance={span * 4} />}
       <Scene {...props} span={span} onStats={setStats} />
       {/* la rueda acerca hacia donde está el puntero y el clic derecho corre la vista sobre el piso: así se llega a cualquier rincón */}
       <OrbitControls makeDefault target={center} enableDamping zoomToCursor screenSpacePanning={false} maxPolarAngle={Math.PI / 2 - 0.02} minDistance={2} maxDistance={span * 6} />
@@ -710,6 +712,7 @@ export function Plan3D(props: Props) {
       <ZoomBridge zoomRef={zoomRef} min={2} max={span * 6} />
       <IsolateCamera racks={props.racks} center={center} span={span} />
       <CameraMemory stamp={props.cameraStamp ?? 0} />
+      <PhotoBridge center={center} span={span} half={half} racks={props.racks} />
     </Canvas>
     {!walking && <div className="zoom-btns" role="group" aria-label="Zoom">
       <button type="button" onClick={() => zoomRef.current?.(1 / 1.4)} aria-label="Acercar" title="Acercar">+</button>
@@ -725,11 +728,48 @@ export function Plan3D(props: Props) {
   )
 }
 
+/**
+ * Saca las fotos del depósito: desde cada punto de vista, dibuja y guarda la imagen del lienzo. Mientras
+ * tanto la cámara se mueve sola y después vuelve a donde estaba.
+ */
+function PhotoBridge({ center, span, half, racks }: { center: THREE.Vector3; span: number; half: { x: number; z: number }; racks?: PlacedRack[] }) {
+  const gl = useThree((s) => s.gl), scene = useThree((s) => s.scene), camera = useThree((s) => s.camera)
+  const controls = useThree((s) => s.controls) as unknown as { target: THREE.Vector3; update(): void; enabled: boolean } | null
+  useEffect(() => {
+    photoBridge.shoot = async (only?: number[]) => {
+      const pos0 = camera.position.clone(), tgt0 = controls?.target.clone()
+      const out: { name: string; url: string }[] = []
+      // se encuadran los racks (lo que se quiere mostrar); sin racks, el depósito
+      const fr = photoFrame((racks ?? []).map((r) => ({ ...placementRect(r.placement), height: r.structure.config.height })), { center, span, half })
+      const spots = photoSpots(fr.center, fr.span, fr.half, fr.top)
+      for (let i = 0; i < spots.length; i++) {
+        if (only && !only.includes(i)) continue
+        const sp = spots[i]
+        camera.position.set(...sp.at)
+        if (controls) { controls.target.set(...sp.look); controls.update() } else camera.lookAt(...sp.look)
+        camera.updateMatrixWorld()
+        // dos cuadros: el primero deja que lo que depende de la cámara (carteles, niveles de detalle) se acomode
+        await new Promise((r) => requestAnimationFrame(r))
+        gl.render(scene, camera)
+        out.push({ name: sp.name, url: gl.domElement.toDataURL('image/jpeg', 0.92) })
+      }
+      camera.position.copy(pos0)
+      if (controls && tgt0) { controls.target.copy(tgt0); controls.update() }
+      invalidate()
+      return out
+    }
+    return () => { photoBridge.shoot = null }
+  }, [gl, scene, camera, controls, center, span, half, racks])
+  return null
+}
+
 function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, onStats }: Props & { span: number; onStats(s: InstanceStats): void }) {
   const showWeights = usePlan((s) => s.showWeights), showNotes = usePlan((s) => s.showNotes)
   const selection = usePlan((s) => s.selection)
   // las capas apagadas tampoco se ven en el 3D
   const hidden = usePlan((s) => s.hidden)
+  // sacando fotos: sin cotas ni carteles de aviso
+  const photo = usePlan((s) => s.photo)
   const drag = useDrag()
   const live = usePlan((s) => s.live)
   const poly = useMemo(() => outlinePolygon(plan.outline, 300), [plan.outline])
@@ -856,7 +896,7 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
       ))}
 
       {/* cotas y medidas, como en el plano (viendo un rack solo, no) */}
-      {shown === racks && <Dims3D plan={plan} placements={placements} racks={racks} span={span} />}
+      {shown === racks && !photo && <Dims3D plan={plan} placements={placements} racks={racks} span={span} />}
 
       {/* los textos del plano: carteles de comentario; se tocan para cambiarlos y se arrastran para moverlos */}
       {!hidden.textos && (plan.texts ?? []).map((t) => (
@@ -951,9 +991,9 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
       {/* el cartel de la zona libre: su nombre si le pusieron uno; si no, «zona libre» */}
       {!hidden.zonas && plan.zones.map((z) => <FloorLabel key={`t-${z.id}`} rect={z} text={zoneLabel(z.name)} color="#8f1423" y={0.013} />)}
       {!hidden.areas && (plan.rackAreas ?? []).map((a) => <FloorLabel key={`t-${a.id}`} rect={a} text="ZONA DE RACKS" color="#1f4f86" y={0.006} />)}
-      {!hidden.pasillos && (plan.aisles ?? []).map((a) => <FloorLabel key={`t-${a.id}`} rect={a} text="PASILLO" color="#5c4300" y={0.009} />)}
-      {/* por qué un rack está en rojo: el motivo, arriba del rack */}
-      {!hidden.racks && shown.filter(({ placement: p }) => issues[p.id]).slice(0, 80).map(({ placement: p, structure }) => {
+      {!hidden.pasillos && (plan.aisles ?? []).map((a) => <FloorLabel key={`t-${a.id}`} rect={a} text={(a.name?.trim() || 'PASILLO').toUpperCase()} color="#5c4300" y={0.009} />)}
+      {/* por qué un rack está en rojo: el motivo, arriba del rack (en las fotos, no) */}
+      {!hidden.racks && !photo && shown.filter(({ placement: p }) => issues[p.id]).slice(0, 80).map(({ placement: p, structure }) => {
         const b = placementRect(p)
         return <IssueTag key={`why-${p.id}`} text={issues[p.id]} size={tag} at={[m(b.x + b.w / 2), m(structure.config.height) + tag * 0.9, m(b.y + b.h / 2)]} />
       })}
@@ -1161,18 +1201,27 @@ function PickableRack({ rack, showLoads, all, isolated = false }: { rack: Placed
       arr[plane] = elevation
       for (let k = plane + 1; k < arr.length; k++) arr[k] = Math.max(arr[k], arr[k - 1] + 200)
       for (let k = plane - 1; k >= 0; k--) arr[k] = Math.min(arr[k], arr[k + 1] - 200)
-      if (arr[0] < 100) return
+      if (arr[0] < 75) return
       const st = usePlan.getState()
       const base = freezeRacks(st.plan, all.map((r) => r.placement))
       st.commit(() => mapRacks(base, [id], (q) => ({ ...q, mods: { ...q.mods, [module]: { ...q.mods?.[module], beamElevations: arr } } })))
       st.setPiece({ rack: id, kind: 'beam', module, plane })
     },
   }), [rack.structure, all, id])
+  // las riendas de un pórtico se ubican arrastrando sus nudos: quedan como alturas propias de ese pórtico
+  const braces = useMemo(() => ({
+    onMove(frameKey: number, nodes: number[]) {
+      const st = usePlan.getState()
+      const base = freezeRacks(st.plan, all.map((r) => r.placement))
+      st.commit(() => mapRacks(base, [id], (q) => ({ ...q, frameParts: { ...q.frameParts, [frameKey]: { ...q.frameParts?.[frameKey], braceNodes: nodes } } })))
+      st.setPiece({ rack: id, kind: 'upright', frame: frameKey })
+    },
+  }), [all, id])
   return (
     <LightModel.Provider value><RackPickContext.Provider value={value}>
-      <SupportDragContext.Provider value={isolated ? supports : null}><BeamDragContext.Provider value={isolated ? beams : null}>
+      <SupportDragContext.Provider value={isolated ? supports : null}><BeamDragContext.Provider value={isolated ? beams : null}><BraceDragContext.Provider value={isolated ? braces : null}>
         <LoadCardsContext.Provider value><ShowWeightsContext.Provider value={weights}><ShowNotesContext.Provider value={notes}><PlacedRackModel rack={rack} showLoads={showLoads} /></ShowNotesContext.Provider></ShowWeightsContext.Provider></LoadCardsContext.Provider>
-      </BeamDragContext.Provider></SupportDragContext.Provider>
+      </BraceDragContext.Provider></BeamDragContext.Provider></SupportDragContext.Provider>
     </RackPickContext.Provider></LightModel.Provider>
   )
 }

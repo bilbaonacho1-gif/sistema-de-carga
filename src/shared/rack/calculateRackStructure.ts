@@ -11,6 +11,7 @@
 import { loadAt, manualAt, palletKg, palletOff, palletsAt, stackBoxes } from './load'
 import { DECK_KINDS, levelBackMesh, levelDecking, levelPieces, levelSupportCount, levelSupports, MAX_SLATS, MAX_SUPPORTS, meshByLevel, sanitizeLevels } from './levelAccessories'
 import { buildMaterials } from './bom'
+import { braceNodeHeights, bracingFromNodes } from './bracingPlan'
 import {
   BEAM_PROFILES, DEFAULT_ACCESSORIES, DESIGN_RULES, OFFICIAL_REFERENCE, PAINT_COLORS, PALLET_TYPES, UPRIGHT_PROFILES,
 } from './technicalSpecs'
@@ -255,11 +256,12 @@ function computeLevels(
       continue
     }
     const usable = lv.clearHeight - pallet.height - R.minTopClearance
-    // mercadería de una altura elegida: va esa, entre o no (si no entra, queda marcada y se dibuja en rojo)
+    // mercadería de una altura elegida: va esa, entre o no. Se marca (y se dibuja en rojo) sólo si llega a
+    // tocar la viga de arriba: que le queden menos de los 100 de luz no es un error, es cosa del cliente
     const wanted = wantedHeight(lv.hasBeam ? (floorStorage ? lv.index - 1 : lv.index) : -1)
     if (wanted !== undefined && wanted > 0) {
       lv.loadHeight = Math.round(wanted)
-      if (Number.isFinite(usable) && wanted > usable) lv.over = true
+      if (Number.isFinite(lv.clearHeight) && wanted > lv.clearHeight - pallet.height) lv.over = true
       continue
     }
     if (Number.isFinite(usable) && usable < R.minLoadHeight) tight = true
@@ -403,7 +405,7 @@ export function calculateRackStructure(
     // la mercadería que no entra no se saca: se avisa (y en el 3D se ve en rojo, atravesando la viga)
     levels.filter((lv) => lv.over).forEach((lv) => warn({
       code: `load-over-${index}-${lv.index}`, level: 'warning',
-      message: `${label(index)}la mercadería ${lv.hasBeam ? `del nivel de la viga a ${metros(lv.elevation)}` : 'de los pallets del piso'} mide ${metros(lv.loadHeight)} y hay ${metros(Math.max(0, lv.clearHeight - pallet.height - R.minTopClearance))} libres hasta la viga de arriba: no entra (se ve en rojo). Subí la viga de arriba o bajá la mercadería.`,
+      message: `${label(index)}la mercadería ${lv.hasBeam ? `del nivel de la viga a ${metros(lv.elevation)}` : 'de los pallets del piso'} mide ${metros(lv.loadHeight)} y hay ${metros(Math.max(0, lv.clearHeight - pallet.height))} desde el pallet hasta la viga de arriba: toca la viga (se ve en rojo). Subí la viga de arriba o bajá la mercadería.`,
     }))
     if (tight) warn({ code: 'clearance', level: 'warning', message: `${label(index)}la altura libre entre niveles es insuficiente para el pallet y la carga. Reducí la cantidad de niveles o aumentá la altura.` })
     if (!beamOk) {
@@ -485,9 +487,14 @@ export function calculateRackStructure(
       const col = (v: number | undefined) => (Number.isFinite(v) && (v as number) > 0 ? step(clamp(Math.round(v as number), Math.max(minFrameHeight(key), R.limits.height.min), R.limits.height.max)) : h)
       const columns: [number, number] = [col(own?.frontHeight), col(own?.backHeight)]
       const low = Math.min(...columns)
+      // riendas ubicadas a mano: las cantidades salen de los nudos
+      const nodes = Array.isArray(own?.braceNodes) && own!.braceNodes!.filter((v) => Number.isFinite(v)).length >= 2 ? braceNodeHeights(low, 0, own!.braceNodes) : undefined
+      const byNodes = nodes ? bracingFromNodes(low, nodes) : undefined
       return {
         id: `r${r}-f${i}`, row: r, index: i, key, x, height: low, columns,
-        diagonals: count(own?.diagonals, rules.diagonalsPerFrame(low), 60), horizontals: count(own?.horizontals, rules.horizontalsPerFrame(low), 20),
+        diagonals: byNodes ? byNodes.diagonals.length : count(own?.diagonals, rules.diagonalsPerFrame(low), 60),
+        horizontals: byNodes ? byNodes.horizontals.length : count(own?.horizontals, rules.horizontalsPerFrame(low), 20),
+        ...(nodes ? { braceNodes: nodes } : {}),
         bases: [!own?.noBaseFront, !own?.noBaseBack] as [boolean, boolean],
       }
     })
@@ -575,7 +582,10 @@ export function calculateRackStructure(
     })
   const rowBlocks = layout.backToBack ? Math.ceil(layout.rows / 2) : layout.rows
   const tiedJoins = layout.backToBack ? pairs : layout.rows - 1
-  const protectorsPerRow = acc.protectors === 'all' ? framesPerRow : acc.protectors === 'ends' ? Math.min(2, framesPerRow) : 0
+  // la defensa de cabecera reemplaza al protector del pórtico de punta: con defensas, los protectores
+  // van solo en los pórticos del medio (en U, en V, poste o bajo: cualquiera chocaría con la defensa)
+  const guardedEnds = acc.guardrails ? Math.min(2, framesPerRow) : 0
+  const protectorsPerRow = acc.protectors === 'all' ? framesPerRow - guardedEnds : acc.protectors === 'ends' ? Math.min(2, framesPerRow) - guardedEnds : 0
   const basePlates = allFrames.reduce((n, f) => n + (f.bases[0] ? 1 : 0) + (f.bases[1] ? 1 : 0), 0)
   const counts = {
     frames: allFrames.length,
