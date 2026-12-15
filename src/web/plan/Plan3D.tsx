@@ -692,7 +692,7 @@ export function Plan3D(props: Props) {
   const zoomRef = useRef<((k: number) => void) | null>(null)
   const many = modulesIn(props.racks) > MANY_MODULES
   const walking = usePlan((s) => !!s.walk)
-  const photo = usePlan((s) => s.photo)
+  const photo = usePlan((s) => s.photo), photoGrid = usePlan((s) => s.photoGrid)
   useEffect(() => { if (!many) setStats(null) }, [many])
   return (
     <div className="plan3d">
@@ -710,7 +710,7 @@ export function Plan3D(props: Props) {
       </Environment>
       <directionalLight position={[center.x + span, span * 1.5, center.z + span * 0.6]} intensity={1.4} castShadow shadow-bias={-0.0005} shadow-normalBias={0.05}
         shadow-mapSize={[2048, 2048]} shadow-camera-left={-span} shadow-camera-right={span} shadow-camera-top={span} shadow-camera-bottom={-span} />
-      {!photo && <Grid position={[0, -0.002, 0]} infiniteGrid cellSize={1} sectionSize={5} cellColor="#dfe2e6" sectionColor="#c9cdd2" fadeDistance={span * 4} />}
+      {(!photo || photoGrid) && <Grid position={[0, -0.002, 0]} infiniteGrid cellSize={1} sectionSize={5} cellColor="#dfe2e6" sectionColor="#c9cdd2" fadeDistance={span * 4} />}
       <Scene {...props} span={span} onStats={setStats} />
       {/* la rueda acerca hacia donde está el puntero y el clic derecho corre la vista sobre el piso: así se llega a cualquier rincón */}
       <OrbitControls makeDefault target={center} enableDamping zoomToCursor screenSpacePanning={false} maxPolarAngle={Math.PI / 2 - 0.02} minDistance={2} maxDistance={span * 6} />
@@ -777,7 +777,7 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
   // las capas apagadas tampoco se ven en el 3D
   const hidden = usePlan((s) => s.hidden)
   // sacando fotos: sin cotas ni carteles de aviso
-  const photo = usePlan((s) => s.photo)
+  const photo = usePlan((s) => s.photo), photoDims = usePlan((s) => s.photoDims)
   const drag = useDrag()
   const live = usePlan((s) => s.live)
   const poly = useMemo(() => outlinePolygon(plan.outline, 300), [plan.outline])
@@ -904,7 +904,7 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
       ))}
 
       {/* cotas y medidas, como en el plano (viendo un rack solo, no) */}
-      {shown === racks && !photo && <Dims3D plan={plan} placements={placements} racks={racks} span={span} />}
+      {shown === racks && (!photo || photoDims) && <Dims3D plan={plan} placements={placements} racks={racks} span={span} />}
 
       {/* los textos del plano: carteles de comentario; se tocan para cambiarlos y se arrastran para moverlos */}
       {!hidden.textos && (plan.texts ?? []).map((t) => (

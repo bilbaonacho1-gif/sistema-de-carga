@@ -16,8 +16,8 @@ const BG = '#f2f3f5'
 interface Props {
   structure: RackStructure
   showDimensions?: boolean
-  /** Modo foto: sin la grilla ni las cotas. */
-  photo?: boolean
+  /** false = sin la grilla del piso (modo foto). */
+  grid?: boolean
   /** Para sacar la vista tal como está (JPG): se le cuelga la función mientras la escena vive. */
   snapRef?: MutableRefObject<(() => string) | null>
   view?: CameraView
@@ -46,8 +46,7 @@ interface Props {
   showNotes?: boolean
 }
 
-export function RackScene({ structure, showDimensions: wantDims = false, photo = false, snapRef, view = 'iso', viewRequest = 0, interactive = true, onUserControl, drone, showLoad = true, memoryKey, onPointerMissed, boxPick, supportDrag, beamDrag, showWeights = true, showNotes = true }: Props) {
-  const showDimensions = wantDims && !photo
+export function RackScene({ structure, showDimensions = false, grid = true, snapRef, view = 'iso', viewRequest = 0, interactive = true, onUserControl, drone, showLoad = true, memoryKey, onPointerMissed, boxPick, supportDrag, beamDrag, showWeights = true, showNotes = true }: Props) {
   const labels = useMemo(() => sceneLabels(structure, showDimensions, view), [structure, showDimensions, view])
   const bounds = useMemo(() => structureBounds(structure), [structure])
   return (
@@ -69,7 +68,7 @@ export function RackScene({ structure, showDimensions: wantDims = false, photo =
         <Lightformer intensity={0.6} color="#ffe9e9" position={[0, 1, -10]} scale={[20, 3, 1]} />
       </Environment>
 
-      <Floor grid={!photo} />
+      <Floor grid={grid} />
       {snapRef && <SnapBridge snapRef={snapRef} />}
       <WarehouseOutline structure={structure} />
       <ShowLoadContext.Provider value={showLoad}><BoxPickContext.Provider value={boxPick ?? null}><SupportDragContext.Provider value={supportDrag ?? null}><BeamDragContext.Provider value={beamDrag ?? null}><ShowWeightsContext.Provider value={showWeights}><ShowNotesContext.Provider value={showNotes}><RackModel structure={structure} /></ShowNotesContext.Provider></ShowWeightsContext.Provider></BeamDragContext.Provider></SupportDragContext.Provider></BoxPickContext.Provider></ShowLoadContext.Provider>

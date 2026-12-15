@@ -12,7 +12,7 @@ import { useDock } from '../../components/dock'
 import { removePicked } from './boxEdit'
 import { PickedBox } from './CotizadorPanel'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowDown, ArrowUp, Camera, Crosshair, Redo2, Undo2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Camera, Crosshair, Grid3x3, Redo2, Ruler, Undo2 } from 'lucide-react'
 import { downloadPhoto } from '../../plan/exportPlan'
 import type { DroneBridge } from '../../three/DroneControls'
 import { isTouchScreen } from '../../three/touchNav'
@@ -55,7 +55,12 @@ export function Viewport({ s }: { s: RackStructure }) {
         if (at) drone.current?.goTo?.(at, b.n === WHOLE_LOAD ? 5.5 : 3) }
     },
   }), [pickedBox])
-  const labels = useMemo(() => sceneLabels(s, showDimensions, view), [s, showDimensions, view])
+  // modo foto: sin cotas ni grilla, salvo que se las sume con los botones de la barrita
+  const [photo, setPhoto] = useState(false)
+  const [photoDims, setPhotoDims] = useState(false)
+  const [photoGrid, setPhotoGrid] = useState(false)
+  const dims = photo ? photoDims : showDimensions
+  const labels = useMemo(() => sceneLabels(s, dims, view), [s, dims, view])
   const delta = useStructureDelta(s)
   const isMobile = useIsMobile()
   const touchScreen = isTouchScreen()
@@ -112,7 +117,6 @@ export function Viewport({ s }: { s: RackStructure }) {
     onMove(plane: number, elevation: number) { setBeamElevation(s, plane, elevation); useDesigner.getState().pickBeam(plane) },
   }), [s])
   // modo foto: se esconde toda la interfaz y queda el rack limpio a pantalla completa; "Sacar foto" baja la vista (JPG)
-  const [photo, setPhoto] = useState(false)
   const snapRef = useRef<(() => string) | null>(null)
   const [shots, setShots] = useState(0)
   const [flash, setFlash] = useState('')
@@ -123,7 +127,7 @@ export function Viewport({ s }: { s: RackStructure }) {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [photo])
-  const enterPhoto = () => { unpick(); unpickBox(); useDesigner.getState().pickFrame(false); setPhoto(true) }
+  const enterPhoto = () => { unpick(); unpickBox(); useDesigner.getState().pickFrame(false); setPhotoDims(false); setPhotoGrid(false); setPhoto(true) }
   const snap = async () => {
     const url = snapRef.current?.()
     if (!url) return
@@ -135,7 +139,7 @@ export function Viewport({ s }: { s: RackStructure }) {
   }
   return (
     <section className={`designer__view${photo ? ' designer__view--photo' : ''}`} aria-label="Vista 3D del rack">
-      <RackScene structure={shown} photo={photo} snapRef={snapRef} showDimensions={showDimensions} view={view} viewRequest={viewRequest} onUserControl={releaseView} drone={drone} showLoad={boxes} memoryKey="modulo" onPointerMissed={() => { unpick(); unpickBox(); useDesigner.getState().pickFrame(false) }} boxPick={boxPick} supportDrag={supportDrag} beamDrag={beamDrag} showWeights={weights} showNotes={notes} />
+      <RackScene structure={shown} grid={!photo || photoGrid} snapRef={snapRef} showDimensions={dims} view={view} viewRequest={viewRequest} onUserControl={releaseView} drone={drone} showLoad={boxes} memoryKey="modulo" onPointerMissed={() => { unpick(); unpickBox(); useDesigner.getState().pickFrame(false) }} boxPick={boxPick} supportDrag={supportDrag} beamDrag={beamDrag} showWeights={weights} showNotes={notes} />
       {/* lo elegido (un pallet o una caja): su tarjeta flota a la derecha, sobre la vista */}
       {pickedBox
         ? <aside className="picked-float" aria-label="Lo elegido" onPointerDown={(e) => e.stopPropagation()}><PickedBox s={s} /></aside>
@@ -216,6 +220,8 @@ export function Viewport({ s }: { s: RackStructure }) {
       {photo && (
         <div className="photo-bar" role="group" aria-label="Modo foto">
           <button type="button" className="photo-bar__snap" onClick={snap} title="Baja la vista tal como está, en JPG"><Camera size={18} aria-hidden /> Sacar foto</button>
+          <button type="button" className={`photo-bar__toggle${photoDims ? ' is-active' : ''}`} aria-pressed={photoDims} onClick={() => setPhotoDims(!photoDims)} title="Sumar o sacar las medidas"><Ruler size={15} aria-hidden /> Medidas</button>
+          <button type="button" className={`photo-bar__toggle${photoGrid ? ' is-active' : ''}`} aria-pressed={photoGrid} onClick={() => setPhotoGrid(!photoGrid)} title="Sumar o sacar la grilla del fondo"><Grid3x3 size={15} aria-hidden /> Grilla</button>
           {flash && <span className="photo-bar__flash" role="status">{flash}</span>}
           <button type="button" className="photo-bar__exit" onClick={() => setPhoto(false)} title="Volver a la interfaz (también con Esc)">Salir</button>
         </div>

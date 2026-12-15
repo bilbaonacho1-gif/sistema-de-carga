@@ -3,7 +3,7 @@
  * se arrastra), con los racks ubicados si los hay. Lo seleccionado tiene su barra de acciones.
  */
 import { configFor, moduleList, beamLevelsOf, levelsLabel } from '../../shared/rack/modules'
-import { Camera, Ruler, AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Box, Crosshair, Lock, LockOpen, ChevronDown, ChevronRight, Combine, Copy, Focus, Footprints, Forklift, Link2, MessageSquare, PersonStanding, Scissors, Map as MapIcon, Maximize2, Package, RotateCw, Trash2 } from 'lucide-react'
+import { Camera, Grid3x3, Ruler, AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Box, Crosshair, Lock, LockOpen, ChevronDown, ChevronRight, Combine, Copy, Focus, Footprints, Forklift, Link2, MessageSquare, PersonStanding, Scissors, Map as MapIcon, Maximize2, Package, RotateCw, Trash2 } from 'lucide-react'
 import { rackNames } from './PlanNotes'
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { PlacedRack } from '../../shared/plan/depot'
@@ -198,6 +198,7 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
  * captura de pantalla pero sin nada encima); se navega como siempre (arrastrar, rueda, W/S o las flechas).
  */
 function PhotoBar({ view3d }: { view3d: boolean }) {
+  const { photoGrid, setPhotoGrid, photoDims, setPhotoDims } = usePlan()
   const [n, setN] = useState(0)
   const [flash, setFlash] = useState('')
   useEffect(() => { if (!flash) return; const t = setTimeout(() => setFlash(''), 2200); return () => clearTimeout(t) }, [flash])
@@ -220,6 +221,8 @@ function PhotoBar({ view3d }: { view3d: boolean }) {
   return (
     <div className="photo-bar" role="group" aria-label="Modo foto">
       <button type="button" className="photo-bar__snap" onClick={snap} title={view3d ? 'Baja la vista tal como está, en JPG' : 'Baja el plano limpio, en PNG'}><Camera size={18} aria-hidden /> {view3d ? 'Sacar foto' : 'Bajar el plano (PNG)'}</button>
+      <button type="button" className={`photo-bar__toggle${photoDims ? ' is-active' : ''}`} aria-pressed={photoDims} onClick={() => setPhotoDims(!photoDims)} title="Sumar o sacar las medidas"><Ruler size={15} aria-hidden /> Medidas</button>
+      <button type="button" className={`photo-bar__toggle${photoGrid ? ' is-active' : ''}`} aria-pressed={photoGrid} onClick={() => setPhotoGrid(!photoGrid)} title="Sumar o sacar la grilla del fondo"><Grid3x3 size={15} aria-hidden /> Grilla</button>
       {flash && <span className="photo-bar__flash" role="status">{flash}</span>}
       <button type="button" className="photo-bar__exit" onClick={() => usePlan.getState().setPhotoMode(false)} title="Volver a la interfaz (también con Esc)">Salir</button>
     </div>

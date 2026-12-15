@@ -153,6 +153,11 @@ interface PlanState {
   /** Modo foto: se esconde toda la interfaz y el 3D queda limpio para navegar y sacar capturas. */
   photoMode: boolean
   setPhotoMode(v: boolean): void
+  /** En modo foto, lo que se suma a gusto: la grilla del fondo y las medidas (arrancan apagadas). */
+  photoGrid: boolean
+  photoDims: boolean
+  setPhotoGrid(v: boolean): void
+  setPhotoDims(v: boolean): void
   /** Camina `move` mm hacia donde mira y gira `turn` radianes. */
   /** Caminar `move` mm hacia donde se mira, girar `turn` rad y dar `side` mm de costado (a la derecha). */
   walkBy(move: number, turn: number, side?: number): void
@@ -277,7 +282,11 @@ export const usePlan = create<PlanState>()(
       photo: false,
       setPhoto: (photo) => set({ photo }),
       photoMode: false,
-      setPhotoMode: (photoMode) => set({ photoMode, photo: photoMode, selection: null, piece: null }),
+      setPhotoMode: (photoMode) => set({ photoMode, photo: photoMode, selection: null, piece: null, photoGrid: false, photoDims: false }),
+      photoGrid: false,
+      photoDims: false,
+      setPhotoGrid: (photoGrid) => set({ photoGrid }),
+      setPhotoDims: (photoDims) => set({ photoDims }),
       walkBy: (move, turn, side = 0) => set((s) => {
         if (!s.walk) return s
         const yaw = s.walk.yaw + turn

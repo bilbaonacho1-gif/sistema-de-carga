@@ -112,7 +112,10 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
   reserveRef.current = reserveRight
   /** Parte del ancho que se deja libre a la derecha al encuadrar (sólo si el plano es bien ancho). */
   const reserveOf = (width: number) => (width >= 820 && reserveRef.current > 0 ? reserveRef.current / width : 0)
-  const { plan, tool, selection, draft, snap, snapStep, showCotas, commit, begin, live, select, setDraft, setTool } = usePlan()
+  const { plan, tool, selection, draft, snap, snapStep, showCotas: cotasPref, commit, begin, live, select, setDraft, setTool } = usePlan()
+  // modo foto: sin la grilla ni las cotas, salvo que se las sume con los botones de la barrita
+  const photo = usePlan((s) => s.photo), photoGrid = usePlan((s) => s.photoGrid), photoDims = usePlan((s) => s.photoDims)
+  const showCotas = photo ? photoDims : cotasPref
   const svgRef = useRef<SVGSVGElement>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ w: 800, h: 600 })
@@ -827,8 +830,6 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
     : null
   const empty = plan.outline.points.length < 3
   const viewOnly = usePlan((s) => s.viewOnly)
-  // modo foto: sin la grilla
-  const photo = usePlan((s) => s.photo)
 
   return (
     <div ref={wrapRef} className={`plan-editor plan-editor--${tool}${viewOnly ? ' plan-editor--view' : ''}`}>
@@ -856,7 +857,7 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
         {/* plano de fondo para calcar */}
         {calco && !hidden.calco && <image href={calco.src} x={calco.x} y={calco.y} width={calco.w} height={calco.h} preserveAspectRatio="none"
           opacity={calco.opacity} pointerEvents="none" style={{ outline: calco.moving ? `${px(2)}px dashed ${BLUE}` : undefined }} />}
-        {!hidden.grilla && !photo && <g>{grid.lines.map(({ k, major, ...l }) => <line key={k} {...l} stroke={major ? '#c3c8cf' : '#dde0e5'} strokeWidth={px(major ? 1.2 : 1)} />)}</g>}
+        {!hidden.grilla && (!photo || photoGrid) && <g>{grid.lines.map(({ k, major, ...l }) => <line key={k} {...l} stroke={major ? '#c3c8cf' : '#dde0e5'} strokeWidth={px(major ? 1.2 : 1)} />)}</g>}
 
         {/* piso y paredes */}
         {es.length >= 3 && <>
