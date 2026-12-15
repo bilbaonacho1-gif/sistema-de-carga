@@ -10,6 +10,7 @@ import { COLORS, m } from '../materials'
 import { riendasGeometry } from './bracing'
 import { protectorU, protectorV } from './protectors'
 import { customBeamGeometry } from './custom'
+import { sheetOutline } from './beams'
 import { box, cached, hexNut, merge, paint } from './utils'
 
 const store = new Map<string, THREE.BufferGeometry>()
@@ -169,8 +170,9 @@ function sigmaClaw(side: 1 | -1, profile: UprightProfile, _beam: BeamProfile, co
   const H = 220, t = 3.2, lat = 62
   // ubicada por la matriz (ver connectorGeometry): el tope de la garra 26 arriba del tope de la viga
   const top = CLAW_ABOVE_BEAM, bottom = top - H
-  // la cara de adelante: hasta antes del pliegue del medio de la columna
-  const wF = Math.min(50, profile.faceWidth / 2 - VISUAL.holes.grooveHalfBase - 2)
+  // la cara de adelante: 50 según el plano, sea cual sea la columna (en la T-90 y la T-110 pasa por encima del
+  // pliegue del medio, que va hundido; Gabi: con menos «le faltan milímetros»)
+  const wF = 50
   const xc = profile.faceWidth / 2 - VISUAL.holes.frontColumnFromEdge
   const hooks = [55, 130, 205].map((d) => top - d), pins = [35, 110].map((d) => top - d)
   const face = new THREE.Shape([[-t, bottom], [wF, bottom], [wF, top], [-t, top]].map(([x, y]) => new THREE.Vector2(m(x), m(y))))
@@ -184,10 +186,16 @@ function sigmaClaw(side: 1 | -1, profile: UprightProfile, _beam: BeamProfile, co
   const parts: THREE.BufferGeometry[] = [paint(fg, color)]
   // el costado (62) contra el lateral de la columna, donde va soldada la viga
   parts.push(paint(box([-side * m(t / 2), m((top + bottom) / 2), m(t - lat / 2)], [m(t), m(H), m(lat)]), color))
-  // las uñas: pasan por la ranura apoyadas en su borde de abajo y bajan detrás de la cara de la columna
+  // las uñas: pasan por la ranura apoyadas en su borde de abajo y bajan detrás de la cara de la columna,
+  // dobladas con radio (Gabi: una L a 90° queda «re violenta»; la uña real tiene una curva)
   for (const y of hooks) {
-    parts.push(paint(box([side * m(xc), m(y + seat + uT / 2), -m(6)], [m(11), m(uT), m(12)]), color))
-    parts.push(paint(box([side * m(xc), m(y + seat - 5), -m(12 - uT / 2)], [m(11), m(10 + uT), m(uT)]), color))
+    const top = y + seat + uT
+    // la cara de afuera del doblez (arriba y atrás), el espesor hacia adentro; en (z, y)
+    const outline = sheetOutline([[0, top], [-12, top], [-12, top - 13]], uT, 4)
+    const shape = new THREE.Shape(outline.map(([u, v]) => new THREE.Vector2(m(u), m(v))))
+    const g = new THREE.ExtrudeGeometry(shape, { depth: m(11), bevelEnabled: false, curveSegments: 1 })
+    g.rotateY(-Math.PI / 2); g.translate(side * m(xc) + m(11) / 2, 0, 0)
+    parts.push(paint(g, color))
   }
   // la traba de seguridad en el agujero de arriba: el pasador con su cabeza
   const pin = new THREE.CylinderGeometry(m(3.5), m(3.5), m(22), 10); pin.rotateX(Math.PI / 2); pin.translate(side * m(xc), m(pins[0]), -m(6))
