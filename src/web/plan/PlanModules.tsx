@@ -156,7 +156,7 @@ export function ExportPanel({ racks, size, sheet }: { racks: RackPlacement[]; si
       await wait(was3d ? 250 : 1800)
       return photoBridge.shoot ? await photoBridge.shoot() : []
     } finally {
-      st.setPhoto(false)
+      st.setPhoto(usePlan.getState().photoMode)
       if (!was3d) st.setView3d(false)
     }
   }

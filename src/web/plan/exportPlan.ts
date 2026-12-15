@@ -79,6 +79,9 @@ export async function exportPng(plan: Plan): Promise<boolean> {
 }
 
 /** Baja cada foto como archivo (JPG), una atrás de otra. */
+/** Una foto suelta (modo foto): la vista tal como está, con el nombre que se le pase. */
+export async function downloadPhoto(url: string, name: string) { download(await dataUrlBlob(url), name) }
+
 export async function downloadPhotos(photos: { name: string; url: string }[]) {
   for (let i = 0; i < photos.length; i++) {
     download(await dataUrlBlob(photos[i].url), `foto-${i + 1}-${photos[i].name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.jpg`)

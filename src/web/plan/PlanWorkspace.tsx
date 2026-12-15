@@ -3,7 +3,7 @@
  * se arrastra), con los racks ubicados si los hay. Lo seleccionado tiene su barra de acciones.
  */
 import { configFor, moduleList, beamLevelsOf, levelsLabel } from '../../shared/rack/modules'
-import { Ruler, AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Box, Crosshair, Lock, LockOpen, ChevronDown, ChevronRight, Combine, Copy, Focus, Footprints, Forklift, Link2, MessageSquare, PersonStanding, Scissors, Map as MapIcon, Maximize2, Package, RotateCw, Trash2 } from 'lucide-react'
+import { Camera, Ruler, AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Box, Crosshair, Lock, LockOpen, ChevronDown, ChevronRight, Combine, Copy, Focus, Footprints, Forklift, Link2, MessageSquare, PersonStanding, Scissors, Map as MapIcon, Maximize2, Package, RotateCw, Trash2 } from 'lucide-react'
 import { rackNames } from './PlanNotes'
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { PlacedRack } from '../../shared/plan/depot'
@@ -20,6 +20,8 @@ import { PlanEditor, type PlanRackLayer } from './PlanEditor'
 import { PlanPanel } from './PlanPanel'
 import { DIM_KINDS, usePlan } from './planStore'
 import { flyBridge, isFlying, type FlyKey } from './fly'
+import { photoBridge } from './photos'
+import { downloadPhoto } from './exportPlan'
 import { RackParts, WallTieNote, removePickedPiece } from './RackParts'
 import { isTouchScreen } from '../three/touchNav'
 import { Joystick, TouchCoach, TouchPad } from '../three/TouchUi'
@@ -31,7 +33,7 @@ const Plan3D = lazy(() => import('./Plan3D').then((x) => ({ default: x.Plan3D })
 const MANY_PALLETS = 1500
 
 export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLayer?: PlanRackLayer; racks?: PlacedRack[]; summary?: ReactNode; /** Píxeles a la derecha que tapa un panel suelto (el plano se encuadra dejándolos libres). */ reserveRight?: number }) {
-  const { view3d: want3d, setView3d, plan, isolate, setIsolate, selection, walk, setWalk, tool, setTool, symbolKind, setSymbolKind, lock3d, setLock3d, allDims, setAllDims, showWeights, setShowWeights, showNotes, setShowNotes } = usePlan()
+  const { view3d: want3d, setView3d, plan, isolate, setIsolate, selection, walk, setWalk, tool, setTool, symbolKind, setSymbolKind, lock3d, setLock3d, allDims, setAllDims, showWeights, setShowWeights, showNotes, setShowNotes, photoMode, setPhotoMode } = usePlan()
   // figuras para ver la escala: se elige cuál y se toca el piso (en el plano o en el 3D) donde va
   const placing = tool === 'symbol' && (symbolKind === 'persona' || symbolKind === 'autoelevador') ? symbolKind : null
   // herramienta Arriostre: se prende y se tocan racks (del lado del pasillo) para poner o sacar arriostres
@@ -74,8 +76,11 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
   const showLoads = loads ?? (isoOn || (racks?.length ?? 0) > 30 || pallets <= MANY_PALLETS)
   const selIds = selectedRackIds(selection)
   useKeys3d(view3d, rackLayer, racks)
+  // el modo foto es del 3D: si se vuelve al plano, se sale solo
+  const photoOn = photoMode && view3d
+  useEffect(() => { if (photoMode && !view3d) setPhotoMode(false) }, [photoMode, view3d, setPhotoMode])
   return (
-    <section className="plan-stage" aria-label={view3d ? 'Depósito en 3D' : 'Plano del depósito'}>
+    <section className={`plan-stage${photoOn ? ' plan-stage--photo' : ''}`} aria-label={view3d ? 'Depósito en 3D' : 'Plano del depósito'}>
       <div className="plan-stage__bar">
         {!empty && <Segmented label="Vista" value={view3d ? '3d' : '2d'} onChange={(v) => setView3d(v === '3d')}
           options={[{ value: '2d', label: <><MapIcon size={15} aria-hidden /> Plano</> }, { value: '3d', label: <><Box size={15} aria-hidden /> 3D</> }]} />}
@@ -88,6 +93,7 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
             <Ruler size={14} aria-hidden /> Cotas
           </button>}
           {view3d && <DimKindsMenu />}
+          {view3d && <button type="button" className="vp-btn" onClick={() => setPhotoMode(true)} title="Modo foto: se esconde toda la interfaz (paneles, grilla, cotas y carteles) y el depósito queda limpio para recorrerlo y sacar capturas. Esc sale."><Camera size={14} aria-hidden /> Foto</button>}
           {!viewOnly && <>
           <button type="button" className={`vp-btn vp-btn--icon${placing === 'persona' ? ' is-active' : ''}`} aria-pressed={placing === 'persona'} onClick={() => place('persona')} title="Poner una persona para ver la escala" aria-label="Poner una persona para ver la escala"><PersonStanding size={16} aria-hidden /></button>
           <button type="button" className={`vp-btn${tool === 'text' ? ' is-active' : ''}`} aria-pressed={tool === 'text'} onClick={() => { setTool(tool === 'text' ? 'select' : 'text'); setWalk(null) }}
@@ -123,6 +129,7 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
         {view3d
           ? <Suspense fallback={<Spinner />}><Plan3D key={fitTick} cameraStamp={fitTick} plan={plan} racks={racks} showLoads={showLoads} issues={rackLayer?.issues} size={rackLayer?.size} /></Suspense>
           : <PlanEditor fitRequest={fit + fitTick} rackLayer={rackLayer} reserveRight={reserveRight} />}
+        {photoOn && <PhotoBar />}
         {view3d && isoOn && (
           <div className="iso-pill" role="status">
             <span>Viendo solo {isolate!.length === 1 ? 'este rack' : `estos ${isolate!.length} racks`}</span>
@@ -183,6 +190,32 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
         )}
       </div>
     </section>
+  )
+}
+
+/**
+ * MODO FOTO: la única interfaz a la vista. "Sacar foto" baja la vista tal como está (JPG, igual que una
+ * captura de pantalla pero sin nada encima); se navega como siempre (arrastrar, rueda, W/S o las flechas).
+ */
+function PhotoBar() {
+  const [n, setN] = useState(0)
+  const [flash, setFlash] = useState('')
+  useEffect(() => { if (!flash) return; const t = setTimeout(() => setFlash(''), 2200); return () => clearTimeout(t) }, [flash])
+  const snap = async () => {
+    const url = photoBridge.snap?.()
+    if (!url) return
+    const k = n + 1
+    setN(k)
+    const d = new Date(), pad = (x: number) => String(x).padStart(2, '0')
+    await downloadPhoto(url, `foto-${k}-deposito-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.jpg`)
+    setFlash(`Foto ${k} guardada`)
+  }
+  return (
+    <div className="photo-bar" role="group" aria-label="Modo foto">
+      <button type="button" className="photo-bar__snap" onClick={snap} title="Baja la vista tal como está, en JPG"><Camera size={18} aria-hidden /> Sacar foto</button>
+      {flash && <span className="photo-bar__flash" role="status">{flash}</span>}
+      <button type="button" className="photo-bar__exit" onClick={() => usePlan.getState().setPhotoMode(false)} title="Volver a la interfaz (también con Esc)">Salir</button>
+    </div>
   )
 }
 
@@ -279,6 +312,7 @@ function useKeys3d(active: boolean, layer?: PlanRackLayer, racks?: PlacedRack[])
         if (picked.length) { e.preventDefault(); s.setClipRacks(picked) }
       }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') { if (s.clipRacks?.length) { e.preventDefault(); s.setTool('rackpaste') } }
+      else if (e.key === 'Escape' && s.photoMode) s.setPhotoMode(false)
       else if (e.key === 'Escape') { if (s.tool === 'object') s.setPlaceObject(null); else if (s.tool !== 'select') s.setTool('select'); else if (!s.selection && s.isolate) s.setIsolate(null); else s.select(null) }
       else if (e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey && s.selection?.kind === 'symbol') {
         // R gira la persona o el autoelevador elegido (Mayús+R, para el otro lado)

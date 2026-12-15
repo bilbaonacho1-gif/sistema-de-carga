@@ -765,7 +765,8 @@ function PhotoBridge({ center, span, half, racks }: { center: THREE.Vector3; spa
       invalidate()
       return out
     }
-    return () => { photoBridge.shoot = null }
+    photoBridge.snap = () => { gl.render(scene, camera); return gl.domElement.toDataURL('image/jpeg', 0.92) }
+    return () => { photoBridge.shoot = null; photoBridge.snap = null }
   }, [gl, scene, camera, controls, center, span, half, racks])
   return null
 }
@@ -1039,7 +1040,7 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
       {/* pocos racks: el modelo con todo el detalle y, encima, una caja invisible para tocarlo y arrastrarlo */}
       {/* todos juntos: horneados (se ven igual, en pocas pasadas); uno visto solo: vivo, para tocar sus piezas */}
       {!simple && !hidden.racks && (shown !== racks
-        ? shown.map((r) => <PickableRack key={r.placement.id} rack={r} showLoads={showLoads} all={racks} isolated />)
+        ? shown.map((r) => <PickableRack key={r.placement.id} rack={r} showLoads={showLoads} all={racks} isolated={!photo} />)
         : <>
           <BakedRacks racks={bakedRacks} showLoads={showLoads} showWeights={showWeights} showNotes={showNotes} />
           {/* el rack elegido va "vivo": con otro toque se elige una viga o un parante suyo (y Supr saca sólo esa pieza) */}

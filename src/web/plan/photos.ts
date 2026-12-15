@@ -7,7 +7,7 @@ import type * as THREE from 'three'
 export interface PhotoSpot { name: string; at: [number, number, number]; look: [number, number, number] }
 
 export interface Photo { name: string; url: string }
-export const photoBridge: { shoot: null | ((only?: number[]) => Promise<Photo[]>) } = { shoot: null }
+export const photoBridge: { shoot: null | ((only?: number[]) => Promise<Photo[]>); /** La vista tal como está (modo foto): un JPG. */ snap: null | (() => string) } = { shoot: null, snap: null }
 
 /**
  * Desde dónde se saca cada foto (metros): se encuadra lo que importa, los racks (si no hay, el depósito).
