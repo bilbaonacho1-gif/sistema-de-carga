@@ -12,7 +12,8 @@ import { useDock } from '../../components/dock'
 import { removePicked } from './boxEdit'
 import { PickedBox } from './CotizadorPanel'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowDown, ArrowUp, Crosshair, Redo2, Undo2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Camera, Crosshair, Redo2, Undo2 } from 'lucide-react'
+import { downloadPhoto } from '../../plan/exportPlan'
 import type { DroneBridge } from '../../three/DroneControls'
 import { isTouchScreen } from '../../three/touchNav'
 import { TouchCoach, TouchPad } from '../../three/TouchUi'
@@ -110,9 +111,31 @@ export function Viewport({ s }: { s: RackStructure }) {
   const beamDrag = useMemo(() => ({
     onMove(plane: number, elevation: number) { setBeamElevation(s, plane, elevation); useDesigner.getState().pickBeam(plane) },
   }), [s])
+  // modo foto: se esconde toda la interfaz y queda el rack limpio a pantalla completa; "Sacar foto" baja la vista (JPG)
+  const [photo, setPhoto] = useState(false)
+  const snapRef = useRef<(() => string) | null>(null)
+  const [shots, setShots] = useState(0)
+  const [flash, setFlash] = useState('')
+  useEffect(() => { if (!flash) return; const t = setTimeout(() => setFlash(''), 2200); return () => clearTimeout(t) }, [flash])
+  useEffect(() => {
+    if (!photo) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setPhoto(false) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [photo])
+  const enterPhoto = () => { unpick(); unpickBox(); useDesigner.getState().pickFrame(false); setPhoto(true) }
+  const snap = async () => {
+    const url = snapRef.current?.()
+    if (!url) return
+    const k = shots + 1
+    setShots(k)
+    const d = new Date(), pad = (x: number) => String(x).padStart(2, '0')
+    await downloadPhoto(url, `foto-${k}-modulo-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.jpg`)
+    setFlash(`Foto ${k} guardada`)
+  }
   return (
-    <section className="designer__view" aria-label="Vista 3D del rack">
-      <RackScene structure={shown} showDimensions={showDimensions} view={view} viewRequest={viewRequest} onUserControl={releaseView} drone={drone} showLoad={boxes} memoryKey="modulo" onPointerMissed={() => { unpick(); unpickBox(); useDesigner.getState().pickFrame(false) }} boxPick={boxPick} supportDrag={supportDrag} beamDrag={beamDrag} showWeights={weights} showNotes={notes} />
+    <section className={`designer__view${photo ? ' designer__view--photo' : ''}`} aria-label="Vista 3D del rack">
+      <RackScene structure={shown} photo={photo} snapRef={snapRef} showDimensions={showDimensions} view={view} viewRequest={viewRequest} onUserControl={releaseView} drone={drone} showLoad={boxes} memoryKey="modulo" onPointerMissed={() => { unpick(); unpickBox(); useDesigner.getState().pickFrame(false) }} boxPick={boxPick} supportDrag={supportDrag} beamDrag={beamDrag} showWeights={weights} showNotes={notes} />
       {/* lo elegido (un pallet o una caja): su tarjeta flota a la derecha, sobre la vista */}
       {pickedBox
         ? <aside className="picked-float" aria-label="Lo elegido" onPointerDown={(e) => e.stopPropagation()}><PickedBox s={s} /></aside>
@@ -179,6 +202,7 @@ export function Viewport({ s }: { s: RackStructure }) {
             Nombres
           </button>
           <button type="button" className="vp-btn" onClick={() => setView('iso')}>Reiniciar</button>
+          <button type="button" className="vp-btn" onClick={enterPhoto} title="Modo foto: se esconde toda la interfaz, la grilla y las cotas; el rack queda limpio para mirarlo y sacar capturas. Esc sale."><Camera size={14} aria-hidden /> Foto</button>
           {/* deshacer y rehacer lo cambiado en el módulo (también Ctrl+Z y Ctrl+Y) */}
           <button type="button" className="vp-btn vp-btn--icon" onClick={undoDesigner} disabled={!hist.undo} aria-label="Deshacer" title="Deshacer (Ctrl+Z)"><Undo2 size={15} aria-hidden /></button>
           <button type="button" className="vp-btn vp-btn--icon" onClick={redoDesigner} disabled={!hist.redo} aria-label="Rehacer" title="Rehacer (Ctrl+Y)"><Redo2 size={15} aria-hidden /></button>
@@ -187,6 +211,13 @@ export function Viewport({ s }: { s: RackStructure }) {
       {delta && (
         <div className="delta" key={delta.id} role="status">
           {delta.items.map((d) => <span key={d.text} className={`delta__item${d.sign < 0 ? ' delta__item--minus' : ''}`}>{d.text}</span>)}
+        </div>
+      )}
+      {photo && (
+        <div className="photo-bar" role="group" aria-label="Modo foto">
+          <button type="button" className="photo-bar__snap" onClick={snap} title="Baja la vista tal como está, en JPG"><Camera size={18} aria-hidden /> Sacar foto</button>
+          {flash && <span className="photo-bar__flash" role="status">{flash}</span>}
+          <button type="button" className="photo-bar__exit" onClick={() => setPhoto(false)} title="Volver a la interfaz (también con Esc)">Salir</button>
         </div>
       )}
       {!isMobile && <p className="vp-hint">Tocá una viga, un pallet o un parante para editarlo · arrastrá una viga para subirla o bajarla · arrastrá el fondo para apuntar · Adelante (o W) va hacia la cruz · la rueda avanza hacia el mouse · doble clic en una pieza para ir hasta ella</p>}

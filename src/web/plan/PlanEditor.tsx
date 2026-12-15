@@ -827,6 +827,8 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
     : null
   const empty = plan.outline.points.length < 3
   const viewOnly = usePlan((s) => s.viewOnly)
+  // modo foto: sin la grilla
+  const photo = usePlan((s) => s.photo)
 
   return (
     <div ref={wrapRef} className={`plan-editor plan-editor--${tool}${viewOnly ? ' plan-editor--view' : ''}`}>
@@ -854,7 +856,7 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
         {/* plano de fondo para calcar */}
         {calco && !hidden.calco && <image href={calco.src} x={calco.x} y={calco.y} width={calco.w} height={calco.h} preserveAspectRatio="none"
           opacity={calco.opacity} pointerEvents="none" style={{ outline: calco.moving ? `${px(2)}px dashed ${BLUE}` : undefined }} />}
-        {!hidden.grilla && <g>{grid.lines.map(({ k, major, ...l }) => <line key={k} {...l} stroke={major ? '#c3c8cf' : '#dde0e5'} strokeWidth={px(major ? 1.2 : 1)} />)}</g>}
+        {!hidden.grilla && !photo && <g>{grid.lines.map(({ k, major, ...l }) => <line key={k} {...l} stroke={major ? '#c3c8cf' : '#dde0e5'} strokeWidth={px(major ? 1.2 : 1)} />)}</g>}
 
         {/* piso y paredes */}
         {es.length >= 3 && <>

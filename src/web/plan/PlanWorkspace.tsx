@@ -21,7 +21,7 @@ import { PlanPanel } from './PlanPanel'
 import { DIM_KINDS, usePlan } from './planStore'
 import { flyBridge, isFlying, type FlyKey } from './fly'
 import { photoBridge } from './photos'
-import { downloadPhoto } from './exportPlan'
+import { downloadPhoto, planPng } from './exportPlan'
 import { RackParts, WallTieNote, removePickedPiece } from './RackParts'
 import { isTouchScreen } from '../three/touchNav'
 import { Joystick, TouchCoach, TouchPad } from '../three/TouchUi'
@@ -76,9 +76,9 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
   const showLoads = loads ?? (isoOn || (racks?.length ?? 0) > 30 || pallets <= MANY_PALLETS)
   const selIds = selectedRackIds(selection)
   useKeys3d(view3d, rackLayer, racks)
-  // el modo foto es del 3D: si se vuelve al plano, se sale solo
-  const photoOn = photoMode && view3d
-  useEffect(() => { if (photoMode && !view3d) setPhotoMode(false) }, [photoMode, view3d, setPhotoMode])
+  // modo foto (en el plano y en el 3D): el escenario ocupa toda la pantalla; el plano se vuelve a encuadrar al entrar
+  const photoOn = photoMode && !empty
+  useEffect(() => { if (photoOn) setFit((n) => n + 1) }, [photoOn])
   return (
     <section className={`plan-stage${photoOn ? ' plan-stage--photo' : ''}`} aria-label={view3d ? 'Depósito en 3D' : 'Plano del depósito'}>
       <div className="plan-stage__bar">
@@ -93,7 +93,7 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
             <Ruler size={14} aria-hidden /> Cotas
           </button>}
           {view3d && <DimKindsMenu />}
-          {view3d && <button type="button" className="vp-btn" onClick={() => setPhotoMode(true)} title="Modo foto: se esconde toda la interfaz (paneles, grilla, cotas y carteles) y el depósito queda limpio para recorrerlo y sacar capturas. Esc sale."><Camera size={14} aria-hidden /> Foto</button>}
+          <button type="button" className="vp-btn" onClick={() => setPhotoMode(true)} title={view3d ? 'Modo foto: se esconde toda la interfaz (paneles, grilla, cotas y carteles) y el depósito queda limpio para recorrerlo y sacar capturas. Esc sale.' : 'Modo foto: se esconde toda la interfaz y la grilla, y el plano queda limpio para sacar capturas; «Sacar foto» lo baja en PNG. Esc sale.'}><Camera size={14} aria-hidden /> Foto</button>
           {!viewOnly && <>
           <button type="button" className={`vp-btn vp-btn--icon${placing === 'persona' ? ' is-active' : ''}`} aria-pressed={placing === 'persona'} onClick={() => place('persona')} title="Poner una persona para ver la escala" aria-label="Poner una persona para ver la escala"><PersonStanding size={16} aria-hidden /></button>
           <button type="button" className={`vp-btn${tool === 'text' ? ' is-active' : ''}`} aria-pressed={tool === 'text'} onClick={() => { setTool(tool === 'text' ? 'select' : 'text'); setWalk(null) }}
@@ -129,7 +129,7 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
         {view3d
           ? <Suspense fallback={<Spinner />}><Plan3D key={fitTick} cameraStamp={fitTick} plan={plan} racks={racks} showLoads={showLoads} issues={rackLayer?.issues} size={rackLayer?.size} /></Suspense>
           : <PlanEditor fitRequest={fit + fitTick} rackLayer={rackLayer} reserveRight={reserveRight} />}
-        {photoOn && <PhotoBar />}
+        {photoOn && <PhotoBar view3d={view3d} />}
         {view3d && isoOn && (
           <div className="iso-pill" role="status">
             <span>Viendo solo {isolate!.length === 1 ? 'este rack' : `estos ${isolate!.length} racks`}</span>
@@ -197,22 +197,29 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
  * MODO FOTO: la única interfaz a la vista. "Sacar foto" baja la vista tal como está (JPG, igual que una
  * captura de pantalla pero sin nada encima); se navega como siempre (arrastrar, rueda, W/S o las flechas).
  */
-function PhotoBar() {
+function PhotoBar({ view3d }: { view3d: boolean }) {
   const [n, setN] = useState(0)
   const [flash, setFlash] = useState('')
   useEffect(() => { if (!flash) return; const t = setTimeout(() => setFlash(''), 2200); return () => clearTimeout(t) }, [flash])
+  // Esc sale (también en el plano, donde no corren las teclas del 3D)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') usePlan.getState().setPhotoMode(false) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   const snap = async () => {
-    const url = photoBridge.snap?.()
+    // en el 3D, la vista tal como está (JPG); en el plano, el plano limpio entero (PNG)
+    const url = view3d ? photoBridge.snap?.() : await planPng(usePlan.getState().plan)
     if (!url) return
     const k = n + 1
     setN(k)
     const d = new Date(), pad = (x: number) => String(x).padStart(2, '0')
-    await downloadPhoto(url, `foto-${k}-deposito-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.jpg`)
-    setFlash(`Foto ${k} guardada`)
+    await downloadPhoto(url, `${view3d ? 'foto' : 'plano'}-${k}-deposito-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.${view3d ? 'jpg' : 'png'}`)
+    setFlash(`${view3d ? 'Foto' : 'Plano'} ${k} guardad${view3d ? 'a' : 'o'}`)
   }
   return (
     <div className="photo-bar" role="group" aria-label="Modo foto">
-      <button type="button" className="photo-bar__snap" onClick={snap} title="Baja la vista tal como está, en JPG"><Camera size={18} aria-hidden /> Sacar foto</button>
+      <button type="button" className="photo-bar__snap" onClick={snap} title={view3d ? 'Baja la vista tal como está, en JPG' : 'Baja el plano limpio, en PNG'}><Camera size={18} aria-hidden /> {view3d ? 'Sacar foto' : 'Bajar el plano (PNG)'}</button>
       {flash && <span className="photo-bar__flash" role="status">{flash}</span>}
       <button type="button" className="photo-bar__exit" onClick={() => usePlan.getState().setPhotoMode(false)} title="Volver a la interfaz (también con Esc)">Salir</button>
     </div>

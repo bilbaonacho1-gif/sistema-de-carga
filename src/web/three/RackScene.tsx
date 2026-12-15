@@ -1,6 +1,6 @@
 import { Environment, Grid, Lightformer, Line, OrbitControls } from '@react-three/drei'
 import { Canvas, useThree } from '@react-three/fiber'
-import { useLayoutEffect, useMemo, useRef, type MutableRefObject } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, type MutableRefObject } from 'react'
 import * as THREE from 'three'
 import type { RackStructure } from '../../shared/rack/types'
 import type { CameraView } from './types'
@@ -16,6 +16,10 @@ const BG = '#f2f3f5'
 interface Props {
   structure: RackStructure
   showDimensions?: boolean
+  /** Modo foto: sin la grilla ni las cotas. */
+  photo?: boolean
+  /** Para sacar la vista tal como está (JPG): se le cuelga la función mientras la escena vive. */
+  snapRef?: MutableRefObject<(() => string) | null>
   view?: CameraView
   viewRequest?: number
   /** false = vista de presentación (pantalla inicial): gira sola, sin zoom ni paneo. */
@@ -42,7 +46,8 @@ interface Props {
   showNotes?: boolean
 }
 
-export function RackScene({ structure, showDimensions = false, view = 'iso', viewRequest = 0, interactive = true, onUserControl, drone, showLoad = true, memoryKey, onPointerMissed, boxPick, supportDrag, beamDrag, showWeights = true, showNotes = true }: Props) {
+export function RackScene({ structure, showDimensions: wantDims = false, photo = false, snapRef, view = 'iso', viewRequest = 0, interactive = true, onUserControl, drone, showLoad = true, memoryKey, onPointerMissed, boxPick, supportDrag, beamDrag, showWeights = true, showNotes = true }: Props) {
+  const showDimensions = wantDims && !photo
   const labels = useMemo(() => sceneLabels(structure, showDimensions, view), [structure, showDimensions, view])
   const bounds = useMemo(() => structureBounds(structure), [structure])
   return (
@@ -64,7 +69,8 @@ export function RackScene({ structure, showDimensions = false, view = 'iso', vie
         <Lightformer intensity={0.6} color="#ffe9e9" position={[0, 1, -10]} scale={[20, 3, 1]} />
       </Environment>
 
-      <Floor />
+      <Floor grid={!photo} />
+      {snapRef && <SnapBridge snapRef={snapRef} />}
       <WarehouseOutline structure={structure} />
       <ShowLoadContext.Provider value={showLoad}><BoxPickContext.Provider value={boxPick ?? null}><SupportDragContext.Provider value={supportDrag ?? null}><BeamDragContext.Provider value={beamDrag ?? null}><ShowWeightsContext.Provider value={showWeights}><ShowNotesContext.Provider value={showNotes}><RackModel structure={structure} /></ShowNotesContext.Provider></ShowWeightsContext.Provider></BeamDragContext.Provider></SupportDragContext.Provider></BoxPickContext.Provider></ShowLoadContext.Provider>
       {showDimensions && <Dimensions structure={structure} view={view} />}
@@ -117,14 +123,24 @@ function KeyLight({ structure }: { structure: RackStructure }) {
   return <directionalLight ref={light} intensity={1.6} castShadow shadow-bias={-0.0004} shadow-normalBias={0.02} />
 }
 
-function Floor() {
+/** Baja la vista tal como está: un cuadro recién dibujado, en JPG. */
+function SnapBridge({ snapRef }: { snapRef: MutableRefObject<(() => string) | null> }) {
+  const gl = useThree((s) => s.gl), scene = useThree((s) => s.scene), camera = useThree((s) => s.camera)
+  useEffect(() => {
+    snapRef.current = () => { gl.render(scene, camera); return gl.domElement.toDataURL('image/jpeg', 0.92) }
+    return () => { snapRef.current = null }
+  }, [gl, scene, camera, snapRef])
+  return null
+}
+
+function Floor({ grid = true }: { grid?: boolean }) {
   return (
     <group>
       <mesh rotation-x={-Math.PI / 2} receiveShadow>
         <planeGeometry args={[600, 600]} />
         <shadowMaterial transparent opacity={0.09} />
       </mesh>
-      <Grid
+      {grid && <Grid
         position={[0, 0.001, 0]}
         infiniteGrid
         cellSize={0.5}
@@ -135,7 +151,7 @@ function Floor() {
         sectionColor="#c9cdd2"
         fadeDistance={70}
         fadeStrength={1.5}
-      />
+      />}
     </group>
   )
 }
