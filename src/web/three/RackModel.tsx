@@ -312,7 +312,7 @@ function Module({ mod, structure: whole, pallets, slots, isNew, delay, prevLevel
                 const wMm = slatPieceWidth(acc, kind), count = levelPieces(acc, plane, mod.width, mod.palletsPerModule)
                 const geo = slatGeometry(kind, wMm, (Dz * 1000), !lightDeck)
                 // pegadas entre sí (encastran una con otra): reparten el ancho de la viga, sin huecos
-                const pitch = W / count, sx = Math.max(0.5, (pitch - (lightDeck ? 0.002 : 0.0005)) / m(wMm))
+                const pitch = W / count, sx = Math.max(0.5, (pitch - (lightDeck && kind === 'ranurada' ? 0.002 : 0.0005)) / m(wMm))
                 return <>{angle}{Array.from({ length: count }, (_, i) => (
                   <mesh key={i} geometry={geo} material={MATERIALS.galvanized} position={[pitch * (i + 0.5), -drop, -D / 2]} scale={[sx, 1, 1]} receiveShadow castShadow />
                 ))}</>

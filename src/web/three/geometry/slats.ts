@@ -39,16 +39,14 @@ function stadium(path: THREE.Path, cx: number, cy: number, l: number, w: number,
 }
 
 /** El corte de la tablilla de selectivo (cara de afuera; el espesor va para adentro). */
-function selectivoSection(width: number, detailed: boolean): P[] {
+function selectivoSection(width: number): P[] {
   const a = width / 2, h = 30, t = 1.25
   // costado izquierdo: baja y dobla 10 hacia adentro; derecho: baja y vuelve hacia arriba (dobladillo)
   const chain: P[] = [[-a + 10, 0], [-a, 0], [-a, h], [a, h], [a, 2], [a - 4, 2], [a - 4, 9]]
-  if (detailed) return sheetOutline(chain.reverse(), t)
-  // liviana: sin dobleces, pero con un chaflán arriba de cada lado: así se nota cada tablilla desde lejos (si no, se ve una plancha lisa)
-  const c = LIGHT_CHAMFER
-  return [[-a + 10, 0], [-a + 10, t], [-a + t, t], [-a + t, h - t], [a - t, h - t], [a - t, 0], [a, 0], [a, h - c], [a - c, h], [-a + c, h], [-a, h - c], [-a, 0]]
+  // siempre con sus dobleces: es el gancho de cada tablilla lo que las marca una por una (sin él, en el depósito se veía una plancha lisa)
+  return sheetOutline(chain.reverse(), t)
 }
-/** Chaflán de las tablillas livianas (mm): un quiebre de luz que marca el borde de cada una. */
+/** Chaflán de la ranurada liviana (mm): un quiebre de luz que marca el borde de cada una. */
 const LIGHT_CHAMFER = 6
 
 function finish(parts: THREE.BufferGeometry[]) {
@@ -100,7 +98,7 @@ const store = new Map<string, THREE.BufferGeometry>()
 
 /**
  * Una tablilla de chapa de `widthMm` de ancho (150/200 la de selectivo, 205 la ranurada) y `lengthMm`
- * de largo. detailed = con dobleces redondeados, ranuras y agujeros (en el módulo).
+ * de largo. detailed = la ranurada con ranuras y agujeros (en el módulo); la de selectivo va siempre con sus dobleces.
  */
 export function slatGeometry(kind: Extract<DeckKind, 'tablilla' | 'ranurada'>, widthMm: number, lengthMm: number, detailed: boolean) {
   const len = Math.max(50, Math.round(lengthMm))
@@ -110,6 +108,6 @@ export function slatGeometry(kind: Extract<DeckKind, 'tablilla' | 'ranurada'>, w
       const a = 205 / 2, t = 1.6, c = LIGHT_CHAMFER
       return finish([alongZ([[-a, 0], [-a, 50 - c], [-a + c, 50], [a - c, 50], [a, 50 - c], [a, 0], [a - t, 0], [a - t, 50 - t], [-a + t, 50 - t], [-a + t, 0]], len)])
     }
-    return finish([alongZ(selectivoSection(widthMm, detailed), len)])
+    return finish([alongZ(selectivoSection(widthMm), len)])
   })
 }
