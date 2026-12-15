@@ -81,7 +81,7 @@ export const ZETA_BODY = 68
  * Vigas de Sistemas de Carga:
  *  - cajón conformada (plano «Vigas cajón conformadas»): 56 de ancho y 158 o 176 de alto, a elección
  *    (la automática toma la más liviana de las dos que alcanza);
- *  - sigma (plano «Vigas sigma»): largueros V3, V2 y V1 de 100, 130 y 159 de alto × 55, abiertos hacia
+ *  - sigma (plano «Vigas sigma»): largueros V1, V2 y V3 de 100, 130 y 159 de alto × 55, abiertos hacia
  *    adentro del rack, con garras de 220; la tablilla va arriba;
  *  - Z (plano «Vigas zetas»): una sola, 30 de ancho, cuerpo de 68 y arriba el ángulo de 28 que sube del lado
  *    del pasillo (96 en total); la tablilla va metida antes de la altura final.
@@ -89,7 +89,7 @@ export const ZETA_BODY = 68
  */
 export const BEAM_PROFILES: BeamProfile[] = [
   ...CAJON_HEIGHTS.map((h): BeamProfile => ({ id: `V${h}`, name: `Viga cajón ${h} × ${CAJON_DEPTH}`, height: h, depth: CAJON_DEPTH, kind: 'cajon', capacityBySpan: capacityByHeight(h) })),
-  ...([[100, 'V3'], [130, 'V2'], [159, 'V1']] as const).map(([h, v]): BeamProfile => ({ id: `S${h}`, name: `Viga sigma ${h} × 55 (larguero ${v})`, height: h, depth: 55, kind: 'sigma', capacityBySpan: capacityByHeight(h, 0.85), noAuto: true })),
+  ...([[100, 'V1'], [130, 'V2'], [159, 'V3']] as const).map(([h, v]): BeamProfile => ({ id: `S${h}`, name: `Viga sigma ${h} × 55 (larguero ${v})`, height: h, depth: 55, kind: 'sigma', capacityBySpan: capacityByHeight(h, 0.85), noAuto: true })),
   // la Z es una sola (la de ángulo de 28 para tablilla, 96 en total); la de 83 para madera del plano no se hace
   { id: 'Z96', name: 'Viga Z 96 × 30 (ángulo para tablilla)', height: 96, depth: 30, kind: 'zeta', capacityBySpan: capacityByHeight(96, 0.8), noAuto: true },
 ]
