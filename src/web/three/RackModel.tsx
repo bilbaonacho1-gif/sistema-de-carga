@@ -293,10 +293,10 @@ function Module({ mod, structure: whole, pallets, slots, isNew, delay, prevLevel
             {/* el piso y los travesaños de este nivel (cada nivel puede llevar lo suyo) */}
             {levelDecking(acc, plane) !== 'none' && (() => {
               const t = m(VISUAL.deck.thickness), n = levelSlats(acc, plane)
-              // en la viga Z la tablilla va metida en el escalón (más corta, entre los dos escalones)
-              // (con ángulo, el piso termina 2 mm antes del ala parada de cada lado: el ángulo va 3 adentro del frente
-              // y tiene 2 de chapa, así que son 7 por lado; vale para tablillas, madera y cualquier nivel)
-              const pb = lv.beam ?? mod.beam, drop = m(slatDrop(pb)), withAngle = acc.slatAngle && drop === 0 && levelDecking(acc, plane) !== 'mesh', Dz = drop > 0 ? D - 0.002 : withAngle ? D - 0.014 : D - 0.02
+              // en la viga Z la tablilla va metida en el escalón, y con ángulo arriba de la cajón o la sigma: en los dos
+              // casos el piso termina 2 mm antes del ala parada de cada lado (el ala va 3 adentro del frente y tiene 2 de
+              // chapa, así que son 7 por lado; vale para tablillas, madera y cualquier nivel). Sin nada que lo sujete, 10 por lado.
+              const pb = lv.beam ?? mod.beam, drop = m(slatDrop(pb)), withAngle = acc.slatAngle && drop === 0 && levelDecking(acc, plane) !== 'mesh', Dz = drop > 0 || withAngle ? D - 0.014 : D - 0.02
               const angle = withAngle ? <SlatAngles W={W} D={D} beam={pb} color={acc.beamColor} deck={levelDecking(acc, plane)} /> : null
               // el piso de malla es la misma malla de alambre que la de fondo: cuadraditos de 5 × 5 cm
               if (levelDecking(acc, plane) === 'mesh') {
