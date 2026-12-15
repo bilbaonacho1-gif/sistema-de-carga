@@ -151,8 +151,9 @@ export function connectorGeometry(side: 1 | -1, profile: UprightProfile, beam: B
       paint(box([-side * e / 2, y0 + H / 2, -(bd - e) / 2 + e / 2], [e, H, bd]), color),
     ]
     const xc = side * (m(profile.faceWidth) / 2 - m(VISUAL.holes.frontColumnFromEdge))
+    // la uña, enganchada: apoya en el borde de abajo de la ranura (la ranura mide 30; la uña, 11)
     for (const dy of [0.055, 0.13, 0.205])
-      parts.push(paint(box([xc, top - dy, e + 0.0004], [0.013, 0.011, 0.001]), COLORS.dark))
+      parts.push(paint(box([xc, top - dy - 0.0095, e + 0.0004], [0.013, 0.011, 0.001]), COLORS.dark))
     parts.push(paint(hexNut([xc, top - 0.0925, e + 0.003], 0.007, 0.006, 'z'), COLORS.galvanized))
     return merge(parts)
   })
@@ -173,16 +174,21 @@ function sigmaClaw(side: 1 | -1, profile: UprightProfile, _beam: BeamProfile, co
   const xc = profile.faceWidth / 2 - VISUAL.holes.frontColumnFromEdge
   const hooks = [55, 130, 205].map((d) => top - d), pins = [35, 110].map((d) => top - d)
   const face = new THREE.Shape([[-t, bottom], [wF, bottom], [wF, top], [-t, top]].map(([x, y]) => new THREE.Vector2(m(x), m(y))))
-  // las ventanas de las uñas (la uña se dobla para atrás y entra en la ranura) y los agujeros de Ø8
-  for (const y of hooks) face.holes.push(new THREE.Path([[xc - 6, y - 10], [xc + 6, y - 10], [xc + 6, y + 10], [xc - 6, y + 10]].map(([x, yy]) => new THREE.Vector2(m(x), m(yy)))))
+  // las ventanas de las uñas (la uña se dobla para atrás desde el borde de abajo de la ventana, entra en la
+  // ranura y queda enganchada apoyando en el borde de abajo de la ranura, a 15 del centro) y los agujeros de Ø8
+  const seat = -15, uT = 3
+  for (const y of hooks) face.holes.push(new THREE.Path([[xc - 6, y + seat + uT], [xc + 6, y + seat + uT], [xc + 6, y + seat + uT + 20], [xc - 6, y + seat + uT + 20]].map(([x, yy]) => new THREE.Vector2(m(x), m(yy)))))
   for (const y of pins) face.holes.push(new THREE.Path(Array.from({ length: 12 }, (_, k) => { const a = (k / 12) * Math.PI * 2; return new THREE.Vector2(m(xc + 4 * Math.cos(a)), m(y + 4 * Math.sin(a))) })))
   const fg = new THREE.ExtrudeGeometry(face, { depth: m(t), bevelEnabled: false, curveSegments: 1 })
   if (side < 0) { fg.scale(-1, 1, 1); flipWinding(fg) }
   const parts: THREE.BufferGeometry[] = [paint(fg, color)]
   // el costado (62) contra el lateral de la columna, donde va soldada la viga
   parts.push(paint(box([-side * m(t / 2), m((top + bottom) / 2), m(t - lat / 2)], [m(t), m(H), m(lat)]), color))
-  // las uñas, dobladas hacia la columna
-  for (const y of hooks) parts.push(paint(box([side * m(xc), m(y + 6), -m(5)], [m(11), m(8), m(10)]), color))
+  // las uñas: pasan por la ranura apoyadas en su borde de abajo y bajan detrás de la cara de la columna
+  for (const y of hooks) {
+    parts.push(paint(box([side * m(xc), m(y + seat + uT / 2), -m(6)], [m(11), m(uT), m(12)]), color))
+    parts.push(paint(box([side * m(xc), m(y + seat - 5), -m(12 - uT / 2)], [m(11), m(10 + uT), m(uT)]), color))
+  }
   // la traba de seguridad en el agujero de arriba: el pasador con su cabeza
   const pin = new THREE.CylinderGeometry(m(3.5), m(3.5), m(22), 10); pin.rotateX(Math.PI / 2); pin.translate(side * m(xc), m(pins[0]), -m(6))
   parts.push(paint(pin, COLORS.galvanized))
