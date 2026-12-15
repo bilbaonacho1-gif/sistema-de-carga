@@ -127,10 +127,11 @@ export const DESIGN_RULES = {
   /** Voladizo recomendado del pallet sobre cada viga (profundidad). */
   palletOverhang: { min: 0, max: 150 },
   limits: {
-    width: { min: 1200, max: 3600 },
-    depth: { min: 600, max: 1500 },
-    height: { min: 1500, max: 12_000 },
-    levels: { min: 1, max: 8 },
+    // (Gabi, dic 2025: frente hasta 4500, profundidad de 200 a 2500, altura hasta 15 m y los niveles que hagan falta)
+    width: { min: 1200, max: 4500 },
+    depth: { min: 200, max: 2500 },
+    height: { min: 1500, max: 15_000 },
+    levels: { min: 1, max: 20 },
     positions: { min: 1, max: 10_000 },
     palletWeight: { min: 50, max: 4_000 },
     rows: { min: 1, max: 30 },

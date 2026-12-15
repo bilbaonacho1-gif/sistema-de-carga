@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_CONFIGURATION } from './technicalSpecs'
+import { DEFAULT_CONFIGURATION, DESIGN_RULES } from './technicalSpecs'
 import { calculateRackStructure } from './calculateRackStructure'
 import { defaultRules } from './rules'
 import type { RackConfiguration } from './types'
@@ -146,7 +146,7 @@ describe('pallet, perfiles y accesorios', () => {
 
   it('limpia una configuración inválida que llega de afuera', () => {
     const s = calculateRackStructure({ ...DEFAULT_CONFIGURATION, sections: [{ modules: -3, width: 99999, height: 'x' as never, levels: 50 }], accessories: { decking: 'oro' as never } })
-    expect(s.sections[0]).toMatchObject({ modules: 1, width: 3600, levels: 8 })
+    expect(s.sections[0]).toMatchObject({ modules: 1, width: DESIGN_RULES.limits.width.max, levels: DESIGN_RULES.limits.levels.max })
     expect(s.accessories.decking).toBe('none')
   })
 })

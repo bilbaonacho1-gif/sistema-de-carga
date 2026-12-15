@@ -147,10 +147,8 @@ function DimensionsStep({ s }: { s: RackStructure }) {
           hint={config.height > OFFICIAL_REFERENCE.maxHeight ? <span className="late">Supera los {mm(OFFICIAL_REFERENCE.maxHeight)} publicados.</span> : undefined} />
         <NumberStepper label="Cantidad de posiciones" value={config.positions} min={L.positions.min} max={L.positions.max} step={1} slider onChange={(positions) => update({ positions })}
           hint={`${plural(s.palletsPerModule * s.storageLevels, 'posición', 'posiciones')} por módulo · crece hacia la derecha`} />
-        <Field label="Vigas (por módulo)" hint={<>Este módulo: <strong>{levelsLabel(config.levels, config.floorStorage)}</strong>. El piso no cuenta.</>}>{() => (
-          <Segmented label="Vigas" value={String(beamLevelsOf(config.levels, config.floorStorage))} onChange={(v) => update({ levels: Number(v) + (config.floorStorage ? 1 : 0) })}
-            options={Array.from({ length: L.levels.max }, (_, i) => i + 1).filter((n) => n >= minLevels).map((n) => beamLevelsOf(n, config.floorStorage)).filter((n) => n >= 1).map((n) => ({ value: String(n), label: String(n) }))} />
-        )}</Field>
+        <NumberStepper label="Vigas (por módulo)" value={beamLevelsOf(config.levels, config.floorStorage)} min={Math.max(1, beamLevelsOf(minLevels, config.floorStorage))} max={L.levels.max - (config.floorStorage ? 1 : 0)} step={1} slider
+          onChange={(v) => update({ levels: v + (config.floorStorage ? 1 : 0) })} hint={<>Este módulo: <strong>{levelsLabel(config.levels, config.floorStorage)}</strong>. El piso no cuenta.</>} />
       </>}
       <Switch label="Usar el piso como primer nivel" checked={config.floorStorage}
         onChange={(floorStorage) => update({

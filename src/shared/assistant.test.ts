@@ -3,7 +3,7 @@ import { applyShapes, describeOrder, findFaq, intentOf, parseOrder, suggestions,
 import { buildDepot } from './plan/depot'
 import { rectanglePlan } from './plan/geometry'
 import { DEFAULT_LAYOUT } from './plan/layout'
-import { DEFAULT_CONFIGURATION } from './rack/technicalSpecs'
+import { DEFAULT_CONFIGURATION, DESIGN_RULES } from './rack/technicalSpecs'
 import { wholeDepotArea } from './plan/edit'
 
 describe('ayudante: entender un pedido escrito', () => {
@@ -24,8 +24,8 @@ describe('ayudante: entender un pedido escrito', () => {
     expect(parseOrder('hola, cómo va')).toEqual({})
   })
   it('deja las medidas dentro de lo que el sistema permite', () => {
-    expect(parseOrder('racks de 40 metros de alto').height).toBe(12_000)
-    expect(parseOrder('20 niveles').levels).toBe(8)
+    expect(parseOrder('racks de 40 metros de alto').height).toBe(DESIGN_RULES.limits.height.max)
+    expect(parseOrder('99 niveles').levels).toBe(DESIGN_RULES.limits.levels.max)
   })
 })
 
