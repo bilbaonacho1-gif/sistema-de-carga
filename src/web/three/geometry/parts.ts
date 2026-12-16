@@ -129,21 +129,26 @@ export function beamGeometry(beam: BeamProfile) {
  *  - ala lateral: corre por el costado del parante; ahí se suelda la viga
  */
 /**
- * Cuánto asoma la garra arriba del tope de la viga (mm). Las ranuras de la columna van cada 75 desde 121
- * (≡ 46), y las uñas a 55 del tope de la garra: con la viga a un múltiplo de 75, 26 + 75k − 55 = 75(k−1) + 46.
+ * Dónde queda la garra respecto de la viga (mm, desde el tope de la viga): centrada, con el mismo sobrante
+ * arriba y abajo (Gabi: «descentrada sólo si es tope»; la tope va corrida dos ranuras para arriba y sube
+ * desde la viga). Las uñas no van a una distancia fija del tope de la garra: caen en las filas de la matriz
+ * de la columna (cada 75, ≡ 46 con la viga a un múltiplo de 75) que quedan dentro de la garra.
  */
-const CLAW_ABOVE_BEAM = 26
+function clawFrame(beamHeight: number, claw: 'normal' | 'tope') {
+  const H = VISUAL.connectorHeight
+  const top = (H - beamHeight) / 2 + (claw === 'tope' ? 150 : 0), bottom = top - H
+  // filas de ranuras (y ≡ 46 mod 75) con lugar para la uña y su ventana: la ranura baja 15 y la ventana sube 8
+  const hooks: number[] = []
+  for (let y = 46 + 75 * Math.ceil((bottom - 46) / 75); y <= top; y += 75) if (y - 15 >= bottom + 4 && y + 8 <= top - 4) hooks.push(y)
+  return { H, top, bottom, hooks: hooks.reverse() }
+}
 
 export function connectorGeometry(side: 1 | -1, profile: UprightProfile, beam: BeamProfile, color: string = COLORS.red, claw: 'normal' | 'tope' = 'normal') {
   return cached(store, `conn-${color}-${side}-${claw}-${profile.id}:${profile.faceWidth}x${profile.depth}x${profile.thickness}-${beam.id}:${beam.height}x${beam.depth}`, () => {
-    if (beam.kind === 'sigma' && !beam.shape) return sigmaClaw(side, profile, beam, color)
+    if (beam.kind === 'sigma' && !beam.shape) return sigmaClaw(side, profile, beam, color, claw)
     const e = 0.005
-    const H = m(VISUAL.connectorHeight)
-    // la garra se ubica por la matriz de la columna, no por la viga: con la viga a un múltiplo de 75, las
-    // uñas (a 55, 130 y 205 del tope de la garra) caen en las ranuras si el tope queda 26 arriba del tope
-    // de la viga (uñas a 29, 104 y 179 bajo la viga), sea cual sea el alto de la viga.
-    // Tope: la misma, corrida dos ranuras para arriba, así sube desde la viga y frena el pallet.
-    const top = m(CLAW_ABOVE_BEAM + (claw === 'tope' ? 150 : 0))
+    const fr = clawFrame(beam.height, claw)
+    const H = m(fr.H), top = m(fr.top)
     const y0 = top - H
     const width = m(profile.faceWidth) / 2 - m(VISUAL.holes.grooveHalfBase) - 0.002 + e
     const bd = m(beam.depth)
@@ -153,9 +158,10 @@ export function connectorGeometry(side: 1 | -1, profile: UprightProfile, beam: B
     ]
     const xc = side * (m(profile.faceWidth) / 2 - m(VISUAL.holes.frontColumnFromEdge))
     // la uña, enganchada: apoya en el borde de abajo de la ranura (la ranura mide 30; la uña, 11)
-    for (const dy of [0.055, 0.13, 0.205])
-      parts.push(paint(box([xc, top - dy - 0.0095, e + 0.0004], [0.013, 0.011, 0.001]), COLORS.dark))
-    parts.push(paint(hexNut([xc, top - 0.0925, e + 0.003], 0.007, 0.006, 'z'), COLORS.galvanized))
+    for (const y of fr.hooks) parts.push(paint(box([xc, m(y) - 0.0095, e + 0.0004], [0.013, 0.011, 0.001]), COLORS.dark))
+    // el bulón de seguridad, entre las dos uñas de arriba
+    const nutY = fr.hooks.length > 1 ? (fr.hooks[0] + fr.hooks[1]) / 2 : fr.hooks[0] - 37.5
+    parts.push(paint(hexNut([xc, m(nutY), e + 0.003], 0.007, 0.006, 'z'), COLORS.galvanized))
     return merge(parts)
   })
 }
@@ -166,15 +172,16 @@ export function connectorGeometry(side: 1 | -1, profile: UprightProfile, beam: B
  * redondos (el de arriba lleva la traba de seguridad); el costado de 62 va contra el lateral de la
  * columna y ahí se suelda la viga. Chapa de 2,5 o 3,2 mm.
  */
-function sigmaClaw(side: 1 | -1, profile: UprightProfile, _beam: BeamProfile, color: string) {
-  const H = 220, t = 3.2, lat = 62
-  // ubicada por la matriz (ver connectorGeometry): el tope de la garra 26 arriba del tope de la viga
-  const top = CLAW_ABOVE_BEAM, bottom = top - H
+function sigmaClaw(side: 1 | -1, profile: UprightProfile, beam: BeamProfile, color: string, claw: 'normal' | 'tope') {
+  const t = 3.2, lat = 62
+  // centrada en la viga, con las uñas en las filas de la matriz (ver clawFrame)
+  const { H, top, bottom, hooks } = clawFrame(beam.height, claw)
   // la cara de adelante: 50 según el plano, sea cual sea la columna (en la T-90 y la T-110 pasa por encima del
   // pliegue del medio, que va hundido; Gabi: con menos «le faltan milímetros»)
   const wF = 50
   const xc = profile.faceWidth / 2 - VISUAL.holes.frontColumnFromEdge
-  const hooks = [55, 130, 205].map((d) => top - d), pins = [35, 110].map((d) => top - d)
+  // los agujeros redondos, 20 arriba de las dos primeras uñas (el de arriba lleva la traba de seguridad)
+  const pins = hooks.slice(0, 2).map((y) => y + 20).filter((y) => y + 4 <= top - 3)
   const face = new THREE.Shape([[-t, bottom], [wF, bottom], [wF, top], [-t, top]].map(([x, y]) => new THREE.Vector2(m(x), m(y))))
   // las ventanas de las uñas (la uña se dobla para atrás desde el borde de abajo de la ventana, entra en la
   // ranura y queda enganchada apoyando en el borde de abajo de la ranura, a 15 del centro) y los agujeros de Ø8
@@ -198,10 +205,12 @@ function sigmaClaw(side: 1 | -1, profile: UprightProfile, _beam: BeamProfile, co
     parts.push(paint(g, color))
   }
   // la traba de seguridad en el agujero de arriba: el pasador con su cabeza
-  const pin = new THREE.CylinderGeometry(m(3.5), m(3.5), m(22), 10); pin.rotateX(Math.PI / 2); pin.translate(side * m(xc), m(pins[0]), -m(6))
-  parts.push(paint(pin, COLORS.galvanized))
-  const head = new THREE.CylinderGeometry(m(6), m(6), m(2.5), 14); head.rotateX(Math.PI / 2); head.translate(side * m(xc), m(pins[0]), m(t + 1.25))
-  parts.push(paint(head, COLORS.galvanized))
+  if (pins.length) {
+    const pin = new THREE.CylinderGeometry(m(3.5), m(3.5), m(22), 10); pin.rotateX(Math.PI / 2); pin.translate(side * m(xc), m(pins[0]), -m(6))
+    parts.push(paint(pin, COLORS.galvanized))
+    const head = new THREE.CylinderGeometry(m(6), m(6), m(2.5), 14); head.rotateX(Math.PI / 2); head.translate(side * m(xc), m(pins[0]), m(t + 1.25))
+    parts.push(paint(head, COLORS.galvanized))
+  }
   return merge(parts.map((g) => { g.deleteAttribute('uv'); return g.index ? g.toNonIndexed() : g }))
 }
 
