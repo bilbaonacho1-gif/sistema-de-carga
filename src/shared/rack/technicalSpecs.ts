@@ -218,7 +218,8 @@ export const VISUAL = {
     grooveDepth: 10,
     /** La primera fila de ranuras: así las uñas de la garra (a 29 del tope de la viga) caen en una ranura con la viga a un múltiplo de 75. */
     startAt: 121,
-    endMargin: 50,
+    /** Hasta dónde llegan las ranuras: la última fila queda a 29 del tope (las columnas van de a 75, y 75k + 46 = 75(k+1) − 29). */
+    endMargin: 29,
   },
   /** La garra (plano «Vigas sigma y garras»): 220 de alto, con tres uñas cada 75. */
   connectorHeight: 220,
@@ -227,15 +228,15 @@ export const VISUAL = {
   /** Protectores en V y en U (planos «Protector» y «Protector U»): 300 de alto, chapa de 4,75 (3/16"). */
   protector: { height: 300, thickness: 4.75 },
   brace: { width: 50, thickness: 30 },
-  /** Guardarraíl de cabecera (plano «Guardarrails de 1000 y 2300»): 300 de alto, baranda en C de 150; offset = del eje del pórtico al lado de las pestañas. */
-  guardrail: { height: 300, railHeight: 150, offset: 150 },
+  /** Guardarraíl de cabecera (plano «Guardarrails de 1000 y 2300»): 300 de alto, baranda en C de 150; gap = de la cara de afuera del parante al lado de las pestañas (va arrimado a la columna). */
+  guardrail: { height: 300, railHeight: 150, gap: 5 },
   sign: { width: 300, height: 200, elevation: 1500 },
   deck: { thickness: 25 },
   post: { side: 90, height: 600, plate: 160 },
   lowProtector: { height: 220 },
   rowSign: { width: 300, height: 300, elevation: 2200 },
   floorGuide: { height: 100, offset: 300 },
-  arch: { height: 450, tube: 60, offset: 250 },
+  arch: { height: 450, tube: 60, gap: 20 },
 } as const
 
 export const DEFAULT_CONFIGURATION: RackConfiguration = {

@@ -112,9 +112,12 @@ export function endTieGeometry(profile: UprightProfile, color: string, side: 1 |
  * Guardarraíl de cabecera: `side` = hacia qué lado del pórtico queda (-1 el de la izquierda, +1 el de la
  * derecha); `gapMm` = separación del par espalda con espalda (null = fila simple: el de 1000).
  */
-export function guardrailGeometry(depthMm: number, gapMm: number | null, side: 1 | -1, color: string) {
-  return cached(store, `guard-${depthMm}-${gapMm ?? 's'}-${side}-${color}`, () => {
-    const { height: H, railHeight: RH, offset } = VISUAL.guardrail
+export function guardrailGeometry(depthMm: number, gapMm: number | null, side: 1 | -1, color: string, faceWidthMm: number) {
+  return cached(store, `guard-${depthMm}-${gapMm ?? 's'}-${side}-${color}-${faceWidthMm}`, () => {
+    const { height: H, railHeight: RH, gap } = VISUAL.guardrail
+    // arrimado a la columna: la pestaña arranca a `gap` de la cara de afuera del parante (Gabi: los postes
+    // tienen que quedar agarrando las columnas, no a 30 cm)
+    const offset = faceWidthMm / 2 + gap
     const x = (v: number) => side * (offset + v)
     const pt = (v: number, z: number): P => [x(v), z]
     const T = 6, sheet = 2.5

@@ -185,7 +185,7 @@ function Frame({ frame, row, structure, isNew, delay }: {
   // guardarraíl de cabecera: uno por bloque (el par espalda con espalda comparte uno)
   const guard = acc.guardrails && isEnd && row.facing === 1
   const guardDepth = D + (pairedBehind ? D + gap : 0)
-  const gOff = m(VISUAL.arch.offset) * (frame.index === 0 ? -1 : 1)
+  const gOff = m(upright.faceWidth / 2 + VISUAL.arch.tube / 2 + VISUAL.arch.gap) * (frame.index === 0 ? -1 : 1)
   // en el plano del depósito, con el rack visto solo, los parantes se tocan para editarlos
   const pc = useContext(RackPickContext)
   // en el módulo (sin plano): tocar un parante o sus riendas elige la estructura, para editarla a la derecha
@@ -239,7 +239,7 @@ function Frame({ frame, row, structure, isNew, delay }: {
         </group>
       )}
       {guard && (acc.guardrailType === 'arco' ? <ArchGuard x={gOff} depth={guardDepth} material={guardMat} />
-        : <mesh geometry={guardrailGeometry(config.depth, pairedBehind ? gapMm : null, frame.index === 0 ? -1 : 1, paintHex(acc.protectorColor))} material={MATERIALS.painted} castShadow />)}
+        : <mesh geometry={guardrailGeometry(config.depth, pairedBehind ? gapMm : null, frame.index === 0 ? -1 : 1, paintHex(acc.protectorColor), upright.faceWidth)} material={MATERIALS.painted} castShadow />)}
     </Animated>
   )
 }
