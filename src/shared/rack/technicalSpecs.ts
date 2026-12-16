@@ -228,8 +228,8 @@ export const VISUAL = {
   /** Protectores en V y en U (planos «Protector» y «Protector U»): 300 de alto, chapa de 4,75 (3/16"). */
   protector: { height: 300, thickness: 4.75 },
   brace: { width: 50, thickness: 30 },
-  /** Guardarraíl de cabecera (plano «Guardarrails de 1000 y 2300»): 300 de alto, baranda en C de 150; gap = de la cara de afuera del parante al lado de las pestañas (va arrimado a la columna). */
-  guardrail: { height: 300, railHeight: 150, gap: 5 },
+  /** Guardarraíl de cabecera (plano «Guardarrails de 1000 y 2300»): 300 de alto, baranda en C de 150; la baranda va abulonada a los protectores en V de las columnas de la cabecera. */
+  guardrail: { height: 300, railHeight: 150 },
   sign: { width: 300, height: 200, elevation: 1500 },
   deck: { thickness: 25 },
   post: { side: 90, height: 600, plate: 160 },

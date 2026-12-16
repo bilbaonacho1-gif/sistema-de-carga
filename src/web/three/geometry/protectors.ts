@@ -37,10 +37,17 @@ export function anchor(x: number, z: number, t: number) {
   ]
 }
 
+/** Medidas del protector en V (mm, desde el eje de la columna): el costado va por afuera de la base
+ *  (60 más ancha que la cara), 130 hacia atrás desde 15 delante de la cara; la punta, 65 más adelante. */
+export function protectorVDims(profile: UprightProfile) {
+  const xi = (profile.faceWidth + 60) / 2 + 5, zF = 15, back = 130, tip = 65, flange = 50
+  return { xi, zF, back, tip, flange, outer: xi + T, flangeOuter: xi + T + flange }
+}
+
 /** El protector en V: rodea la columna y la base (el ancho va según la pata). */
 export function protectorV(profile: UprightProfile, color: string) {
   // por afuera de la base de la columna (que es 60 más ancha que la cara), y delante de sus bulones
-  const xi = (profile.faceWidth + 60) / 2 + 5, zF = 15, back = 130, tip = 65, flange = 50
+  const { xi, zF, back, tip, flange } = protectorVDims(profile)
   const parts: THREE.BufferGeometry[] = []
   parts.push(paint(rise(sheetOutline([[-xi, zF - back], [-xi, zF], [0, zF + tip], [xi, zF], [xi, zF - back]], T), H), color))
   for (const s of [-1, 1]) {

@@ -161,8 +161,8 @@ function Frame({ frame, row, structure, isNew, delay }: {
   const plateGeo = det ? detailedBaseGeometry(det, upright) : basePlateGeometry(upright)
   const last = row.frames.length - 1
   const isEnd = frame.index === 0 || frame.index === last
-  // la defensa de cabecera reemplaza al protector del pórtico de punta
-  const hasProtector = !(acc.guardrails && isEnd) && (acc.protectors === 'all' || (acc.protectors === 'ends' && isEnd))
+  // el guardarraíl de cabecera ya trae el protector en V de cada columna del pórtico de punta
+  const hasProtector = !(acc.guardrails && acc.guardrailType !== 'arco' && isEnd) && (acc.protectors === 'all' || (acc.protectors === 'ends' && isEnd))
   const { backToBack, aisleWidth } = config.layout
   const pairedBehind = backToBack && row.facing === 1 && row.index + 1 < structure.rows.length
   // conector entre racks: su largo es la separación del par, y va a las alturas elegidas (o a 35 % y 70 %)
@@ -239,7 +239,7 @@ function Frame({ frame, row, structure, isNew, delay }: {
         </group>
       )}
       {guard && (acc.guardrailType === 'arco' ? <ArchGuard x={gOff} depth={guardDepth} material={guardMat} />
-        : <mesh geometry={guardrailGeometry(config.depth, pairedBehind ? gapMm : null, frame.index === 0 ? -1 : 1, paintHex(acc.protectorColor), upright.faceWidth)} material={MATERIALS.painted} castShadow />)}
+        : <mesh geometry={guardrailGeometry(config.depth, pairedBehind ? gapMm : null, frame.index === 0 ? -1 : 1, paintHex(acc.protectorColor), upright)} material={MATERIALS.painted} castShadow />)}
     </Animated>
   )
 }
