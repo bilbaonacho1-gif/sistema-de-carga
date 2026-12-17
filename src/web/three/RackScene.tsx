@@ -7,6 +7,7 @@ import type { CameraView } from './types'
 import { CameraRig, structureBounds } from './CameraRig'
 import { Dimensions } from './Dimensions'
 import { LabelProjector, sceneLabels } from './labels'
+import { photoWithLabels } from './photo'
 import { m } from './materials'
 import { BeamDragContext, BoxPickContext, RackModel, ShowLoadContext, ShowNotesContext, ShowWeightsContext, SupportDragContext } from './RackModel'
 import { DroneControls, type DroneBridge } from './DroneControls'
@@ -122,11 +123,15 @@ function KeyLight({ structure }: { structure: RackStructure }) {
   return <directionalLight ref={light} intensity={1.6} castShadow shadow-bias={-0.0004} shadow-normalBias={0.02} />
 }
 
-/** Baja la vista tal como está: un cuadro recién dibujado, en JPG. */
+/** Baja la vista tal como está: un cuadro recién dibujado, en JPG, con los rótulos (las cotas) que flotan encima. */
 function SnapBridge({ snapRef }: { snapRef: MutableRefObject<(() => string) | null> }) {
   const gl = useThree((s) => s.gl), scene = useThree((s) => s.scene), camera = useThree((s) => s.camera)
   useEffect(() => {
-    snapRef.current = () => { gl.render(scene, camera); return gl.domElement.toDataURL('image/jpeg', 0.92) }
+    snapRef.current = () => {
+      gl.render(scene, camera)
+      const layer = gl.domElement.closest('.designer__view')?.querySelector<HTMLElement>('.label-layer')
+      return photoWithLabels(gl.domElement, layer)
+    }
     return () => { snapRef.current = null }
   }, [gl, scene, camera, snapRef])
   return null
