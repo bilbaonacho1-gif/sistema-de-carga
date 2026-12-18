@@ -1064,7 +1064,8 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
   )
 }
 
-const BRACE_MAT = new THREE.MeshStandardMaterial({ color: '#c8102e', metalness: 0.25, roughness: 0.55 })
+// el arriostre superior es un perfil galvanizado (un C de 100 × 50, de 3 a 6 m), no el conector rojo
+const BRACE_MAT = new THREE.MeshStandardMaterial({ color: '#c3c8cd', metalness: 0.75, roughness: 0.38 })
 const BRACE_SEL = new THREE.MeshStandardMaterial({ color: '#f2c200', metalness: 0.2, roughness: 0.5, emissive: '#f2c200', emissiveIntensity: 0.25 })
 const BRACE_HIT = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
 /** Arriostres sobre el pasillo: un perfil arriba de todo, de la columna de un rack a la del de enfrente. Se tocan para elegirlos. */
@@ -1079,8 +1080,15 @@ function Braces({ plan, racks, size }: { plan: Plan; racks: PlacedRack[]; size: 
     const sel = isPicked(selection, 'brace', l.brace.id)
     return (
       <group key={l.brace.id} position={mid} quaternion={q}>
-        <mesh material={sel ? BRACE_SEL : BRACE_MAT} castShadow raycast={() => null}>
-          <boxGeometry args={[a.distanceTo(b) + 0.1, 0.1, 0.06]} />
+        {/* perfil C: alma vertical y dos alas, abierto hacia un costado */}
+        <mesh material={sel ? BRACE_SEL : BRACE_MAT} castShadow raycast={() => null} position={[0, 0, -0.023]}>
+          <boxGeometry args={[a.distanceTo(b) + 0.1, 0.1, 0.004]} />
+        </mesh>
+        <mesh material={sel ? BRACE_SEL : BRACE_MAT} castShadow raycast={() => null} position={[0, 0.048, 0]}>
+          <boxGeometry args={[a.distanceTo(b) + 0.1, 0.004, 0.05]} />
+        </mesh>
+        <mesh material={sel ? BRACE_SEL : BRACE_MAT} castShadow raycast={() => null} position={[0, -0.048, 0]}>
+          <boxGeometry args={[a.distanceTo(b) + 0.1, 0.004, 0.05]} />
         </mesh>
         {/* más gruesa e invisible: para tocarlo fácil */}
         <mesh material={BRACE_HIT} {...drag({ kind: 'brace', id: l.brace.id })}>
