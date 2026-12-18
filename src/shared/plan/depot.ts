@@ -45,19 +45,26 @@ export interface Depot {
   braces: number[]
 }
 
-/** Los arriostres superiores en la lista de materiales: uno por largo (redondeado a 5 cm), aparte los que van a la pared. */
-function braceMaterials(list: { length: number; name?: string; toWall?: boolean }[]): MaterialLine[] {
-  const by = new Map<string, { len: number; name: string; qty: number; toWall: boolean }>()
+/** Los arriostres superiores en la lista de materiales: uno por largo (redondeado a 5 cm), aparte los que van a la pared y los que van a una columna del edificio. */
+type BraceKind = 'pasillo' | 'pared' | 'columna'
+const BRACE_KIND: Record<BraceKind, { name: string; code: string; detail: string }> = {
+  pasillo: { name: 'Arriostre superior sobre el pasillo', code: 'PASILLO', detail: 'une las columnas de dos racks enfrentados sobre el pasillo' },
+  pared: { name: 'Arriostre superior a la pared', code: 'PARED', detail: 'de la columna de un rack a la pared, cruzando el pasillo' },
+  columna: { name: 'Arriostre superior a la columna', code: 'COLUMNA', detail: 'de la columna de un rack a una columna del edificio, cruzando el pasillo' },
+}
+function braceMaterials(list: { length: number; name?: string; toWall?: boolean; toColumn?: boolean }[]): MaterialLine[] {
+  const by = new Map<string, { len: number; name: string; qty: number; kind: BraceKind }>()
   for (const b of list) {
-    const len = Math.ceil(b.length / 50) * 50, name = b.name?.trim() || (b.toWall ? 'Arriostre superior a la pared' : 'Arriostre superior sobre el pasillo')
-    const k = `${len}|${name}|${b.toWall ? 'p' : 'r'}`
-    const g = by.get(k) ?? { len, name, qty: 0, toWall: !!b.toWall }
+    const kind: BraceKind = b.toWall ? 'pared' : b.toColumn ? 'columna' : 'pasillo'
+    const len = Math.ceil(b.length / 50) * 50, name = b.name?.trim() || BRACE_KIND[kind].name
+    const k = `${len}|${name}|${kind}`
+    const g = by.get(k) ?? { len, name, qty: 0, kind }
     g.qty++
     by.set(k, g)
   }
   return [...by.values()].sort((a, b) => a.len - b.len || a.name.localeCompare(b.name)).map((g) => ({
-    code: `ARRIOSTRE-${g.toWall ? 'PARED' : 'PASILLO'}-${g.len}-${g.name.toUpperCase().replace(/[^A-Z0-9]+/g, '-')}`, group: 'Estructura', qty: g.qty, name: g.name,
-    detail: `${metros(g.len)} de largo · ${g.toWall ? 'de la columna de un rack a la pared, cruzando el pasillo' : 'une las columnas de dos racks enfrentados sobre el pasillo'}`,
+    code: `ARRIOSTRE-${BRACE_KIND[g.kind].code}-${g.len}-${g.name.toUpperCase().replace(/[^A-Z0-9]+/g, '-')}`, group: 'Estructura', qty: g.qty, name: g.name,
+    detail: `${metros(g.len)} de largo · ${BRACE_KIND[g.kind].detail}`,
   }))
 }
 
@@ -193,7 +200,7 @@ export function buildDepot(plan: Plan, config: RackConfiguration, options: Layou
   // los conectores entre racks, en cada par espalda con espalda. Cada rack puede pedirlos, sacarlos o corregir la cantidad desde la barrita.
   const wallTies = racks.reduce((n, r) => n + wallTieQty(plan, r.placement, r.structure).qty, 0)
   const spacers = racks.reduce((n, r) => n + spacerQty(r.placement, r.structure).qty, 0)
-  const braceList = plan.racks ? braceLines(plan, racks, size).map((b) => ({ length: b.length, name: b.brace.name, toWall: b.toWall })) : []
+  const braceList = plan.racks ? braceLines(plan, racks, size).map((b) => ({ length: b.length, name: b.brace.name, toWall: b.toWall, toColumn: b.toColumn })) : []
   // la línea del conector a pared sale del rack de muestra, por si ningún módulo lo tiene y algún rack lo pidió
   const wallLine = sample.materials.find((l) => l.code === 'CONEC-PARED') ?? calculateRackStructure({ ...sample.config, accessories: { ...sample.config.accessories, wallTies: true } }).materials.find((l) => l.code === 'CONEC-PARED')
   const materials = mergeMaterials([...racks.map((r) => r.structure.materials), braceMaterials(braceList), wallTies > 0 && wallLine ? [{ ...wallLine, qty: 0 }] : []])

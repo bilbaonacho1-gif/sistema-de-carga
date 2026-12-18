@@ -304,15 +304,22 @@ export interface Plan {
 export interface BraceRackEnd { rack: string; frame: number }
 /** Una punta de arriostre en la pared: de qué lado del rack `a` está la pared (+1 hacia abajo/derecha del plano, −1 hacia arriba/izquierda). */
 export interface BraceWallEnd { wall: -1 | 1 }
-export const isWallEnd = (e: BraceRackEnd | BraceWallEnd): e is BraceWallEnd => 'wall' in e
+/** Una punta de arriostre en una columna del edificio: cuál, y de qué lado del rack `a` está. */
+export interface BraceColumnEnd { column: string; side: -1 | 1 }
+/** La punta de enfrente de un arriostre: otro rack, la pared o una columna del edificio. */
+export type BraceFarEnd = BraceRackEnd | BraceWallEnd | BraceColumnEnd
+export const isWallEnd = (e: BraceFarEnd): e is BraceWallEnd => 'wall' in e
+export const isColumnEnd = (e: BraceFarEnd): e is BraceColumnEnd => 'column' in e
+export const isRackEnd = (e: BraceFarEnd): e is BraceRackEnd => 'rack' in e
 
 /**
  * Un arriostre superior: de la columna de un pórtico (rack y número de pórtico, de 0) a la del rack de
- * enfrente cruzando el pasillo, o a la pared (del contorno o un tabique) si el pasillo da contra una pared.
+ * enfrente cruzando el pasillo, a la pared (del contorno o un tabique) si el pasillo da contra una pared,
+ * o a una columna del edificio que tenga enfrente.
  */
 export interface PlanBrace {
-  id: string; a: BraceRackEnd; b: BraceRackEnd | BraceWallEnd
-  /** Cómo se llama en la lista de materiales (perfil o caño). Sin esto, "Arriostre superior sobre el pasillo" (o "a la pared"). */
+  id: string; a: BraceRackEnd; b: BraceFarEnd
+  /** Cómo se llama en la lista de materiales (perfil o caño). Sin esto, "Arriostre superior sobre el pasillo" (o "a la pared" / "a la columna"). */
   name?: string
 }
 

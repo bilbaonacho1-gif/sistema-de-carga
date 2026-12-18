@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { braceEnds, braceTargets, braceWallTarget } from './braces'
+import { braceColumnTarget, braceEnds, braceTargets, braceWallTarget } from './braces'
 import { buildDepot, placementStructure } from './depot'
-import { setColumnHeight } from './edit'
+import { removeItem, setColumnHeight } from './edit'
 import { rectanglePlan } from './geometry'
 import { DEFAULT_LAYOUT } from './layout'
 import { fitPlacement } from './racks'
@@ -119,5 +119,47 @@ describe('arriostre a la pared (cuando el pasillo da contra una pared)', () => {
     // si el rack se aleja de la pared (más de 8 m), el arriostre deja de valer
     const moved = { ...one.plan, racks: [{ ...a, y: 12_000 }] }
     expect(braceEnds(moved, moved.racks, one.plan.braces![0], size)).toBeNull()
+  })
+})
+
+describe('arriostre a una columna del edificio', () => {
+  // un rack con una columna del edificio a 2 m de su frente, derecho al pórtico 2; más allá, otro rack
+  const a = rack('a', 2000), b = rack('b', 2000 + 1100 + 6000)
+  const col = { id: 'c', x: 2000 + 2 * 2800, y: 2000 + 1100 + 2000 + 200, shape: 'rect' as const, w: 400, d: 400 }
+  const plan: Plan = { ...rectanglePlan(40_000, 20_000), racks: [a, b], columns: [col] }
+  it('encuentra la columna de enfrente y mide hasta su cara', () => {
+    expect(braceColumnTarget(plan, [a, b], 'a', 2, size, 1)).toEqual({ column: 'c', gap: 2000, side: 1 })
+    // a otro pórtico la columna no le queda enfrente
+    expect(braceColumnTarget(plan, [a, b], 'a', 0, size, 1)).toBeNull()
+    // del otro lado no hay
+    expect(braceColumnTarget(plan, [a, b], 'a', 2, size, -1)).toBeNull()
+  })
+  it('gana sobre el rack de enfrente si está más cerca, sube sólo este pórtico y suma aparte en materiales', async () => {
+    const { toggleBraceAt } = await import('./braces')
+    const at = { x: 2000 + 2 * 2800 + 50, y: 2000 + 1000 }
+    const one = toggleBraceAt(plan, size, at, () => 7600, 'x')
+    expect(one.result).toBe('added')
+    expect(one.toColumn).toBe(true)
+    expect(one.plan.braces).toEqual([{ id: 'x', a: { rack: 'a', frame: 2 }, b: { column: 'c', side: 1 } }])
+    expect(one.plan.racks!.find((r) => r.id === 'a')!.frameHeights).toEqual({ 2: 7900 })
+    expect(one.plan.racks!.find((r) => r.id === 'b')!.frameHeights).toBeUndefined()
+    const e = braceEnds(one.plan, one.plan.racks!, one.plan.braces![0], size)!
+    expect(e.a.y).toBe(3100)
+    expect(e.b.y).toBe(5100)
+    expect(e.length).toBe(2000)
+    // (con el ancho de módulo de este test, para que el pórtico 2 le quede derecho a la columna)
+    const depot = buildDepot(one.plan, { ...DEFAULT_CONFIGURATION, depth: 1100, width: 2700 }, DEFAULT_LAYOUT)
+    expect(depot.braces).toEqual([2000])
+    const line = depot.materials.find((l) => l.code.startsWith('ARRIOSTRE-COLUMNA'))
+    expect(line?.qty).toBe(1)
+    expect(line?.name).toBe('Arriostre superior a la columna')
+    // tocando de nuevo se saca y la columna del rack vuelve
+    const two = toggleBraceAt(one.plan, size, at, () => 7600, 'y')
+    expect(two.result).toBe('removed')
+    expect(two.plan.racks![0].frameHeights).toBeUndefined()
+    // si se borra la columna del edificio, el arriostre se va con ella y la columna del rack baja
+    const gone = removeItem(one.plan, 'column', 'c')
+    expect(gone.braces ?? []).toEqual([])
+    expect(gone.racks![0].frameHeights).toBeUndefined()
   })
 })
