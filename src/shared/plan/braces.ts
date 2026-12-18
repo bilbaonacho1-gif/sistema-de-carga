@@ -162,6 +162,37 @@ export function addBrace(plan: Plan, a: BraceRackEnd, b: BraceFarEnd, loadTop: (
   return { ...plan, racks, braces: [...(plan.braces ?? []), { id, a, b }] }
 }
 
+/** De qué lado del rack `r` está el rack `o` (1 = del lado de su frente, -1 = del lado de su espalda). */
+const rackSide = (r: RackPlacement, o: RackPlacement): -1 | 1 => (acrossOf(o) >= acrossOf(r) + r.depth ? 1 : -1)
+
+/** Si en el pórtico `frame` del rack `r` ya hay un arriostre hacia el lado `side` (a un rack, a la pared o a una columna). */
+function hasBraceAt(plan: Plan, racks: RackPlacement[], r: RackPlacement, frame: number, side: -1 | 1): boolean {
+  const sideOf = (other: string) => { const o = racks.find((q) => q.id === other); return o ? rackSide(r, o) : 0 }
+  return (plan.braces ?? []).some((b) => (b.a.rack === r.id && b.a.frame === frame && (isWallEnd(b.b) ? b.b.wall === side : isColumnEnd(b.b) ? b.b.side === side : sideOf(b.b.rack) === side))
+    || (isRackEnd(b.b) && b.b.rack === r.id && b.b.frame === frame && sideOf(b.a.rack) === side))
+}
+
+/**
+ * Reparte arriostres a lo largo del pasillo, como se hace en obra: desde el pórtico `frame` del rack `id`,
+ * uno cada `every` pórticos hacia los dos lados hasta las puntas de la fila, cada uno hasta el rack de
+ * enfrente del lado `side`. Los pórticos que ya tienen arriostre de ese lado, o que no tienen rack
+ * enfrente, se saltean. `plan` tiene que tener los racks fijos (freezeRacks). Devuelve cuántos puso.
+ */
+export function spreadBraces(plan: Plan, size: RackModuleSize, id: string, frame: number, side: -1 | 1, every: number, loadTop: (id: string) => number, newId: () => string): { plan: Plan; added: number } {
+  const racks = plan.racks ?? []
+  const r = racks.find((x) => x.id === id)
+  if (!r || every < 1) return { plan, added: 0 }
+  let added = 0
+  for (let f = frame % every; f <= r.modules; f += every) {
+    if (hasBraceAt(plan, racks, r, f, side)) continue
+    const t = braceTargets(racks, id, f, size).find((x) => x.side === side)
+    if (!t) continue
+    plan = addBrace(plan, { rack: id, frame: f }, { rack: t.rack, frame: t.frame }, loadTop, newId())
+    added++
+  }
+  return { plan, added }
+}
+
 /**
  * Herramienta "Arriostre": se toca un rack del lado del pasillo, a la altura del pórtico. Se pone un
  * arriostre desde el pórtico más cercano hasta el rack de enfrente de ese lado (o hasta una columna del
@@ -178,8 +209,8 @@ export function toggleBraceAt(plan: Plan, size: RackModuleSize, at: PlanPoint, l
   const centers = frameCenters(r, size).map((c) => c + startOf(r))
   const frame = centers.reduce((k, c, i) => (Math.abs(c - along) < Math.abs(centers[k] - along) ? i : k), 0)
   const side: 1 | -1 = across >= acrossOf(r) + r.depth / 2 ? 1 : -1
-  const sideOf = (other: string) => { const o = racks.find((q) => q.id === other); return o && acrossOf(o) >= acrossOf(r) + r.depth ? 1 : -1 }
-  // si en ese pórtico ya hay un arriostre hacia ese lado (a un rack o a la pared), se saca
+  const sideOf = (other: string) => { const o = racks.find((q) => q.id === other); return o ? rackSide(r, o) : 0 }
+  // si en ese pórtico ya hay un arriostre hacia ese lado (a un rack, a la pared o a una columna), se saca
   const here = (plan.braces ?? []).find((b) => (b.a.rack === r.id && b.a.frame === frame && (isWallEnd(b.b) ? b.b.wall === side : isColumnEnd(b.b) ? b.b.side === side : sideOf(b.b.rack) === side))
     || (isRackEnd(b.b) && b.b.rack === r.id && b.b.frame === frame && sideOf(b.a.rack) === side))
   if (here) return { plan: dropBraces(plan, [here.id]), result: 'removed' }

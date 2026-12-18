@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { braceColumnTarget, braceEnds, braceTargets, braceWallTarget } from './braces'
+import { braceColumnTarget, braceEnds, braceTargets, braceWallTarget, spreadBraces } from './braces'
 import { buildDepot, placementStructure } from './depot'
 import { removeItem, setColumnHeight } from './edit'
 import { rectanglePlan } from './geometry'
@@ -161,5 +161,24 @@ describe('arriostre a una columna del edificio', () => {
     const gone = removeItem(one.plan, 'column', 'c')
     expect(gone.braces ?? []).toEqual([])
     expect(gone.racks![0].frameHeights).toBeUndefined()
+  })
+})
+
+describe('repartir arriostres cada N pórticos a lo largo del pasillo', () => {
+  // dos filas de 14 módulos enfrentadas, pasillo de 3 m
+  const a = rack('a', 2000, 2000, 14), b = rack('b', 2000 + 1100 + 3000, 2000, 14)
+  const plan: Plan = { ...rectanglePlan(60_000, 20_000), racks: [a, b] }
+  let n = 0
+  const id = () => `s${n++}`
+  it('pone uno cada 5 desde el pórtico elegido hacia los dos lados, hasta las puntas', () => {
+    const res = spreadBraces(plan, size, 'a', 7, 1, 5, () => 7600, id)
+    // pórticos 2, 7, 12 (de 0 a 14)
+    expect(res.added).toBe(3)
+    expect(res.plan.braces!.map((x) => [x.a.frame, (x.b as { frame: number }).frame])).toEqual([[2, 2], [7, 7], [12, 12]])
+    expect(res.plan.racks!.find((r) => r.id === 'a')!.frameHeights).toEqual({ 2: 7900, 7: 7900, 12: 7900 })
+    // repetir no duplica
+    expect(spreadBraces(res.plan, size, 'a', 7, 1, 5, () => 7600, id).added).toBe(0)
+    // del otro lado no hay rack: no pone nada
+    expect(spreadBraces(plan, size, 'a', 7, -1, 5, () => 7600, id).added).toBe(0)
   })
 })

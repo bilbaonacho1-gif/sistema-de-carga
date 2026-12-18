@@ -10,7 +10,7 @@ import { AlertTriangle, Focus, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { placementStructure } from '../../shared/plan/depot'
 import { wallTieStatus } from '../../shared/plan/wallTies'
-import { addBrace, braceColumnTarget, braceHeightFor, braceTargets, braceWallTarget } from '../../shared/plan/braces'
+import { addBrace, braceColumnTarget, braceHeightFor, braceTargets, braceWallTarget, spreadBraces } from '../../shared/plan/braces'
 import { dropBraces, newId } from '../../shared/plan/edit'
 import { freezeRacks, guarded, mapRacks, moduleTypeAt, rackSelection, removeRackModule, setModuleType } from '../../shared/plan/racks'
 import { moduleColor, moduleList } from '../../shared/rack/modules'
@@ -111,6 +111,17 @@ function BraceControls({ r, frame, top, loadTop, rackLayer }: { r: RackPlacement
     (id) => rackLayer.tops?.[id] ?? loadTop, newId('ar')))
   const names = rackNames(rackLayer.racks)
   const remove = (id: string) => commit((p) => dropBraces(p, [id]))
+  // en obra no va uno por pórtico: se reparten cada 3, 4 o 5 pórticos a lo largo del pasillo (más seguido cuanto más alto el rack)
+  const [every, setEvery] = useState(5)
+  const [spreadNote, setSpreadNote] = useState<string | null>(null)
+  const spread = (side: -1 | 1, who: string) => commit((p) => {
+    const res = spreadBraces(freezeRacks(p, rackLayer.racks), rackLayer.size, r.id, frame, side, every, (id) => rackLayer.tops?.[id] ?? loadTop, () => newId('ar'))
+    setSpreadNote(res.added ? `Se pusieron ${res.added} arriostre${res.added === 1 ? '' : 's'} hasta ${who}, uno cada ${every} pórticos.` : `No había dónde poner más arriostres hasta ${who}: los pórticos cada ${every} ya tienen el suyo.`)
+    return res.plan
+  })
+  const fila = (id: string) => (names.get(id) ? `la fila ${names.get(id)}` : 'el rack de enfrente')
+  // el reparto se ofrece cuando hay rack enfrente (con o sin arriostre ya en este pórtico) y la fila tiene más pórticos que el paso
+  const spreadTargets = r.modules >= every ? braceTargets(rackLayer.racks, r.id, frame, rackLayer.size) : []
   const any = mine.length > 0 || targets.length > 0 || columns.length > 0 || walls.length > 0
   return (
     <div className="brace-ctl">
@@ -136,6 +147,22 @@ function BraceControls({ r, frame, top, loadTop, rackLayer }: { r: RackPlacement
           + Poner arriostre hasta la pared · a {metros(w.gap)}
         </button>
       ))}
+      {spreadTargets.length > 0 && (
+        <div className="brace-ctl__spread">
+          <label className="brace-ctl__every">Repartir uno cada
+            <select value={every} onChange={(e) => setEvery(Number(e.target.value))} aria-label="Cada cuántos pórticos va un arriostre">
+              {[3, 4, 5, 6].map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+            pórticos
+          </label>
+          {spreadTargets.map((t) => (
+            <button key={`spread-${t.rack}`} type="button" className="rack-part__del" onClick={() => spread(t.side, fila(t.rack))}>
+              + Repartir hasta {fila(t.rack)} · cada {every} pórticos, desde este hasta las puntas
+            </button>
+          ))}
+          {spreadNote && <p className="muted small">{spreadNote}</p>}
+        </div>
+      )}
       {!any && <p className="muted small">No hay un rack enfrente, ni una columna del edificio, ni una pared (a menos de 8 m) a la altura de este pórtico.</p>}
       {any && (top <= loadTop
         ? <p className="rack-editor__issue"><AlertTriangle size={14} aria-hidden /> El arriostre va arriba de la columna ({metros(top)}) y la carga de arriba llega a {metros(Math.round(loadTop / 10) * 10)}: subí la columna de este pórtico (y la del de enfrente) para que pase por encima.</p>

@@ -799,6 +799,9 @@
 .brace-ctl { display: grid; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line-2); }
 .brace-ctl__row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--ink); }
 .brace-ctl__row .rack-part__x { margin-top: 0; }
+.brace-ctl__spread { display: grid; gap: 4px; margin-top: 4px; padding-top: 6px; border-top: 1px dashed var(--line-2); }
+.brace-ctl__every { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); }
+.brace-ctl__every select { padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: #fff; font: 600 13px var(--f-body); color: var(--ink); }
 .brace-editor { display: grid; gap: 10px; }
 .brace-editor__move { display: flex; gap: 6px; flex-wrap: wrap; }
 /* la × para eliminar una cota sola */
