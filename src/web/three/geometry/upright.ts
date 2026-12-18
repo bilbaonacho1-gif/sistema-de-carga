@@ -4,12 +4,14 @@
  *  - cara frontal (la del pasillo) con un pliegue central de 10 mm hacia adentro y, a cada lado,
  *    una columna de ranuras troqueladas («matrizado»: 12 mm de ancho con un abultamiento de 16 mm,
  *    30 mm de alto) a 18,5 mm del borde, cada 75 mm;
- *  - costados con un escalón hacia adentro y agujeros de Ø10 a 15,2 mm del frente, cada 75 mm;
+ *  - costados con un escalón hacia adentro; los agujeros de Ø10 (cada 75 mm) van en el cuello, a 49 mm
+ *    del frente, que es donde se abulonan las riendas (el tramo del frente del costado va liso);
  *  - atrás, una pestaña doblada hacia adentro en cada lado.
  * Ejes locales (metros): cara frontal en z = 0 mirando a +Z, el perfil se mete hacia -Z, x = 0 en el
  * eje del parante, y = 0 en el piso.
  */
 import * as THREE from 'three'
+import { BRACE } from '../../../shared/rack/bracingPlan'
 import { VISUAL } from '../../../shared/rack/technicalSpecs'
 import type { UprightProfile } from '../../../shared/rack/types'
 import { m } from '../materials'
@@ -42,9 +44,9 @@ export function columnSection(profile: UprightProfile): Seg[] {
     { a: [w, 0], b: [g, 0], slot: w - col },                       // cara frontal, de la punta al pliegue
     { a: [g, 0], b: [gt, -gd] },                                      // pared del pliegue
     { a: [gt, -gd], b: [0, -gd] },                                    // fondo del pliegue
-    { a: [w, -step], b: [w, 0], round: step - H.sideHoleFromFront }, // costado, tramo del frente (con los agujeros)
+    { a: [w, -step], b: [w, 0] },                                     // costado, tramo del frente (liso)
     { a: [neck, -stepEnd], b: [w, -step] },                           // el escalón hacia el cuello
-    { a: [neck, -d], b: [neck, -stepEnd] },                           // el cuello
+    { a: [neck, -d], b: [neck, -stepEnd], round: d - BRACE.boltFromFace }, // el cuello, con los agujeros de las riendas
     { a: [lipOut, -d], b: [neck, -d] },                               // pestaña, abre hacia afuera
     { a: [lipOut, -d + hook], b: [lipOut, -d] },                      // la vuelta de la pestaña
   ]
@@ -70,7 +72,7 @@ export function slotOutline(cx: number, cy: number): THREE.Vector2[] {
   return pts.map(([x, y]) => new THREE.Vector2(cx + x, cy + y))
 }
 
-/** El agujero redondo de los costados (Ø10). */
+/** El agujero redondo del cuello, donde se abulonan las riendas (Ø10). */
 function roundOutline(cx: number, cy: number): THREE.Vector2[] {
   const r = m(H.sideHoleRadius)
   return Array.from({ length: 14 }, (_, k) => { const t = (k / 14) * Math.PI * 2; return new THREE.Vector2(cx + r * Math.cos(t), cy + r * Math.sin(t)) })

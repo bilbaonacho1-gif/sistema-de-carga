@@ -209,9 +209,8 @@ export const VISUAL = {
     slotHalfHeight: 15,
     /** Del borde de la cara frontal al centro de cada columna de ranuras (18,5 + 6). */
     frontColumnFromEdge: 24.5,
-    /** Agujero redondo de los costados: Ø10, a 15,2 del frente. */
+    /** Agujero redondo de los costados: Ø10, en el cuello a la altura del bulón de las riendas (BRACE.boltFromFace). */
     sideHoleRadius: 5,
-    sideHoleFromFront: 15.2,
     /** El pliegue central de la cara frontal: 26 de base, 10 de profundidad. */
     grooveHalfBase: 13,
     grooveHalfTop: 5,
