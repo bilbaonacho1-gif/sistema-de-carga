@@ -96,7 +96,11 @@ function mixedShapes(r: RackPlacement, size: RackModuleSize): { type: string; d:
   return out
 }
 
-/** Rectángulos de las filas de un rack y las líneas de sus bastidores (en coordenadas del plano). */
+/**
+ * Rectángulos de las filas de un rack y sus bastidores (en coordenadas del plano). Cada bastidor es un
+ * rectángulo del ancho real de la columna (90, 110, 130…), no una línea: así una fila con columnas más
+ * anchas se ve más larga que la misma fila con columnas finas, como en el 3D (pedido de Mauro).
+ */
 function rackShapes(r: RackPlacement, size: RackModuleSize, withFrames: boolean): { rows: string; frames: string } {
   const b = placementRect(r)
   const horizontal = r.orientation === 'x'
@@ -108,11 +112,13 @@ function rackShapes(r: RackPlacement, size: RackModuleSize, withFrames: boolean)
     const x = Math.round(horizontal ? b.x : b.x + off), y = Math.round(horizontal ? b.y + off : b.y)
     const w = Math.round(horizontal ? r.length : d.depth), h = Math.round(horizontal ? d.depth : r.length)
     rows += `M${x} ${y}h${w}v${h}h${-w}Z`
-    if (withFrames)
+    if (withFrames) {
+      const up = d.upright
       for (let k = 0; k <= r.modules; k++) {
-        const f = Math.round(fc[k])
-        frames += horizontal ? `M${x + f} ${y}v${h}` : `M${x} ${y + f}h${w}`
+        const f0 = Math.round(fc[k] - up / 2)
+        frames += horizontal ? `M${x + f0} ${y}h${up}v${h}h${-up}Z` : `M${x} ${y + f0}v${up}h${w}v${-up}Z`
       }
+    }
   }
   return { rows, frames }
 }
@@ -135,7 +141,7 @@ function TurnedRack({ r, size, px, selected, bad, detail, showSlats, showPallets
     <g transform={turn(r)}>
       <g pointerEvents="none">
         <path d={s.rows} fill={fill} stroke={stroke} strokeWidth={selected ? 2.5 : 1.2} vectorEffect="non-scaling-stroke" />
-        {s.frames && <path d={s.frames} stroke={frameStroke} strokeWidth={selected ? Math.max(1.4, size.upright / px(1)) : 1.4} vectorEffect="non-scaling-stroke" />}
+        {s.frames && <path d={s.frames} fill={frameStroke} stroke={frameStroke} strokeWidth={1} vectorEffect="non-scaling-stroke" />}
         {typeIndex >= 0 && mixedShapes(r, size).map((x, i) => { const k = Object.keys(size.types ?? {}).indexOf(x.type); return k >= 0 && <path key={i} d={x.d} fill={moduleColor(k).fill} stroke={moduleColor(k).stroke} strokeWidth={1.2} vectorEffect="non-scaling-stroke" /> })}
         {showSlats && <path d={slatShapes(r, size)} fill="#e9cf9f" stroke="#a9792f" strokeWidth={0.8} vectorEffect="non-scaling-stroke" />}
         {showPallets && <path d={palletShapes(r, size)} fill="#f3d9b5" fillOpacity={0.55} stroke="#b0702c" strokeWidth={0.8} strokeDasharray="3 2" vectorEffect="non-scaling-stroke" />}
@@ -202,22 +208,22 @@ export const PlanRacks = memo(function PlanRacks({ racks: all, size, px, selecte
     <g>
       <g pointerEvents="none">
         {paths.ok && <path d={paths.ok} fill="#fdebd3" stroke={ORANGE} strokeWidth={1.2} vectorEffect="non-scaling-stroke" />}
-        {paths.okFrames && <path d={paths.okFrames} stroke="#c2651a" strokeWidth={1.4} vectorEffect="non-scaling-stroke" />}
+        {paths.okFrames && <path d={paths.okFrames} fill="#c2651a" stroke="#c2651a" strokeWidth={1} vectorEffect="non-scaling-stroke" />}
         {paths.byType.map((g, i) => g.rows && (
           <g key={i}>
             <path d={g.rows} fill={moduleColor(i).fill} stroke={moduleColor(i).stroke} strokeWidth={1.2} vectorEffect="non-scaling-stroke" />
-            {g.frames && <path d={g.frames} stroke={moduleColor(i).stroke} strokeWidth={1.4} vectorEffect="non-scaling-stroke" />}
+            {g.frames && <path d={g.frames} fill={moduleColor(i).stroke} stroke={moduleColor(i).stroke} strokeWidth={1} vectorEffect="non-scaling-stroke" />}
           </g>
         ))}
         {paths.bad && <path d={paths.bad} fill="#f8d4d8" stroke={RED} strokeWidth={1.4} vectorEffect="non-scaling-stroke" />}
         {paths.selRows && <>
           <path d={paths.selRows} fill={selBad ? '#f8d4d8' : '#ffe2c4'} stroke={RED} strokeWidth={2.5} vectorEffect="non-scaling-stroke" />
-          <path d={paths.selFrames} stroke={selBad ? '#a3192a' : '#c2651a'} strokeWidth={Math.max(1.4, size.upright / px(1))} vectorEffect="non-scaling-stroke" />
+          <path d={paths.selFrames} fill={selBad ? '#a3192a' : '#c2651a'} stroke={selBad ? '#a3192a' : '#c2651a'} strokeWidth={1} vectorEffect="non-scaling-stroke" />
         </>}
         {paths.mixed.map((d, i) => d && <path key={`mx${i}`} d={d} fill={moduleColor(i).fill} stroke={moduleColor(i).stroke} strokeWidth={1.2} vectorEffect="non-scaling-stroke" />)}
         {slats && <path d={slats} fill="#e9cf9f" stroke="#a9792f" strokeWidth={0.8} vectorEffect="non-scaling-stroke" />}
         {pallets && <path d={pallets} fill="#f3d9b5" fillOpacity={0.55} stroke="#b0702c" strokeWidth={0.8} strokeDasharray="3 2" vectorEffect="non-scaling-stroke" />}
-        {paths.badFrames && <path d={paths.badFrames} stroke="#a3192a" strokeWidth={1.4} vectorEffect="non-scaling-stroke" />}
+        {paths.badFrames && <path d={paths.badFrames} fill="#a3192a" stroke="#a3192a" strokeWidth={1} vectorEffect="non-scaling-stroke" />}
         {selBox && <>
           <rect x={selBox!.x - px(4)} y={selBox!.y - px(4)} width={selBox!.w + px(8)} height={selBox!.h + px(8)} fill="none" stroke={RED} strokeWidth={px(1.5)} strokeDasharray={`${px(6)} ${px(4)}`} />
         </>}
