@@ -858,18 +858,19 @@ function SummaryStep({ depot }: { depot: Depot }) {
         ['Filas de rack', fmt(b.rows)],
         ['Módulos', `${fmt(b.modules)} (${fmt(b.initial)} iniciales + ${fmt(b.extra)} adicionales)`],
         ...byModule,
-        ['Pórticos', fmt(b.frames)],
+        ['Pórticos', b.frameGroups.length > 1 ? `${fmt(b.frames)} en ${b.frameGroups.length} medidas` : fmt(b.frames)],
         ['Columnas', fmt(b.columns)],
         ['Bases', fmt(b.bases)],
         ['Riendas diagonales', fmt(b.diagonals)],
         ['Riendas horizontales', fmt(b.horizontals)],
-        ['Vigas', fmt(b.beams)],
+        ['Vigas', b.beamGroups.length > 1 ? `${fmt(b.beams)} en ${b.beamGroups.length} largos` : fmt(b.beams)],
         ['Pasadores de seguridad', fmt(b.safetyPins)],
         ['Anclajes al piso', fmt(b.anchorBolts)],
         ...(depot.braces.length ? [['Arriostres sobre el pasillo', `${fmt(depot.braces.length)} (${metrosNum(depot.braces.reduce((a, x) => a + x, 0))} m en total)`] as [string, string]] : []),
         ['Posiciones', fmt(depot.positions)],
         ['Capacidad estimada', kg(depot.capacity)],
       ]} />
+      {/* cada medida de pórtico y cada largo de viga en su línea: con racks de distinto fondo, alto o largo de viga, se ve cuántos van de cada una */}
       {b.frameGroups.length > 0 && (
         <div className="desglose">
           <span className="field__label">Pórticos por medida</span>
@@ -878,6 +879,19 @@ function SummaryStep({ depot }: { depot: Depot }) {
               <li key={`${g.front}-${g.back}-${g.depth}-${g.upright}`}>
                 <strong>{fmt(g.frames)} × {g.front === g.back ? mm(g.front) : `${mm(g.front)} / ${mm(g.back)}`} de alto · {mm(g.depth)} de fondo</strong>
                 <span>{g.upright} · {fmt(g.columns)} columnas · {fmt(g.bases)} bases · {fmt(g.diagonals)} riendas diagonales de {diagonalLength(g.depth)} mm · {fmt(g.horizontals)} horizontales de {horizontalLength(g.depth)} mm</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {b.beamGroups.length > 0 && (
+        <div className="desglose">
+          <span className="field__label">Vigas por largo</span>
+          <ul>
+            {b.beamGroups.map((g) => (
+              <li key={`${g.beam}-${g.length}`}>
+                <strong>{fmt(g.beams)} × {mm(g.length)}</strong>
+                <span>{g.beam}</span>
               </li>
             ))}
           </ul>

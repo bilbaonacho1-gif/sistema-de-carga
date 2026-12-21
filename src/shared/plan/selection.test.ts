@@ -98,4 +98,35 @@ describe('desglose de la obra', () => {
     expect(b.byModule[0]).toMatchObject({ name: 'A', rows: 3, modules: 8, frames: 11 })
     expect(b.positions).toBe(depot.positions)
   })
+  it('con racks de distinto fondo, alto y largo de viga, separa cada medida en su línea', async () => {
+    const { buildDepot } = await import('./depot')
+    const { depotBreakdown } = await import('./breakdown')
+    const { DEFAULT_CONFIGURATION } = await import('../rack/technicalSpecs')
+    const { DEFAULT_LAYOUT } = await import('./layout')
+    // tres racks de 2 módulos: el de siempre (2,7 × 1,1, 6 m), uno más bajo y angosto, y uno del alto de siempre pero de 0,9 de fondo
+    const plan = { ...rectanglePlan(40000, 30000), racks: [
+      rack('a', 2000, 2000),
+      { ...rack('b', 2000, 8000), frameDepth: 900, beamLength: 2300, height: 5000 },
+      { ...rack('c', 2000, 14000), frameDepth: 900 },
+    ] }
+    const depot = buildDepot(plan, { ...DEFAULT_CONFIGURATION, width: 2700, depth: 1100 }, DEFAULT_LAYOUT)
+    const b = depotBreakdown(depot.racks)
+    // pórticos: tres medidas (6 m × 1,1; 5,025 m × 0,9; 6 m × 0,9), tres pórticos cada una
+    expect(b.frameGroups.map((g) => [g.front, g.depth, g.frames])).toEqual(expect.arrayContaining([[6000, 1100, 3], [5025, 900, 3], [6000, 900, 3]]))
+    expect(b.frameGroups).toHaveLength(3)
+    // vigas: dos largos (las del rack bajo y angosto aparte de las de los otros dos)
+    const beamsOf = (id: string) => depot.racks.find((r) => r.placement.id === id)!.structure.counts.beams
+    expect(b.beamGroups.map((g) => [g.length, g.beams])).toEqual([[2300, beamsOf('b')], [2700, beamsOf('a') + beamsOf('c')]])
+    // y en la lista de materiales: las riendas de cada fondo y las vigas de cada largo en su línea…
+    const codes = depot.materials.map((l) => l.code)
+    expect(codes).toEqual(expect.arrayContaining(['RIENDA-D-1100', 'RIENDA-D-900', 'RIENDA-H-1100', 'RIENDA-H-900', 'VIGA-V158-2700', 'VIGA-V158-2300', 'COL-P80-6000', 'COL-P80-5025']))
+    // …y la columna de 6 m, que es la misma pieza en pórticos de 1,1 y de 0,9 de fondo, en una sola línea sin decir un fondo que no vale para todas
+    const col = depot.materials.find((l) => l.code === 'COL-P80-6000')!
+    expect(col.qty).toBe(12)
+    expect(col.detail).toBe('Columna T-90, galvanizada')
+    expect(depot.materials.find((l) => l.code === 'COL-P80-5025')!.detail).toContain('0,9 m de fondo')
+    // las dos columnas juntas en la lista, aunque la de 5,025 m sea de un rack que vino después
+    const i = codes.indexOf('COL-P80-6000'), j = codes.indexOf('COL-P80-5025')
+    expect(Math.abs(i - j)).toBe(1)
+  })
 })

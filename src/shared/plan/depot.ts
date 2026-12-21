@@ -167,15 +167,40 @@ export function cachedStructure(config: RackConfiguration, p: RackPlacement): Ra
   return s
 }
 
-/** Suma las listas de materiales de varios racks (misma pieza = mismo código). */
+/**
+ * Suma las listas de materiales de varios racks (misma pieza = mismo código). El código ya lleva la
+ * medida que hace distinta a la pieza (alto de columna, fondo de la rienda, largo de la viga), así que
+ * los racks de distintas medidas quedan en líneas aparte. Si la misma pieza viene con detalles
+ * distintos (una columna de 6 m que en un rack va en pórticos de 1,1 m de fondo y en otro de 0,9 m),
+ * queda lo que tienen en común, y no el detalle del primero como si valiera para todas.
+ */
 export function mergeMaterials(lists: MaterialLine[][]): MaterialLine[] {
   const by = new Map<string, MaterialLine>()
   for (const l of lists.flat()) {
     const prev = by.get(l.code)
-    if (prev) prev.qty += l.qty
-    else by.set(l.code, { ...l })
+    if (!prev) { by.set(l.code, { ...l }); continue }
+    prev.qty += l.qty
+    if (prev.detail !== l.detail) {
+      const detail = commonDetail(prev.detail, l.detail)
+      if (detail) prev.detail = detail
+      else delete prev.detail
+    }
   }
-  return [...by.values()]
+  // las piezas de la misma familia juntas (todas las columnas, después todas las riendas…), aunque
+  // la medida de un rack haya aparecido después de otras piezas
+  const family = (code: string) => code.replace(/-\d.*$/, '')
+  const order = new Map<string, number>()
+  for (const code of by.keys()) if (!order.has(family(code))) order.set(family(code), order.size)
+  return [...by.values()].sort((a, b) => order.get(family(a.code))! - order.get(family(b.code))!)
+}
+
+/** Lo que dos detalles tienen en común, por tramos separados con " · " (desde el principio). */
+function commonDetail(a?: string, b?: string): string | undefined {
+  if (!a || !b) return undefined
+  const x = a.split(' · '), y = b.split(' · ')
+  const same: string[] = []
+  for (let i = 0; i < Math.min(x.length, y.length) && x[i] === y[i]; i++) same.push(x[i])
+  return same.length ? same.join(' · ') : undefined
 }
 
 function sumCounts(list: ComponentCounts[], zero: ComponentCounts): ComponentCounts {
