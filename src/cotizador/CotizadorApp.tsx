@@ -14,13 +14,15 @@ import { Assistant } from './Assistant'
 import { canEdit, CloudError, codeFrom, roleName, useAuth } from './cloud'
 import { LoginScreen, PasswordDialog } from './Login'
 import { fullName, ProjectsSection } from './Projects'
-import { bindUser, clearWork, hasWork, leaveUser, openByCode, requestSave, saveAsNew, saveNow, useAutosave, useProject } from './projects'
+import { bindUser, clearWork, confirmLeave, hasWork, leaveUser, openByCode, requestSave, saveAsNew, useUnsavedChanges, useProject } from './projects'
+import { LeaveDialog, SaveStatus, useSaveWithFeedback } from './SaveDialogs'
 import { DepotFlow } from './DepotFlow'
 import { Intro, useIntro } from './Intro'
 import { PiecesSection } from './PiecesSection'
 import { Tour, tourSeen } from './Tour'
 
-const STATUS = { saved: 'guardado', dirty: 'sin guardar', saving: 'guardando…', error: 'no se guardó' }
+const STATUS = { saved: 'guardado', dirty: 'cambios sin guardar', saving: 'guardando…', error: 'no se guardó' }
+const hour = (iso: string) => new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false })
 
 /** La puerta: sin sesión se ve el ingreso; con sesión, el sistema. */
 export function CotizadorApp() {
@@ -59,7 +61,7 @@ function Inside() {
   const [resume, setResume] = useState(() => useAuth.getState().fresh && !!(useProject.getState().current || useProject.getState().shared || hasWork()))
   useEffect(() => { useAuth.setState({ fresh: false }) }, [])
 
-  useAutosave()
+  useUnsavedChanges()
   // cada tanto se revisa la sesión (si lo bloquearon, sale) y, para el administrador, si llegaron pedidos de acceso
   const seen = useRef(pending)
   useEffect(() => {
@@ -80,17 +82,17 @@ function Inside() {
     const p = useProject.getState()
     if (!p.current && !p.shared && hasWork() && !window.confirm('Te compartieron un proyecto. Para abrirlo se reemplaza lo que tenés armado ahora, que no está guardado. ¿Abrirlo?')) return
     void (async () => {
-      try { await saveNow(); const r = await openByCode(code); toast.ok(r.mine ? `Abriste tu proyecto "${r.name}".` : `Abriste "${r.name}", de ${r.owner}.`) }
+      try { if (!(await confirmLeave())) return; const r = await openByCode(code); toast.ok(r.mine ? `Abriste tu proyecto "${r.name}".` : `Abriste "${r.name}", de ${r.owner}.`) }
       catch (e) { toast.error(e instanceof CloudError ? e.message : 'No se pudo abrir el proyecto.') }
     })()
   }, [toast])
 
   const reset = () => {
-    if (!window.confirm(project.current ? `¿Empezar de nuevo? Se cierra "${project.current.name}" (queda guardado) y la pantalla queda en blanco.` : '¿Empezar de nuevo? Se borran el plano y el rack.')) return
-    void (async () => { await saveNow(); clearWork() })()
+    if (!window.confirm(project.current ? `¿Empezar de nuevo? Se cierra "${project.current.name}" y la pantalla queda en blanco.` : '¿Empezar de nuevo? Se borran el plano y el rack.')) return
+    void (async () => { if (await confirmLeave()) clearWork() })()
   }
   // lo que se estaba armando no se pierde: queda apartado para este usuario y vuelve cuando entre de nuevo
-  const logout = () => { void (async () => { await saveNow(); leaveUser(); await useAuth.getState().logout() })() }
+  const logout = () => { void (async () => { if (!(await confirmLeave())) return; leaveUser(); await useAuth.getState().logout() })() }
   const tab = (id: typeof section, label: string, Icon: typeof Warehouse, badge = 0) => (
     <button type="button" className={section === id ? 'is-on' : ''} aria-current={section === id ? 'page' : undefined} onClick={() => setSection(id)}>
       <Icon size={15} aria-hidden /> {label}{badge > 0 && <span className="cz-badge" aria-label={`${badge} pedidos de acceso`}>{badge}</span>}
@@ -114,7 +116,7 @@ function Inside() {
         {(project.current || project.shared) && (
           <button type="button" className={`cz-proj cz-proj--${project.current ? project.status : 'shared'}`} onClick={() => setSection('proyectos')} title="Ver los proyectos">
             <strong>{project.current ? fullName(project.current) : project.shared?.name}</strong>
-            <span>{project.current ? `${project.current.owner ? `de ${project.current.owner} · ` : ''}${STATUS[project.status]}` : `de ${project.shared?.owner} · solo ver`}</span>
+            <span>{project.current ? `${project.current.owner ? `de ${project.current.owner} · ` : ''}${STATUS[project.status]}${project.status === 'saved' && project.savedAt ? ` ${hour(project.savedAt)}` : ''}` : `de ${project.shared?.owner} · solo ver`}</span>
           </button>
         )}
         <div className="cz-top__actions">
@@ -142,6 +144,7 @@ function Inside() {
       <Assistant open={helper} onClose={() => setHelper(false)} />
       {intro && <Intro onStart={startApp} />}
       {!intro && resume && <ResumeDialog onClose={() => setResume(false)} />}
+      <LeaveDialog />
       {tour && <Tour onClose={() => setTour(false)} />}
       {password !== 'no' && <PasswordDialog first={password === 'first'} onClose={closePassword} />}
     </div>
@@ -153,10 +156,10 @@ function Inside() {
  * quedó sin guardar), empezar uno de cero, o ir a la lista de proyectos para abrir otro.
  */
 function ResumeDialog({ onClose }: { onClose(): void }) {
-  const { current, shared } = useProject()
+  const { current, shared, status } = useProject()
   const setSection = usePlan((x) => x.setSection)
   const name = current?.name ?? shared?.name
-  const fresh = () => { onClose(); void (async () => { await saveNow(); clearWork(); setSection('deposito') })() }
+  const fresh = () => { onClose(); void (async () => { if (!(await confirmLeave())) return; clearWork(); setSection('deposito') })() }
   const keep = () => { onClose(); setSection('deposito') }
   const others = () => { onClose(); setSection('proyectos') }
   return (
@@ -167,12 +170,12 @@ function ResumeDialog({ onClose }: { onClose(): void }) {
         <Button variant="primary" icon={Play} onClick={keep} autoFocus>{name ? 'Seguir con este' : 'Seguir con lo que tenía'}</Button>
       </>}>
       <p style={{ margin: 0 }}>
-        {current ? <>La última vez estabas con el proyecto <strong>{current.name}</strong>. Está guardado en tu cuenta.</>
+        {current ? <>La última vez estabas con el proyecto <strong>{current.name}</strong>. {status === 'saved' ? 'Está guardado.' : 'Tiene cambios que todavía no guardaste.'}</>
           : shared ? <>La última vez estabas mirando <strong>{shared.name}</strong>, de {shared.owner}.</>
           : <>Quedó un depósito armado que todavía no guardaste como proyecto.</>}
       </p>
       <p className="muted small" style={{ margin: '8px 0 0' }}>
-        {current ? 'Si empezás uno de cero, este queda guardado tal cual y lo podés abrir después desde Proyectos.' : 'Si empezás uno de cero, lo que había se borra.'}
+        {current ? 'Si empezás uno de cero, este lo podés abrir después desde Proyectos.' : 'Si empezás uno de cero, lo que había se borra.'}
       </p>
     </Dialog>
   )
@@ -180,7 +183,8 @@ function ResumeDialog({ onClose }: { onClose(): void }) {
 
 /**
  * Guardar: el botón del encabezado, Ctrl+S y el botón del Resumen hacen lo mismo. Con un proyecto
- * abierto lo guarda ya; si lo que hay en pantalla todavía no es un proyecto, pregunta el nombre.
+ * abierto lo guarda ya (avisando si otra persona guardó en el medio); si lo que hay en pantalla
+ * todavía no es un proyecto, pregunta el nombre. Al lado, el cartel de cómo está el guardado.
  */
 function SaveControl() {
   const toast = useToast()
@@ -192,14 +196,15 @@ function SaveControl() {
   const [busy, setBusy] = useState(false)
   const seen = useRef(saveTick)
   const allowed = canEdit(user)
+  const { save, dialog } = useSaveWithFeedback()
   useEffect(() => {
     if (saveTick === seen.current) return
     seen.current = saveTick
     if (!allowed) { toast.error('Tu usuario es de solo ver: no puede guardar proyectos.'); return }
-    if (useProject.getState().current) void saveNow().then((ok) => (ok ? toast.ok('Guardado.') : toast.error(useProject.getState().error ?? 'No se pudo guardar.')))
+    if (useProject.getState().current) void save()
     else if (!hasWork()) toast.error('Todavía no hay nada para guardar: primero creá el depósito.')
     else setAsking(true)
-  }, [saveTick, allowed, toast])
+  }, [saveTick, allowed, toast]) // eslint-disable-line react-hooks/exhaustive-deps -- save cambia en cada render
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); requestSave() } }
     window.addEventListener('keydown', onKey)
@@ -210,14 +215,16 @@ function SaveControl() {
   const pending = current ? status !== 'saved' : drawn
   const create = async () => {
     setBusy(true)
-    try { await saveAsNew(name); toast.ok(`Proyecto "${name.trim()}" guardado. Desde ahora los cambios se guardan solos.`); setName(''); setAsking(false) }
+    try { await saveAsNew(name); toast.ok(`Proyecto "${name.trim()}" guardado. Acordate de guardar los cambios con Ctrl+S o el disquete.`); setName(''); setAsking(false) }
     catch (e) { toast.error(e instanceof CloudError ? e.message : 'No se pudo guardar.') } finally { setBusy(false) }
   }
   return (
     <>
+      <SaveStatus drawn={drawn} />
       <Button variant={pending ? 'secondary' : 'ghost'} icon={Save} onClick={requestSave} title="Guardar (Ctrl+S)" className={pending ? 'cz-save is-pending' : 'cz-save'}>
         <span className="cz-long">Guardar</span>
       </Button>
+      {dialog}
       {asking && (
         <Dialog open onClose={() => setAsking(false)} title="Guardar como proyecto" width={440}
           footer={<>
@@ -225,7 +232,7 @@ function SaveControl() {
             <Button variant="primary" icon={Save} onClick={create} disabled={busy || !name.trim()}>{busy ? 'Guardando…' : 'Guardar'}</Button>
           </>}>
           <form className="acc__form" style={{ marginTop: 0 }} onSubmit={(e) => { e.preventDefault(); if (name.trim() && !busy) void create() }}>
-            <p className="muted small" style={{ margin: 0 }}>Ponele un nombre. Queda en tu cuenta, en la solapa Proyectos, y desde ahí los cambios se guardan solos.</p>
+            <p className="muted small" style={{ margin: 0 }}>Ponele un nombre. Queda en la solapa Proyectos; después, cada cambio se guarda con Ctrl+S o el disquete de arriba.</p>
             <Field label="Nombre del proyecto">{(id) => <Input id={id} value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="Ej. Depósito Pérez" autoFocus />}</Field>
           </form>
         </Dialog>

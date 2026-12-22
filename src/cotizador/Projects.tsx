@@ -10,7 +10,8 @@ import { useToast } from '../web/components/overlays'
 import { Button, Field, Input, SearchInput, Select, Textarea } from '../web/components/ui'
 import { usePlan } from '../web/plan/planStore'
 import { canEdit, clientLink, clientLinkCode, CloudError, codeFrom, deleteProject, editProject, listProjects, shareLink, shareProject, useAuth, type ProjectInfo } from './cloud'
-import { closeProject, hasWork, openByCode, openProject, saveAsNew, saveNow, startNew, useProject } from './projects'
+import { closeProject, confirmLeave, hasWork, openByCode, openProject, saveAsNew, saveNow, startNew, useProject } from './projects'
+import { useSaveWithFeedback } from './SaveDialogs'
 
 const say = (e: unknown) => (e instanceof CloudError ? e.message : 'No se pudo hacer.')
 const when = (iso: string) => new Date(iso).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })
@@ -57,6 +58,7 @@ export function ProjectsSection() {
       && words.every((w) => plain(`${p.name} ${p.subtitle ?? ''} ${p.comment ?? ''} ${p.owner} ${p.owner_user}`).includes(w)))
   }, [list, q, who])
 
+  const { save, dialog: saveDialog } = useSaveWithFeedback()
   const run = async (fn: () => Promise<unknown>, done?: string) => {
     setBusy(true)
     try { await fn(); if (done) toast.ok(done) } catch (e) { toast.error(say(e)) } finally { setBusy(false) }
@@ -66,10 +68,11 @@ export function ProjectsSection() {
   const okToReplace = () => current || shared || !hasWork() || window.confirm('Lo que tenés armado ahora no está guardado en ningún proyecto y se va a perder. ¿Seguir igual?')
   const goDepot = () => usePlan.getState().setSection('deposito')
 
-  const open = (p: ProjectInfo) => { if (okToReplace()) void run(async () => { if (current) await saveNow(); await openProject(p.id); goDepot() }, edit ? (p.mine ? `Abriste "${fullName(p)}".` : `Abriste "${fullName(p)}", de ${p.owner}. Lo que cambies se guarda en ese mismo proyecto.`) : `Estás mirando "${fullName(p)}".`) }
-  const saveCurrentAs = () => run(async () => { await saveAsNew(name); setName('') }, 'Proyecto guardado. Desde ahora los cambios se guardan solos.')
-  const startBlank = () => { if (okToReplace()) void run(async () => { if (current) await saveNow(); await startNew(blank, blankSub); setBlank(''); setBlankSub(''); goDepot() }, 'Proyecto nuevo creado.') }
-  const openCode = () => { if (okToReplace()) void run(async () => { if (current) await saveNow(); const p = await openByCode(codeFrom(code)); setCode(''); goDepot(); toast.ok(p.mine ? `Abriste tu proyecto "${p.name}".` : `Abriste "${p.name}", de ${p.owner}.`) }) }
+  // antes de cambiar de proyecto: si el abierto tiene cambios sin guardar, se pregunta qué hacer
+  const open = (p: ProjectInfo) => { if (okToReplace()) void run(async () => { if (!(await confirmLeave())) return; await openProject(p.id); goDepot() }, edit ? (p.mine ? `Abriste "${fullName(p)}".` : `Abriste "${fullName(p)}", de ${p.owner}. Lo que cambies queda en ese mismo proyecto cuando guardes.`) : `Estás mirando "${fullName(p)}".`) }
+  const saveCurrentAs = () => run(async () => { await saveAsNew(name); setName('') }, 'Proyecto guardado. Los próximos cambios se guardan con Ctrl+S o el disquete.')
+  const startBlank = () => { if (okToReplace()) void run(async () => { if (!(await confirmLeave())) return; await startNew(blank, blankSub); setBlank(''); setBlankSub(''); goDepot() }, 'Proyecto nuevo creado.') }
+  const openCode = () => { if (okToReplace()) void run(async () => { if (!(await confirmLeave())) return; const p = await openByCode(codeFrom(code)); setCode(''); goDepot(); toast.ok(p.mine ? `Abriste tu proyecto "${p.name}".` : `Abriste "${p.name}", de ${p.owner}.`) }) }
   const startEdit = (p: ProjectInfo) => { setEditing({ id: p.id, name: p.name, subtitle: p.subtitle ?? '', comment: p.comment ?? '' }); setSharing(null); setClient(null) }
   const saveEdit = () => {
     if (!editing || !editing.name.trim()) return
@@ -87,7 +90,8 @@ export function ProjectsSection() {
   const admin = user?.role === 'admin'
   const share = (p: ProjectInfo, on: boolean) => run(async () => { await shareProject(p.id, on); setSharing(on ? p.id : null) }, on ? undefined : 'Ya no está compartido: el código dejó de servir.')
   const forClient = (p: ProjectInfo, on: boolean) => run(async () => {
-    if (on && current?.id === p.id) await saveNow()
+    // el link del cliente muestra lo guardado: si hay cambios, primero se guardan
+    if (on && current?.id === p.id && status !== 'saved' && (await saveNow()) !== 'saved') throw new CloudError('x', useProject.getState().error ?? 'Primero guardá los cambios (hay una versión más nueva o falló el guardado).')
     await clientLinkCode(p.id, on); setClient(on ? p.id : null); if (on) setSharing(null)
   }, on ? undefined : 'El link del cliente dejó de funcionar.')
   const copy = async (text: string, what: string) => {
@@ -96,16 +100,17 @@ export function ProjectsSection() {
 
   return (
     <div className="proj">
+      {saveDialog}
       {/* lo que hay en pantalla */}
       <section className="proj__card proj__now">
         <h2>Lo que tenés abierto</h2>
         {current ? <>
           <p className="proj__name"><FolderOpen size={18} aria-hidden /> <strong>{fullName(current)}</strong>{current.owner && <span className="proj__owner">de {current.owner}</span>} <span className={`proj__st proj__st--${status}`}>{STATUS[status]}</span></p>
           {status === 'error' && <p className="acc__error">{error}</p>}
-          <p className="muted small">Los cambios se guardan solos a los pocos segundos. Podés cerrarlo, abrir otro y después seguir con este.</p>
+          <p className="muted small">Los cambios se guardan cuando apretás Guardar (o Ctrl+S). Podés cerrarlo, abrir otro y después seguir con este.</p>
           <div className="proj__btns">
-            <Button icon={Save} onClick={() => run(async () => { if (!(await saveNow())) throw new CloudError('x', useProject.getState().error ?? 'No se pudo guardar.') }, 'Guardado.')} disabled={busy || status === 'saved'}>Guardar ahora</Button>
-            <Button icon={X} onClick={() => run(async () => { await saveNow(); closeProject() }, 'Proyecto cerrado. Lo que ves en pantalla ya no se guarda en él.')} disabled={busy}>Cerrar el proyecto</Button>
+            <Button icon={Save} onClick={() => { setBusy(true); void save(() => { setBusy(false); void load() }) }} disabled={busy || status === 'saved'}>Guardar ahora</Button>
+            <Button icon={X} onClick={() => run(async () => { if (await confirmLeave()) { closeProject(); toast.ok('Proyecto cerrado. Lo que ves en pantalla ya no se guarda en él.') } })} disabled={busy}>Cerrar el proyecto</Button>
           </div>
         </> : shared ? <>
           <p className="note note--blue">Estás mirando <b>{shared.name}</b>, de <b>{shared.owner}</b>. Tu usuario es de solo ver: lo que cambies acá no se guarda.</p>

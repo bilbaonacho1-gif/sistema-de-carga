@@ -1,8 +1,9 @@
 /**
  * PROYECTOS: lo que se está armando (plano, racks, distribución y piezas) se guarda en el servidor
  * con un nombre, para dejarlo, empezar otro y después seguir con el mismo. Los proyectos son de
- * todos: cualquiera que edite abre y sigue el de otro. Con un proyecto abierto, los cambios se
- * guardan solos a los pocos segundos.
+ * todos: cualquiera que edite abre y sigue el de otro. Se guarda a la clásica (Word, Excel): con el
+ * botón Guardar o Ctrl+S; mientras tanto, arriba dice "Cambios sin guardar". Al salir con cambios se
+ * pregunta qué hacer, y si otra persona guardó el mismo proyecto en el medio, avisa antes de pisarlo.
  */
 import { clearDesignerHistory } from '../web/pages/designer/designerHistory'
 import { useCalco } from '../web/plan/calco'
@@ -19,6 +20,9 @@ import { useDesigner } from '../web/pages/designer/designerStore'
 import { FLOW, usePlan, type FlowStep } from '../web/plan/planStore'
 import { canEdit, CloudError, getProject, openShared, saveProject, useAuth } from './cloud'
 
+/** Qué pasó al guardar: guardado; otro guardó en el medio (no se pisó nada); falló; o no había proyecto. */
+export type SaveResult = 'saved' | 'conflict' | 'error' | 'nothing'
+
 interface Snapshot { v: 1; plan: Plan; layout: typeof DEFAULT_LAYOUT; config: RackConfiguration; /** Capas apagadas (paredes, cotas…): el link del cliente se ve igual que acá. */ hidden?: Record<string, boolean> }
 
 interface ProjectState {
@@ -28,6 +32,14 @@ interface ProjectState {
   shared: { name: string; owner: string } | null
   status: 'saved' | 'dirty' | 'saving' | 'error'
   error: string | null
+  /** La fecha de la versión del servidor que está en pantalla (la que se abrió o se guardó): para saber si otro guardó después. */
+  remoteAt: string | null
+  /** Cuándo se guardó por última vez acá (para el "Guardado 11:26" de arriba). */
+  savedAt: string | null
+  /** Al guardar, se encontró que otra persona guardó el proyecto después de que se abrió acá. */
+  conflict: { by: string | null; at: string } | null
+  /** Hay que decidir qué hacer con los cambios sin guardar antes de dejar el proyecto. */
+  leaveAsk: { resolve(ok: boolean): void } | null
   /** Sube cada vez que se pide guardar (el botón del disquete, Ctrl+S, el botón del Resumen). */
   saveTick: number
   /**
@@ -41,8 +53,9 @@ const safe = {
   setItem: (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* sin memoria */ } },
   removeItem: (k: string) => { try { localStorage.removeItem(k) } catch { /* sin memoria */ } },
 }
-export const useProject = create<ProjectState>()(persist(() => ({ current: null, shared: null, status: 'saved', error: null, saveTick: 0, owner: null } as ProjectState),
-  { name: 'sdc-proyecto', storage: createJSONStorage(() => safe), partialize: (s) => ({ current: s.current, shared: s.shared, owner: s.owner }) }))
+export const useProject = create<ProjectState>()(persist(() => ({ current: null, shared: null, status: 'saved', error: null, remoteAt: null, savedAt: null, conflict: null, leaveAsk: null, saveTick: 0, owner: null } as ProjectState),
+  // los cambios sin guardar sobreviven a cerrar la pestaña: al volver sigue diciendo "sin guardar"
+  { name: 'sdc-proyecto', storage: createJSONStorage(() => safe), partialize: (s) => ({ current: s.current, shared: s.shared, owner: s.owner, remoteAt: s.remoteAt, savedAt: s.savedAt, status: s.status === 'saved' ? 'saved' : 'dirty' }) }))
 
 /** Pedir que se guarde (lo atiende el botón de guardar del encabezado: guarda, o pregunta el nombre si todavía no es un proyecto). */
 export const requestSave = () => useProject.setState((s) => ({ saveTick: s.saveTick + 1 }))
@@ -59,7 +72,6 @@ export const hasWork = () => usePlan.getState().plan.outline.points.length >= 3
 // lo último que se guardó (o se abrió), para no guardar de más; y un freno mientras se carga un proyecto
 let lastSaved = ''
 let loading = false
-let timer: ReturnType<typeof setTimeout> | undefined
 
 /** Pone en pantalla un proyecto guardado. Devuelve false si los datos no sirven. */
 function apply(data: unknown): boolean {
@@ -86,30 +98,48 @@ function apply(data: unknown): boolean {
   lastSaved = JSON.stringify(snapshot())
   return true
 }
+const now = () => new Date().toISOString()
 
 /** Para el link del cliente: pone el proyecto en pantalla sin guardarlo ni abrirlo como propio. */
 export const showForView = (data: unknown) => apply(data)
 
 const fail = (e: unknown) => (e instanceof CloudError ? e.message : 'No se pudo guardar.')
 
-/** Guarda ya el proyecto abierto (si cambió algo). */
-export async function saveNow(): Promise<boolean> {
-  clearTimeout(timer)
-  const { current } = useProject.getState()
-  if (!current || !canEdit(useAuth.getState().user)) return false
+/**
+ * Guarda ya el proyecto abierto (si cambió algo). Antes mira si otra persona lo guardó después de que
+ * se abrió acá: si pasó, no pisa nada y devuelve 'conflict' (queda en `conflict` quién y cuándo) para
+ * que quien guarda decida. Con `force`, guarda igual.
+ */
+export async function saveNow(force = false): Promise<SaveResult> {
+  const { current, remoteAt } = useProject.getState()
+  if (!current || !canEdit(useAuth.getState().user)) return 'nothing'
   const snap = snapshot(), text = JSON.stringify(snap)
-  if (text === lastSaved) { useProject.setState({ status: 'saved', error: null }); return true }
+  if (text === lastSaved) { useProject.setState({ status: 'saved', error: null }); return 'saved' }
   useProject.setState({ status: 'saving', error: null })
   try {
-    await saveProject(current.id, '', snap)
+    if (!force && remoteAt) {
+      const remote = await getProject(current.id)
+      if (remote.updated_at !== remoteAt) { useProject.setState({ status: 'dirty', conflict: { by: remote.updated_by, at: remote.updated_at } }); return 'conflict' }
+    }
+    const r = await saveProject(current.id, '', snap)
     lastSaved = text
-    // si mientras se guardaba hubo más cambios, queda pendiente otra guardada
-    useProject.setState({ status: JSON.stringify(snapshot()) === lastSaved ? 'saved' : 'dirty' })
-    return true
+    // si mientras se guardaba hubo más cambios, quedan como sin guardar
+    useProject.setState({ status: JSON.stringify(snapshot()) === lastSaved ? 'saved' : 'dirty', remoteAt: r.updated_at, savedAt: now(), conflict: null })
+    return 'saved'
   } catch (e) {
     useProject.setState({ status: 'error', error: fail(e) })
-    return false
+    return 'error'
   }
+}
+
+/**
+ * Antes de dejar el proyecto abierto (abrir otro, empezar uno, cerrarlo, salir): si tiene cambios sin
+ * guardar, pregunta qué hacer (guardar, descartar o quedarse). Devuelve si se puede seguir.
+ */
+export function confirmLeave(): Promise<boolean> {
+  const { current, status } = useProject.getState()
+  if (!current || !canEdit(useAuth.getState().user) || status === 'saved') return Promise.resolve(true)
+  return new Promise((resolve) => useProject.setState({ leaveAsk: { resolve: (ok) => { useProject.setState({ leaveAsk: null }); resolve(ok) } } }))
 }
 
 /** Guarda lo que hay en pantalla como un proyecto nuevo y lo deja abierto. */
@@ -117,7 +147,7 @@ export async function saveAsNew(name: string, subtitle = ''): Promise<void> {
   const snap = snapshot()
   const r = await saveProject(null, name, snap, subtitle)
   lastSaved = JSON.stringify(snap)
-  useProject.setState({ current: { id: r.id, name: name.trim(), subtitle: subtitle.trim() || null, owner: null }, shared: null, status: 'saved', error: null })
+  useProject.setState({ current: { id: r.id, name: name.trim(), subtitle: subtitle.trim() || null, owner: null }, shared: null, status: 'saved', error: null, remoteAt: r.updated_at, savedAt: now(), conflict: null })
 }
 
 /**
@@ -142,7 +172,7 @@ export function clearWork() {
   loading = true
   try { useDesigner.getState().reset(); usePlan.getState().resetAll(); resetWorkspace() } finally { loading = false }
   lastSaved = ''
-  useProject.setState({ current: null, shared: null, status: 'saved', error: null })
+  useProject.setState({ current: null, shared: null, status: 'saved', error: null, remoteAt: null, savedAt: null, conflict: null })
 }
 
 /* ------------------------------ Cada usuario con lo suyo ------------------------------ */
@@ -153,7 +183,7 @@ export function clearWork() {
  * se guarda aparte: al salir (o si entra otro) se aparta, y al volver a entrar se le devuelve.
  */
 const stashKey = (userId: string) => `sdc-trabajo-${userId}`
-interface Stash { v: 1; plan: Plan; layout: typeof DEFAULT_LAYOUT; flowStep: string; config: RackConfiguration; current: ProjectState['current']; shared: ProjectState['shared'] }
+interface Stash { v: 1; plan: Plan; layout: typeof DEFAULT_LAYOUT; flowStep: string; config: RackConfiguration; current: ProjectState['current']; shared: ProjectState['shared']; remoteAt?: string | null; savedAt?: string | null; dirty?: boolean }
 
 /** Deja todo en blanco, también las piezas propias (son de quien estaba). */
 function clearAll() {
@@ -165,7 +195,7 @@ function clearAll() {
 /** Aparta lo que hay en pantalla como trabajo de ese usuario. */
 function stash(userId: string) {
   const p = usePlan.getState(), pr = useProject.getState()
-  const data: Stash = { v: 1, plan: p.plan, layout: p.layout, flowStep: p.flowStep, config: useDesigner.getState().config, current: pr.current, shared: pr.shared }
+  const data: Stash = { v: 1, plan: p.plan, layout: p.layout, flowStep: p.flowStep, config: useDesigner.getState().config, current: pr.current, shared: pr.shared, remoteAt: pr.remoteAt, savedAt: pr.savedAt, dirty: pr.status !== 'saved' }
   safe.setItem(stashKey(userId), JSON.stringify(data))
 }
 
@@ -183,8 +213,9 @@ function unstash(userId: string) {
       flowStep: d.flowStep === 'carga' ? 'rack' : (FLOW as readonly string[]).includes(d.flowStep) ? (d.flowStep as FlowStep) : 'deposito' })
     usePlan.getState().requestFit()
   } finally { loading = false }
-  lastSaved = JSON.stringify(snapshot())
-  useProject.setState({ current: d.current, shared: d.shared, status: 'saved', error: null })
+  // lo que quedó sin guardar sigue sin guardar
+  lastSaved = d.dirty ? '' : JSON.stringify(snapshot())
+  useProject.setState({ current: d.current, shared: d.shared, status: d.dirty ? 'dirty' : 'saved', error: null, remoteAt: d.remoteAt ?? null, savedAt: d.savedAt ?? null, conflict: null })
 }
 
 /**
@@ -230,8 +261,8 @@ export async function openProject(id: string): Promise<void> {
   if (!apply(p.data)) throw new CloudError('dato', 'Ese proyecto está dañado y no se puede abrir.')
   // otro proyecto: la vista arranca limpia (capas, paneles…), no como quedó en el anterior
   if (other) resetWorkspace()
-  if (canEdit(useAuth.getState().user)) useProject.setState({ current: { id: p.id, name: p.name, subtitle: p.subtitle, owner: p.mine ? null : p.owner }, shared: null, status: 'saved', error: null })
-  else useProject.setState({ current: null, shared: { name: p.name, owner: p.owner }, status: 'saved', error: null })
+  if (canEdit(useAuth.getState().user)) useProject.setState({ current: { id: p.id, name: p.name, subtitle: p.subtitle, owner: p.mine ? null : p.owner }, shared: null, status: 'saved', error: null, remoteAt: p.updated_at, savedAt: null, conflict: null })
+  else useProject.setState({ current: null, shared: { name: p.name, owner: p.owner }, status: 'saved', error: null, remoteAt: null, conflict: null })
 }
 
 /** Abre con su código un proyecto que compartió otro: quien edita lo sigue en el mismo proyecto; quien sólo ve, lo mira. */
@@ -239,31 +270,29 @@ export async function openByCode(code: string): Promise<{ name: string; owner: s
   const p = await openShared(code)
   if (!apply(p.data)) throw new CloudError('dato', 'Ese proyecto está dañado y no se puede abrir.')
   resetWorkspace()
-  if (canEdit(useAuth.getState().user)) useProject.setState({ current: { id: p.id, name: p.name, subtitle: p.subtitle, owner: p.mine ? null : p.owner }, shared: null, status: 'saved', error: null })
-  else useProject.setState({ current: null, shared: { name: p.name, owner: p.owner }, status: 'saved', error: null })
+  if (canEdit(useAuth.getState().user)) useProject.setState({ current: { id: p.id, name: p.name, subtitle: p.subtitle, owner: p.mine ? null : p.owner }, shared: null, status: 'saved', error: null, remoteAt: p.updated_at, savedAt: null, conflict: null })
+  else useProject.setState({ current: null, shared: { name: p.name, owner: p.owner }, status: 'saved', error: null, remoteAt: null, conflict: null })
   return { name: p.name, owner: p.owner, mine: p.mine }
 }
 
-export const closeProject = () => useProject.setState({ current: null, shared: null, status: 'saved', error: null })
+export const closeProject = () => useProject.setState({ current: null, shared: null, status: 'saved', error: null, remoteAt: null, savedAt: null, conflict: null })
 
-/** Con un proyecto abierto, cada cambio se guarda solo a los pocos segundos. Va montado una sola vez. */
-export function useAutosave() {
+/** Con un proyecto abierto, cada cambio lo deja como "sin guardar" (se guarda con el botón o Ctrl+S). Va montado una sola vez. */
+export function useUnsavedChanges() {
   useEffect(() => {
     const touch = () => {
       if (loading) return
       const { current, status } = useProject.getState()
       if (!current || !canEdit(useAuth.getState().user)) return
       if (status !== 'dirty') useProject.setState({ status: 'dirty' })
-      clearTimeout(timer)
-      timer = setTimeout(() => void saveNow(), 2500)
     }
     const a = usePlan.subscribe((s, prev) => { if (s.plan !== prev.plan || s.layout !== prev.layout) touch() })
     const b = useDesigner.subscribe((s, prev) => { if (s.config !== prev.config) touch() })
     // al cerrar la pestaña con cambios sin guardar, el navegador avisa
     const leave = (e: BeforeUnloadEvent) => { const st = useProject.getState().status; if (useProject.getState().current && (st === 'dirty' || st === 'saving')) e.preventDefault() }
     window.addEventListener('beforeunload', leave)
-    // un proyecto abierto en otra sesión: se toma lo que hay en pantalla como lo último guardado
-    if (useProject.getState().current && !lastSaved) lastSaved = JSON.stringify(snapshot())
-    return () => { a(); b(); window.removeEventListener('beforeunload', leave); clearTimeout(timer) }
+    // un proyecto abierto en otra sesión: lo que hay en pantalla es lo último guardado, salvo que haya quedado sin guardar
+    if (useProject.getState().current && !lastSaved && useProject.getState().status === 'saved') lastSaved = JSON.stringify(snapshot())
+    return () => { a(); b(); window.removeEventListener('beforeunload', leave) }
   }, [])
 }

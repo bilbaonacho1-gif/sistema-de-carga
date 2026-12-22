@@ -163,7 +163,9 @@ export const adminCreate = (name: string, user: string, pass: string, role: Role
 
 export const listProjects = async () => (await rpc<{ projects: ProjectInfo[] }>('sdc_projects', { p_token: token() })).projects
 export const getProject = async (id: string) =>
-  (await rpc<{ project: { id: string; name: string; subtitle: string | null; comment: string | null; owner: string; mine: boolean; data: unknown; share_code: string | null; updated_at: string } }>('sdc_project_get', { p_token: token(), p_id: id })).project
+  (await rpc<{ project: { id: string; name: string; subtitle: string | null; comment: string | null; owner: string; mine: boolean; data: unknown; share_code: string | null; updated_at: string
+    /** Quién lo guardó por última vez (si se sabe). */
+    updated_by: string | null } }>('sdc_project_get', { p_token: token(), p_id: id })).project
 export const saveProject = (id: string | null, name: string, data: unknown, subtitle?: string) =>
   rpc<{ id: string; updated_at: string }>('sdc_project_save', { p_token: token(), p_id: id, p_name: name, p_data: data, p_subtitle: subtitle ?? null })
 /** Nombre, segundo nombre y comentario de un proyecto (de cualquiera: los proyectos son de todos). */

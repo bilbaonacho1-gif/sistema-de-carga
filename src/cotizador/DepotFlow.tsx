@@ -40,6 +40,7 @@ import { StartProjectContext } from '../web/plan/startContext'
 import { useToast } from '../web/components/overlays'
 import { canEdit, clientLink, clientLinkCode, CloudError, deleteModule, listModules, saveModule, useAuth, type SavedModuleInfo } from './cloud'
 import { requestSave, resetWorkspace, saveAsNew, saveNow, useProject } from './projects'
+import { useSaveWithFeedback } from './SaveDialogs'
 import { depotBreakdown } from '../shared/plan/breakdown'
 import { downloadReportCsv, openReport } from './report'
 import { metros, metrosNum } from '../shared/units'
@@ -919,10 +920,12 @@ function SaveAtEnd() {
   const saved = !!current && status === 'saved'
   const toast = useToast()
   const [link, setLink] = useState('')
+  const { save, dialog } = useSaveWithFeedback()
   const sendToClient = async () => {
     if (!current) return
     try {
-      await saveNow()
+      // el link muestra lo guardado: con cambios sin guardar, primero se guardan
+      if (status !== 'saved' && (await saveNow()) !== 'saved') { toast.error('Primero guardá los cambios: el link muestra lo que está guardado.'); return }
       const code = await clientLinkCode(current.id, true)
       if (!code) return
       const url = clientLink(code)
@@ -932,8 +935,9 @@ function SaveAtEnd() {
   }
   return (
     <>
-      <Button variant="primary" icon={Save} onClick={requestSave} disabled={saved} block>{current ? (saved ? 'Proyecto guardado' : 'Guardar el proyecto') : 'Guardar como proyecto'}</Button>
-      <p className="muted small">{current ? `Se guarda en "${current.name}". También con Ctrl+S o el botón Guardar de arriba.` : 'Todavía no es un proyecto: ponele un nombre y queda en tu cuenta.'}</p>
+      <Button variant="primary" icon={Save} onClick={() => (current ? void save() : requestSave())} disabled={saved} block>{current ? (saved ? 'Proyecto guardado' : 'Guardar los cambios') : 'Guardar como proyecto'}</Button>
+      <p className="muted small">{current ? `Se guarda en "${current.name}". También con Ctrl+S o el disquete de arriba.` : 'Todavía no es un proyecto: ponele un nombre y queda en Proyectos.'}</p>
+      {dialog}
       {/* terminado el proyecto: un link para que el cliente lo vea sin poder tocar nada */}
       {current && <>
         <Button icon={Eye} onClick={sendToClient} block>Link para el cliente (solo ver)</Button>
