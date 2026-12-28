@@ -3,7 +3,7 @@
  * Las usa el editor; al no tocar el plano original, deshacer/rehacer es guardar copias.
  */
 import { arcOf, edges, leftNormal, midpoint, outlinePolygon, pointInPolygon } from './geometry'
-import { isColumnEnd, isRackEnd, type ObjectShape, type Plan, type PlanColumn, type PlanDoor, type PlanObject, type PlanPoint, type RackPlacement , isFigure } from './types'
+import { isColumnEnd, isRackEnd, type ObjectShape, type Plan, type PlanColumn, type PlanDoor, type PlanObject, type PlanPoint, type RackPlacement } from './types'
 
 let seq = 0
 export const newId = (prefix: string) => `${prefix}${Date.now().toString(36)}${(seq++).toString(36)}`
@@ -192,7 +192,7 @@ export function hideDim(plan: Plan, key: string): Plan {
 }
 /** Gira una persona o un autoelevador `step` grados (los demás símbolos son carteles: no giran). */
 export function rotateFigure(plan: Plan, id: string, step = 90): Plan {
-  return { ...plan, symbols: plan.symbols?.map((x) => (x.id === id && isFigure(x.kind) ? { ...x, rot: (((x.rot ?? 0) + step) % 360 + 360) % 360 } : x)) }
+  return { ...plan, symbols: plan.symbols?.map((x) => (x.id === id && (x.kind === 'persona' || x.kind === 'autoelevador') ? { ...x, rot: (((x.rot ?? 0) + step) % 360 + 360) % 360 } : x)) }
 }
 /** Vuelven a verse todas las cotas eliminadas. */
 export const showAllDims = (plan: Plan): Plan => ({ ...plan, noDims: undefined })

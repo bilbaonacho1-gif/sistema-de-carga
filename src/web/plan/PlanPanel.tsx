@@ -8,7 +8,7 @@ import { AlignCenter, AlignLeft, AlignRight, Bold, Italic, Underline, Box, Circl
 import { useState, type ReactNode } from 'react'
 import { columnGrid, hideDim, itemsOutside, removeItem, removeOutside, removeVertex, rotateAisle, setEdgeHeight, setEdgeLength, setSag, splitEdge, updateObject, updateRect , stairSteps } from '../../shared/plan/edit'
 import { arcOf, edgeHeight, edgeLength, edges, planArea, planPerimeter, rectanglePlan } from '../../shared/plan/geometry'
-import { FLOOR_COLORS, fontCss, TEXT_COLORS, TEXT_FONTS, WALL_COLORS, type ObjectShape, type PickItem, type Plan, type PlanText, type RackPlacement , isFigure, STACKER_DEFAULTS } from '../../shared/plan/types'
+import { FLOOR_COLORS, fontCss, TEXT_COLORS, TEXT_FONTS, WALL_COLORS, type ObjectShape, type PickItem, type Plan, type PlanText, type RackPlacement } from '../../shared/plan/types'
 import { describeItems, removeItems, selectionOf } from '../../shared/plan/selection'
 import { OBJECT_COLORS } from '../../shared/rack/technicalSpecs'
 import { NumberStepper, Switch } from '../components/fields'
@@ -475,16 +475,10 @@ export function Selection({ racks: layerRacks = [] }: { racks?: RackPlacement[] 
           <NumberStepper label="Y" meters value={sy.y} min={-500_000} max={500_000} step={1000} typedStep={10} onChange={(y) => upd({ y })} />
         </div>
         {/* las personas y los autoelevadores son figuras: se giran para que miren hacia donde va */}
-        {isFigure(sy.kind) && <>
+        {(sy.kind === 'persona' || sy.kind === 'autoelevador') && <>
           <NumberStepper label="Giro" unit="°" value={sy.rot ?? 0} min={0} max={345} step={15} typedStep={1} onChange={(rot) => upd({ rot })}
             hint="Hacia dónde mira. También con la tecla R (gira de a 45°)." />
           <Button size="sm" icon={RotateCw} onClick={() => upd({ rot: ((sy.rot ?? 0) + 90) % 360 })}>Girar 90°</Button>
-        </>}
-        {sy.kind === 'apilador' && <>
-          <NumberStepper label="Altura del mástil" meters value={sy.mast ?? STACKER_DEFAULTS.mast} min={1500} max={8000} step={100} typedStep={10} onChange={(mast) => upd({ mast })}
-            hint="Hasta dónde llega el mástil: para ver si pasa por abajo de las vigas y de los conectores." />
-          <NumberStepper label="Altura de las horquillas" meters value={sy.lift ?? STACKER_DEFAULTS.lift} min={0} max={Math.max(0, (sy.mast ?? STACKER_DEFAULTS.mast) - 300)} step={100} typedStep={10} onChange={(lift) => upd({ lift })}
-            hint="Las horquillas se dibujan a esa altura (el mástil interior sube con ellas)." />
         </>}
         <Button size="sm" variant="ghost" icon={Trash2} onClick={() => del((pl) => removeItem(pl, 'symbol', sy.id))}>Quitar símbolo</Button>
       </div>

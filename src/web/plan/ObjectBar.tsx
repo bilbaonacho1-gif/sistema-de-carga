@@ -16,7 +16,6 @@ import { spacerQty, spacersOn, wallTieQty, wallTieStatus, wallTiesOn } from '../
 import type { RackConfiguration } from '../../shared/rack/types'
 import { fitToDepot, growRect, growWall, rotatePlan, rotateRect, rotateWall, type Rect } from '../../shared/plan/transform'
 import type { Plan, RackConnectors, RackPlacement } from '../../shared/plan/types'
-import { isFigure } from '../../shared/plan/types'
 import { metros } from '../../shared/units'
 import { describeItems, itemsBounds, removeItems, selectionOf } from '../../shared/plan/selection'
 import { useDock } from '../components/dock'
@@ -203,7 +202,7 @@ export function ObjectBar({ vb, size, layer, onFit, reserveRight = 0 }: Props & 
       else if (dm) box = { x: Math.min(dm.a.x, dm.b.x), y: Math.min(dm.a.y, dm.b.y), w: Math.abs(dm.b.x - dm.a.x), h: Math.abs(dm.b.y - dm.a.y) }
       else return null
       const kind = selection.kind, id = selection.id
-      const figure = sy && isFigure(sy.kind)
+      const figure = sy && (sy.kind === 'persona' || sy.kind === 'autoelevador')
       body = <>
         {figure && <Btn title="Girar 90°" onClick={() => commit((pl) => rotateFigure(pl, id))}><RotateCw size={15} aria-hidden /></Btn>}
         <Btn title="Borrar" onClick={() => del((pl) => removeItem(pl, kind, id))}><Trash2 size={15} aria-hidden /></Btn>
