@@ -9,7 +9,7 @@ import { BeamSelect } from '../web/pages/designer/BeamOptions'
 import { useDesignerHistory } from '../web/pages/designer/designerHistory'
 import { BraceEditor } from '../web/plan/BraceEditor'
 import { loadTopOf } from '../shared/plan/braces'
-import { AlertTriangle, BookmarkPlus, Eye, Printer, Save, ChevronLeft, ClipboardPaste, ChevronRight, Download, Lightbulb, Mail, Phone, Plus, Trash2 } from 'lucide-react'
+import { AlertTriangle, BookmarkPlus, Check, Eye, Lock, Printer, Save, ChevronLeft, ClipboardPaste, ChevronRight, Download, Lightbulb, Mail, Phone, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { buildDepot, moduleSize, type Depot } from '../shared/plan/depot'
 import { planArea } from '../shared/plan/geometry'
@@ -53,7 +53,7 @@ const kg = (n: number) => `${fmt(n)} kg`
 
 const META: Record<FlowStep, { title: string; short: string; help: string }> = {
   deposito: { title: 'Tu depósito', short: 'Depósito', help: 'Dibujá el lugar: contorno, columnas, portones y las zonas donde no van racks. Si ya sabés dónde van los racks y los pasillos, marcalos con "Zona de racks" y "Pasillo". Todo lo demás se calcula a partir de este plano.' },
-  rack: { title: 'Los módulos', short: 'Módulos', help: 'Acá creás los módulos del proyecto (A, B, C…), cada uno con sus medidas, sus vigas, sus pórticos, sus perfiles, su pallet y su carga (cada nivel puede llevar la suya). Quedan guardados en el proyecto. Después, en Distribución, elegís cuál va en cada lugar y los copiás.' },
+  rack: { title: 'Los productos', short: 'Productos', help: 'Acá elegís qué producto armar (por ahora, rack selectivo; penetrables y estanterías vienen después) y creás sus módulos (A, B, C…), cada uno con sus medidas, sus vigas, sus pórticos, sus perfiles, su pallet y su carga (cada nivel puede llevar la suya). Quedan guardados en el proyecto. Después, en Distribución, elegís cuál va en cada lugar y los copiás.' },
   distribucion: { title: 'Cuántos racks entran', short: 'Distribución', help: 'Primero marcá la zona de racks: los racks sólo se ubican adentro de una. Después armalos desde un módulo inicial (lo ponés, le sumás módulos, lo copiás y pegás) o dejá que el sistema llene la zona solo.' },
   arriostres: { title: 'Arriostres superiores', short: 'Arriostres', help: 'Los arriostres van arriba de todo: una columna de rack acostada, de la columna de un pórtico a la del rack de enfrente (o a una columna del edificio, o a la pared). El programa marca los puntos donde pueden apoyar: tocá uno y después el otro. También se reparten solos, uno cada tantos pórticos, y cada uno se edita desde la lista.' },
   resumen: { title: 'Resumen y materiales', short: 'Resumen', help: 'El depósito completo: racks, posiciones y todas las piezas. Acá se baja la lista de materiales; el plano sale del panel "Exportar".' },
@@ -246,7 +246,7 @@ const MODULES: Record<FlowStep, { id: string; title: string; collapsed?: boolean
     { id: 'calco', title: 'Calcar un plano', collapsed: true }, { id: 'capas', title: 'Capas', collapsed: true },
     { id: 'revision', title: 'Revisión del plano', collapsed: true }, { id: 'exportar', title: 'Exportar', collapsed: true },
   ],
-  rack: [{ id: 'paso', title: 'Módulos del proyecto' }, { id: 'carga', title: 'Pallet y carga', collapsed: true }, { id: 'accesorios', title: 'Accesorios', collapsed: true }],
+  rack: [{ id: 'paso', title: 'Productos del proyecto' }, { id: 'carga', title: 'Pallet y carga', collapsed: true }, { id: 'accesorios', title: 'Accesorios', collapsed: true }],
   distribucion: [
     { id: 'paso', title: 'Distribución' }, { id: 'marcar', title: 'Dónde van los racks', collapsed: true },
     { id: 'herramientas', title: 'Herramientas', collapsed: true }, { id: 'capas', title: 'Capas', collapsed: true },
@@ -356,6 +356,7 @@ function RackStep({ s }: { s: RackStructure }) {
   const toPieces = () => usePlan.getState().setSection('piezas')
   return (
     <div className="cot-fields">
+      <ProductPicker />
       <ModuleTabs />
       <NumberStepper label="Largo de viga (ancho del módulo)" meters value={config.width} min={L.width.min} max={L.width.max} step={50} typedStep={10} slider onChange={(width) => update({ width })}
         hint={<>{config.loadKind === 'manual' ? 'El largo de cada estante' : `${plural(s.palletsPerModule, 'pallet', 'pallets')} por nivel en cada módulo`}{config.width !== DEFAULT_CONFIGURATION.width && <> · <button type="button" className="link-btn" onClick={() => update({ width: DEFAULT_CONFIGURATION.width })}>Poner el estándar ({mm(DEFAULT_CONFIGURATION.width)})</button></>}</>} />
@@ -421,6 +422,28 @@ function RackStep({ s }: { s: RackStructure }) {
       <BeamHeights s={s} />
       <FrameDefaults s={s} />
       <Kits />
+    </div>
+  )
+}
+
+/** Los productos que se pueden armar. Por ahora sólo el rack selectivo; los otros dos se ven, pero con candado. */
+const PRODUCTS = [
+  { id: 'selectivo', name: 'Rack selectivo', note: 'Pallets por nivel, con acceso directo a cada uno', ready: true },
+  { id: 'penetrable', name: 'Rack penetrable', note: 'El autoelevador entra en las calles (drive-in)', ready: false },
+  { id: 'estanteria', name: 'Estanterías', note: 'Carga manual, estantes con piso', ready: false },
+] as const
+
+function ProductPicker() {
+  return (
+    <div className="prod-pick" role="radiogroup" aria-label="Qué producto armar">
+      {PRODUCTS.map((pr) => (
+        <button key={pr.id} type="button" role="radio" aria-checked={pr.ready} className={`prod-pick__item${pr.ready ? ' is-on' : ' is-locked'}`} disabled={!pr.ready}
+          title={pr.ready ? 'Es el producto que estás armando' : 'Todavía no está: viene en una próxima versión'}>
+          <span className="prod-pick__mark">{pr.ready ? <Check size={14} aria-hidden /> : <Lock size={13} aria-hidden />}</span>
+          <strong>{pr.name}</strong>
+          <span className="prod-pick__note">{pr.ready ? pr.note : 'Próximamente'}</span>
+        </button>
+      ))}
     </div>
   )
 }
