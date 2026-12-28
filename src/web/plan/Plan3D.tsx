@@ -43,6 +43,7 @@ import { EYE_HEIGHT, Forklift, Person  } from './Figures'
 import { Stacker } from './Stacker'
 import { usePlan, type DimKind } from './planStore'
 import { SignPost } from './Signs3D'
+import { boxInMeters, useSurfaceMap } from './textures'
 import { flyBridge, isFlying as flyingNow, type FlyKey } from './fly'
 import { photoBridge, photoFrame, photoSpots } from './photos'
 import { attachTouchNav } from '../three/touchNav'
@@ -53,15 +54,19 @@ const RED = '#be1e30'
 
 /** Paredes, tabiques y piso con el color elegido en «Datos del depósito» (un material por color, compartido). */
 const tinted = new Map<string, THREE.MeshStandardMaterial>()
-function surfaceMaterial(kind: 'wall' | 'inner' | 'floor', color?: string): THREE.Material {
-  if (!color) return MAT[kind]
-  const key = `${kind}|${color}`
+function surfaceMaterial(kind: 'wall' | 'inner' | 'floor', color?: string, map?: THREE.Texture | null): THREE.Material {
+  if (!color && !map) return MAT[kind]
+  const key = `${kind}|${color ?? ''}|${map?.uuid ?? ''}`
   let mt = tinted.get(key)
   if (!mt) {
-    const c = new THREE.Color(color)
+    const c = new THREE.Color(color ?? '#ffffff')
+    // con textura y sin color, un poco más baja: con las luces de la escena queda como la imagen (si no, sale lavada)
+    if (!color) c.multiplyScalar(kind === 'floor' ? 0.48 : 0.85)
     // los tabiques, un poco más oscuros que las paredes (como ahora), para que se distingan
     if (kind === 'inner') c.multiplyScalar(0.9)
-    mt = new THREE.MeshStandardMaterial({ color: c, roughness: kind === 'floor' ? 1 : 0.9, side: kind === 'wall' ? THREE.DoubleSide : THREE.FrontSide })
+    // las que ya no se usan se sueltan (probando medidas de una textura se arman muchas)
+    if (tinted.size >= 40) { const [k, old] = tinted.entries().next().value!; old.dispose(); tinted.delete(k) }
+    mt = new THREE.MeshStandardMaterial({ color: c, map: map ?? null, roughness: kind === 'floor' ? 1 : 0.9, side: kind === 'wall' ? THREE.DoubleSide : THREE.FrontSide })
     tinted.set(key, mt)
   }
   return mt
@@ -114,26 +119,36 @@ function wallGeometries(points: PlanPoint[], edgeOf: number[], heightOf: (edge: 
     return { x: mx * k * t, y: my * k * t }
   })
   const P = (i: number, side: 1 | -1, h: number) => [m(points[i].x) + side * off[i].x, m(h), m(points[i].y) + side * off[i].y]
-  const byEdge = new Map<number, number[]>()
+  const byEdge = new Map<number, { pos: number[]; uv: number[] }>()
+  // la textura va en metros: a lo largo del contorno (sigue de una pared a la otra) y para arriba desde el piso
+  const along = [0]
+  for (let k = 0; k < n; k++) along.push(along[k] + m(Math.hypot(points[(k + 1) % n].x - points[k].x, points[(k + 1) % n].y - points[k].y)))
   for (let k = 0; k < n; k++) {
     const H = heightOf(edgeOf[k])
     if (H <= 0) continue
     const j = (k + 1) % n
-    let pos = byEdge.get(edgeOf[k])
-    if (!pos) { pos = []; byEdge.set(edgeOf[k], pos) }
-    const quad = (a: number[], b: number[], c: number[], d: number[]) => pos!.push(...a, ...b, ...c, ...a, ...c, ...d)
-    quad(P(k, 1, 0), P(j, 1, 0), P(j, 1, H), P(k, 1, H))     // una cara
-    quad(P(j, -1, 0), P(k, -1, 0), P(k, -1, H), P(j, -1, H))  // la otra
-    quad(P(k, 1, H), P(j, 1, H), P(j, -1, H), P(k, -1, H))    // arriba
+    let side = byEdge.get(edgeOf[k])
+    if (!side) { side = { pos: [], uv: [] }; byEdge.set(edgeOf[k], side) }
+    const { pos, uv } = side
+    // u0 → u1: de a hacia b; v0 → v1: de a hacia d
+    const quad = (a: number[], b: number[], c: number[], d: number[], u0 = 0, u1 = 2 * t, v0 = 0, v1 = 2 * t) => {
+      pos.push(...a, ...b, ...c, ...a, ...c, ...d)
+      uv.push(u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1)
+    }
+    const s0 = along[k], s1 = along[k + 1], top = m(H)
+    quad(P(k, 1, 0), P(j, 1, 0), P(j, 1, H), P(k, 1, H), s0, s1, 0, top)        // una cara
+    quad(P(j, -1, 0), P(k, -1, 0), P(k, -1, H), P(j, -1, H), -s1, -s0, 0, top)  // la otra (al revés, para que no se vea espejada)
+    quad(P(k, 1, H), P(j, 1, H), P(j, -1, H), P(k, -1, H), s0, s1)              // arriba
     // canto al costado, donde la pared de al lado es más baja (o no está)
     const before = heightOf(edgeOf[(k - 1 + n) % n]), after = heightOf(edgeOf[j])
-    if (edgeOf[(k - 1 + n) % n] !== edgeOf[k] && before < H) quad(P(k, 1, before), P(k, -1, before), P(k, -1, H), P(k, 1, H))
-    if (edgeOf[j] !== edgeOf[k] && after < H) quad(P(j, -1, after), P(j, 1, after), P(j, 1, H), P(j, -1, H))
+    if (edgeOf[(k - 1 + n) % n] !== edgeOf[k] && before < H) quad(P(k, 1, before), P(k, -1, before), P(k, -1, H), P(k, 1, H), 0, 2 * t, m(before), top)
+    if (edgeOf[j] !== edgeOf[k] && after < H) quad(P(j, -1, after), P(j, 1, after), P(j, 1, H), P(j, -1, H), 0, 2 * t, m(after), top)
   }
   const out = new Map<number, THREE.BufferGeometry>()
-  for (const [edge, pos] of byEdge) {
+  for (const [edge, { pos, uv }] of byEdge) {
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
     g.computeVertexNormals()
     out.set(edge, g)
   }
@@ -590,15 +605,22 @@ function Legend({ plan, issues }: { plan: Plan; issues?: Record<string, string> 
   )
 }
 
+/** Una caja con la textura a su medida real (tabiques y pedazos de pared). */
+function MeterBox({ w, h, d, y0 = 0 }: { w: number; h: number; d: number; y0?: number }) {
+  const g = useMemo(() => boxInMeters(w, h, d, y0), [w, h, d, y0])
+  useEffect(() => () => g.dispose(), [g])
+  return <primitive object={g} attach="geometry" />
+}
+
 /* ------------------------------ Racks ------------------------------ */
 
 const stubMaterials = new Map<string, THREE.Material>()
 /** Un pedazo de pared, del color de las paredes y un poco transparente (la pared entera está más baja o apagada). */
-function stubMaterial(color?: string): THREE.Material {
-  const key = color ?? ''
+function stubMaterial(color?: string, map?: THREE.Texture | null): THREE.Material {
+  const key = `${color ?? ''}|${map?.uuid ?? ''}`
   let mt = stubMaterials.get(key)
   if (!mt) {
-    mt = new THREE.MeshStandardMaterial({ color: new THREE.Color(color ?? '#d9dce0'), roughness: 0.9, transparent: true, opacity: 0.6, depthWrite: false })
+    mt = new THREE.MeshStandardMaterial({ color: new THREE.Color(color ?? (map ? '#ffffff' : '#d9dce0')), map: map ?? null, roughness: 0.9, transparent: true, opacity: 0.6, depthWrite: false })
     stubMaterials.set(key, mt)
   }
   return mt
@@ -610,6 +632,7 @@ function stubMaterial(color?: string): THREE.Material {
  * y no flotando en el aire.
  */
 function WallTieStubs({ plan, racks }: { plan: Plan; racks: PlacedRack[] }) {
+  const map = useSurfaceMap(plan.wallTexture)
   const t = Math.max(100, plan.wallThickness)
   const stubs: { key: string; at: PlanPoint; dir: PlanPoint; y0: number; y1: number }[] = []
   for (const r of racks) {
@@ -630,10 +653,10 @@ function WallTieStubs({ plan, racks }: { plan: Plan; racks: PlacedRack[] }) {
     }
   }
   if (!stubs.length) return null
-  const mat = stubMaterial(plan.wallColor)
+  const mat = stubMaterial(plan.wallColor, map)
   return <>{stubs.map((st) => (
     <mesh key={st.key} material={mat} position={[m(st.at.x + st.dir.x * t / 2), m((st.y0 + st.y1) / 2), m(st.at.y + st.dir.y * t / 2)]} rotation-y={Math.atan2(st.dir.x, st.dir.y)} castShadow>
-      <boxGeometry args={[0.5, m(st.y1 - st.y0), m(t)]} />
+      <MeterBox w={0.5} h={m(st.y1 - st.y0)} d={m(t)} y0={m(st.y0)} />
     </mesh>
   ))}</>
 }
@@ -789,6 +812,7 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
   const photo = usePlan((s) => s.photo), photoDims = usePlan((s) => s.photoDims)
   const drag = useDrag()
   const live = usePlan((s) => s.live)
+  const wallMap = useSurfaceMap(plan.wallTexture), floorMap = useSurfaceMap(plan.floorTexture)
   const poly = useMemo(() => outlinePolygon(plan.outline, 300), [plan.outline])
   // una malla por pared del contorno, cada una con su alto
   const wallMeshes = useMemo(() => {
@@ -832,7 +856,7 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
 
   return (
     <>
-      <mesh geometry={floor} material={surfaceMaterial('floor', plan.floorColor)} rotation-x={-Math.PI / 2} position={[0, 0.001, 0]} receiveShadow
+      <mesh geometry={floor} material={surfaceMaterial('floor', plan.floorColor, floorMap)} rotation-x={-Math.PI / 2} position={[0, 0.001, 0]} receiveShadow
         onClick={(e) => {
           // un clic (sin arrastrar) en el piso: a pie, caminar hasta ahí; con la herramienta de figuras, poner una
           if (e.delta > 4) return
@@ -901,7 +925,7 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
       {/* paredes del contorno (viendo un rack solo, no están: taparían el rack) */}
       {shown === racks && !hidden.paredes && [...wallMeshes].map(([i, g]) => (
         // tocando una pared (sin arrastrar) se elige, para cambiarle el alto
-        <mesh key={`pared${i}`} geometry={g} material={isSel('edge', i) ? MAT.selected : surfaceMaterial('wall', plan.wallColor)} castShadow
+        <mesh key={`pared${i}`} geometry={g} material={isSel('edge', i) ? MAT.selected : surfaceMaterial('wall', plan.wallColor, wallMap)} castShadow
           onClick={(e: ThreeEvent<MouseEvent>) => {
             const s = usePlan.getState()
             if (e.delta > 6 || s.walk || s.viewOnly || placingNow() || (s.lock3d && s.tool !== 'brace')) return
@@ -971,7 +995,7 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
         const h = Math.min(plan.wallHeight > 0 ? plan.wallHeight : Infinity, w.height ?? 3000)
         if (h <= 0) return null
         return (
-          <mesh key={w.id} material={isSel('wall', w.id) ? MAT.selected : surfaceMaterial('inner', plan.wallColor)} position={[m((w.a.x + w.b.x) / 2), m(h) / 2, m((w.a.y + w.b.y) / 2)]}
+          <mesh key={w.id} material={isSel('wall', w.id) ? MAT.selected : surfaceMaterial('inner', plan.wallColor, wallMap)} position={[m((w.a.x + w.b.x) / 2), m(h) / 2, m((w.a.y + w.b.y) / 2)]}
             rotation-y={-Math.atan2(w.b.y - w.a.y, w.b.x - w.a.x)} castShadow receiveShadow
             {...drag({ kind: 'wall', id: w.id }, (dx, dy, free) => live((pl) => ({
               ...pl, walls: pl.walls.map((x) => {
@@ -980,7 +1004,7 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
                 return { ...x, a: { x: ax, y: ay }, b: { x: w.b.x + ax - w.a.x, y: w.b.y + ay - w.a.y } }
               }),
             })))}>
-            <boxGeometry args={[m(len) + m(w.thickness) * 0.5, m(h), m(w.thickness)]} />
+            <MeterBox w={m(len) + m(w.thickness) * 0.5} h={m(h)} d={m(w.thickness)} />
           </mesh>
         )
       })}

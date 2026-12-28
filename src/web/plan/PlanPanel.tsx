@@ -18,6 +18,7 @@ import { fmt } from '../lib/format'
 import { usePlan, type PlanTool } from './planStore'
 import { SYMBOLS, SYMBOL_KINDS } from './PlanAnnotations'
 import { PersonFields } from './PersonFields'
+import { TextureField } from './TextureField'
 import { metros } from '../../shared/units'
 import { DEFAULT_DOOR_COLOR, DOOR_COLORS, DOOR_DEFAULTS, doorEdge, doorKind, doorWall } from '../../shared/plan/doors'
 
@@ -150,10 +151,12 @@ export function PlanDepotData() {
       <EdgeHeights />
       <NumberStepper label="Espesor de las paredes" meters value={plan.wallThickness} min={100} max={600} step={10}
         onChange={(wallThickness) => commit((p) => ({ ...p, wallThickness }))} />
-      {/* los colores del 3D: paredes (y tabiques) y piso */}
+      {/* los colores y las texturas del 3D: paredes (y tabiques) y piso. Al poner una textura se ve como es; un color elegido después la tiñe */}
       {plan.outline.points.length >= 3 && <>
         <SurfaceColor label="Color de las paredes (en el 3D)" colors={WALL_COLORS} value={plan.wallColor} onChange={(wallColor) => commit((p) => ({ ...p, wallColor }))} />
+        <TextureField on="wall" label="Textura de las paredes (en el 3D)" value={plan.wallTexture} onChange={(t) => commit((p) => ({ ...p, wallTexture: t, ...(t && t.id !== p.wallTexture?.id ? { wallColor: undefined } : {}) }))} />
         <SurfaceColor label="Color del piso (en el 3D)" colors={FLOOR_COLORS} value={plan.floorColor} onChange={(floorColor) => commit((p) => ({ ...p, floorColor }))} />
+        <TextureField on="floor" label="Textura del piso (en el 3D)" value={plan.floorTexture} onChange={(t) => commit((p) => ({ ...p, floorTexture: t, ...(t && t.id !== p.floorTexture?.id ? { floorColor: undefined } : {}) }))} />
       </>}
 
       <QuickStart />

@@ -11,6 +11,11 @@ import './cotizador.css'
 import './compact.css'
 import { CotizadorApp } from './CotizadorApp'
 import { ClientView, enterViewMode, viewCode } from './ClientView'
+import { textureBridge } from '../web/plan/textures'
+import { textureSource } from './cloud'
+
+// las texturas subidas viven en el servidor (también las ve el cliente con su link)
+textureBridge.source = textureSource
 
 // un link de cliente (…?ver=CÓDIGO) abre el proyecto sólo para mirar, sin pasar por el ingreso
 const code = viewCode()

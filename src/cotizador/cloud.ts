@@ -7,6 +7,7 @@
  */
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
+import type { SharedTexture, TextureSource } from '../web/plan/textures'
 
 /**
  * La sesión se guarda sólo mientras dura la pestaña (sessionStorage): al cerrar el navegador y volver a
@@ -69,6 +70,8 @@ const MESSAGES: Record<string, string> = {
   muchos: 'Llegaste al máximo de proyectos guardados. Borrá alguno que no uses.',
   dato: 'El dato no es válido.',
   nombre_modulo: 'Escribí un nombre para el módulo.',
+  imagen: 'Esa imagen no se pudo guardar. Probá con otra más liviana (JPG o PNG).',
+  muchas_texturas: 'Hay demasiadas texturas guardadas. Sacá de la lista alguna que no usen.',
   muchos_modulos: 'Llegaste al máximo de módulos guardados. Borrá alguno que no uses.',
 }
 export class CloudError extends Error {
@@ -185,6 +188,17 @@ export const listModules = async () => (await rpc<{ modules: SavedModuleInfo[] }
 /** Guarda un módulo en la cuenta. Con un nombre que ya estaba, lo reemplaza. */
 export const saveModule = (name: string, data: unknown) => rpc<{ id: string }>('sdc_module_save', { p_token: token(), p_name: name, p_data: data })
 export const deleteModule = (id: string) => rpc('sdc_module_delete', { p_token: token(), p_id: id })
+
+/* ------------------------------ Texturas de pared y piso (de todos) ------------------------------ */
+
+/** Las texturas que subieron todos, para las paredes y el piso del 3D (ver web/plan/textures). */
+export const textureSource: TextureSource = {
+  image: async (id) => (await rpc<{ image: string }>('sdc_texture', { p_id: id })).image,
+  list: async () => (token() ? (await rpc<{ textures: SharedTexture[] }>('sdc_textures', { p_token: token() })).textures : []),
+  save: async (name, image, thumb) => (await rpc<{ id: string }>('sdc_texture_save', { p_token: token(), p_name: name, p_image: image, p_thumb: thumb })).id,
+  hide: (id) => rpc('sdc_texture_hide', { p_token: token(), p_id: id }),
+  canEdit: () => canEdit(useAuth.getState().user),
+}
 
 /** Prende o apaga el link para el cliente de un proyecto (sólo mirar, sin usuario). Devuelve su código. */
 export const clientLinkCode = async (id: string, on: boolean) =>

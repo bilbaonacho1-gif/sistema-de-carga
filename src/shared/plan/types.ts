@@ -4,6 +4,7 @@
  */
 
 import type { PersonLook } from './person'
+import type { SurfaceTexture } from './surfaces'
 import type { FrameParts } from '../rack/types'
 
 export interface PlanPoint { x: number; y: number }
@@ -286,6 +287,9 @@ export interface Plan {
   wallColor?: string
   /** Color del piso en el 3D (uno de FLOOR_COLORS). Sin esto, hormigón claro. */
   floorColor?: string
+  /** Textura de las paredes (y los tabiques) y del piso en el 3D. Con un color elegido, el color la tiñe. */
+  wallTexture?: SurfaceTexture
+  floorTexture?: SurfaceTexture
   columns: PlanColumn[]
   walls: PlanWall[]
   doors: PlanDoor[]
