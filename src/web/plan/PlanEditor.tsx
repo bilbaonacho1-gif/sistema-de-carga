@@ -21,7 +21,7 @@ import { rectanglePlan, edgeHeight } from '../../shared/plan/geometry'
 import { metrosNum, parseMetros } from '../../shared/units'
 import './plan-extra.css'
 import { apex, arcOf, edgeLength, edges, nearestOnEdge, planBounds, type Edge } from '../../shared/plan/geometry'
-import type { Plan, PlanPoint, PlanSelection, PickItem } from '../../shared/plan/types'
+import { isFigure, type Plan, type PlanPoint, type PlanSelection, type PickItem } from '../../shared/plan/types'
 import type { RackModuleSize, RackPlacement } from '../../shared/plan/layout'
 import { freezeRacks, moveRack, moveRackWithin, moveRacksBy, rackSelection, removeRacks, selectedRackIds, attachRack, extendRack, rackDims } from '../../shared/plan/racks'
 import { PlanCotas } from './PlanCotas'
@@ -570,6 +570,8 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
       case 'symbol': {
         const id = newId('s')
         commit((pl) => ({ ...pl, symbols: [...(pl.symbols ?? []), { id, x: p.x, y: p.y, kind: symbolKind }] }))
+        // una figura (persona, autoelevador, apilador) queda elegida: ahí mismo se le cambia la pose o el modelo
+        if (isFigure(symbolKind)) { usePlan.getState().setTool('select'); usePlan.getState().select({ kind: 'symbol', id }) }
         break
       }
       case 'door':

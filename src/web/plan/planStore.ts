@@ -276,7 +276,7 @@ export const usePlan = create<PlanState>()(
       section: 'deposito',
       setSection: (section) => set({ section }),
       lock3d: true,
-      setLock3d: (lock3d) => set({ lock3d }),
+      setLock3d: (lock3d) => set({ lock3d, notice: null }),
       viewOnly: false,
       setViewOnly: (viewOnly) => set(viewOnly ? { viewOnly, selection: null, tool: 'select', draft: [], lock3d: true, isolate: null, piece: null } : { viewOnly }),
       placeObject: null,

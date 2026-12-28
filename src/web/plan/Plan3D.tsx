@@ -889,8 +889,11 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
           }
           else if (s.tool === 'symbol' && isFigure(s.symbolKind)) {
             e.stopPropagation()
-            s.commit((pl) => ({ ...pl, symbols: [...(pl.symbols ?? []), { id: newId('s'), ...at, kind: s.symbolKind }] }))
+            const id = newId('s')
+            s.commit((pl) => ({ ...pl, symbols: [...(pl.symbols ?? []), { id, ...at, kind: s.symbolKind }] }))
             s.setTool('select')
+            // queda elegida (aunque el 3D esté bloqueado): se abre su panel, con la pose y la ropa
+            usePlan.getState().select({ kind: 'symbol', id })
           }
           // herramienta Arriostre: el piso cerca de una columna la elige; lejos de todo, con una punta elegida, busca la pared de enfrente
           else if (s.tool === 'brace') {
@@ -917,7 +920,16 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
       {/* los símbolos del plano: personas y autoelevadores como figuras (para ver la escala); el resto, un cartel en un poste */}
       {!hidden.simbolos && (plan.symbols ?? []).map((f) => (
         <group key={f.id} position={[m(f.x), 0, m(f.y)]} rotation-y={(-(f.rot ?? 0) * Math.PI) / 180}
+          onClick={(e: ThreeEvent<MouseEvent>) => {
+            // con el 3D bloqueado tocarla no la elige: se avisa cómo se edita
+            const s = usePlan.getState()
+            if (!s.lock3d || s.viewOnly || s.walk || e.delta > 6 || placingNow() || s.tool === 'brace') return
+            e.stopPropagation()
+            s.setNotice(f.kind === 'persona' ? 'El 3D está bloqueado. Para cambiarle la pose o la ropa, tocá "Bloqueado" (arriba) y después la persona.' : 'El 3D está bloqueado. Para editarlo, tocá "Bloqueado" (arriba) y volvé a tocarlo.')
+          }}
           {...drag({ kind: 'symbol', id: f.id }, (dx, dy, free) => live((pl) => ({ ...pl, symbols: pl.symbols?.map((q) => (q.id === f.id ? { ...q, x: snapTo(f.x + dx, free), y: snapTo(f.y + dy, free) } : q)) })))}>
+          {/* de lejos la persona es finita: se la puede tocar en todo su contorno, no sólo justo en el cuerpo */}
+          {f.kind === 'persona' && <mesh visible={false} position={[0, 0.95, 0]}><boxGeometry args={[0.7, 1.9, 0.6]} /></mesh>}
           {f.kind === 'persona' ? <Person look={f.look} selected={isSel('symbol', f.id)} /> : f.kind === 'autoelevador' ? <Forklift selected={isSel('symbol', f.id)} /> : f.kind === 'apilador' ? <Stacker s={f} selected={isSel('symbol', f.id)} /> : <SignPost kind={f.kind} selected={isSel('symbol', f.id)} />}
         </group>
       ))}

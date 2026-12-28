@@ -475,6 +475,11 @@ export function Selection({ racks: layerRacks = [] }: { racks?: RackPlacement[] 
             {SYMBOL_KINDS.map((k) => <option key={k} value={k}>{SYMBOLS[k].label}</option>)}
           </Select>
         )}</Field>
+        {/* lo primero de una persona es su pose: va arriba, antes de la posición */}
+        {sy.kind === 'persona' && (
+          <PersonFields look={sy.look} onChange={(look) => upd({ look })} others={(plan.symbols ?? []).filter((x) => x.kind === 'persona' && x.id !== sy.id).length}
+            onAll={(clothes) => commit((pl) => ({ ...pl, symbols: pl.symbols?.map((x) => (x.kind === 'persona' ? { ...x, look: { ...x.look, ...clothes } } : x)) }))} />
+        )}
         <div className="plan-xy">
           <NumberStepper label="X" meters value={sy.x} min={-500_000} max={500_000} step={1000} typedStep={10} onChange={(x) => upd({ x })} />
           <NumberStepper label="Y" meters value={sy.y} min={-500_000} max={500_000} step={1000} typedStep={10} onChange={(y) => upd({ y })} />
@@ -485,10 +490,6 @@ export function Selection({ racks: layerRacks = [] }: { racks?: RackPlacement[] 
             hint="Hacia dónde mira. También con la tecla R (gira de a 45°)." />
           <Button size="sm" icon={RotateCw} onClick={() => upd({ rot: ((sy.rot ?? 0) + 90) % 360 })}>Girar 90°</Button>
         </>}
-        {sy.kind === 'persona' && (
-          <PersonFields look={sy.look} onChange={(look) => upd({ look })} others={(plan.symbols ?? []).filter((x) => x.kind === 'persona' && x.id !== sy.id).length}
-            onAll={(clothes) => commit((pl) => ({ ...pl, symbols: pl.symbols?.map((x) => (x.kind === 'persona' ? { ...x, look: { ...x.look, ...clothes } } : x)) }))} />
-        )}
         {sy.kind === 'apilador' && (() => {
           const h = stackerHeights(sy), model = sy.model ?? STACKER_DEFAULTS.model
           return <>
