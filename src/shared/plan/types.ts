@@ -88,6 +88,18 @@ export interface PlanRackArea {
   orientation?: 'x' | 'y'
   /** Con qué módulo del proyecto se llena esta zona (si no está, el elegido para todo el depósito). */
   type?: string
+  /** Varios productos en la misma zona, o uno que todavía no se arma (ver zoneParts.ts). Si está, `type` no se usa. */
+  parts?: PlanZonePart[]
+  /** Cómo se reparten la zona: 'x' = uno al lado del otro, 'y' = uno arriba del otro. */
+  split?: 'x' | 'y'
+}
+
+/** Una parte de una zona de racks: un módulo de rack selectivo, o el lugar reservado de otro producto. */
+export interface PlanZonePart {
+  module?: string
+  product?: 'penetrable' | 'estanteria'
+  /** Cuánto de la zona ocupa, en proporción a las demás. */
+  share: number
 }
 
 /**

@@ -2,6 +2,7 @@
  * GIRAR, AGRANDAR Y ACHICAR lo que hay en el plano (zonas, pasillos, columnas, tabiques, textos y el
  * depósito entero). Funciones puras: reciben el plano y devuelven otro.
  */
+import { rotateParts } from './zoneParts'
 import { planBounds } from './geometry'
 import { placementRect } from './layout'
 import type { Plan, PlanPoint } from './types'
@@ -70,7 +71,7 @@ export function rotatePlan(plan: Plan): Plan {
     columns: plan.columns.map((c) => ({ ...c, ...rp(c), w: c.d, d: c.w })),
     walls: plan.walls.map((w) => ({ ...w, a: rp(w.a), b: rp(w.b) })),
     zones: plan.zones.map(rr),
-    rackAreas: plan.rackAreas?.map((a) => ({ ...rr(a), orientation: a.orientation ? (a.orientation === 'x' ? 'y' : 'x') : undefined })),
+    rackAreas: plan.rackAreas?.map((a) => ({ ...rr(a), orientation: a.orientation ? (a.orientation === 'x' ? 'y' : 'x') : undefined, ...rotateParts(a) })),
     aisles: plan.aisles?.map(rr),
     texts: plan.texts?.map((t) => ({ ...t, ...rp(t) })),
     symbols: plan.symbols?.map((s) => ({ ...s, ...rp(s) })),

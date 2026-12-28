@@ -5,7 +5,7 @@
  */
 import { newId } from './edit'
 import { edges, outlinePolygon, pointInPolygon } from './geometry'
-import { depotBox, placementAngle, placementBounds, placementCenter, placementPolygon, placementRect, rotateAround, type LayoutResult, type RackModuleSize } from './layout'
+import { autoLayout, depotBox, placementAngle, placementBounds, placementCenter, placementPolygon, placementRect, rotateAround, type LayoutOptions, type LayoutResult, type RackModuleSize } from './layout'
 import type { ModulePieces, Plan, PlanPoint, PlanSelection, RackPlacement } from './types'
 import { UPRIGHT_PROFILES } from '../rack/technicalSpecs'
 
@@ -243,6 +243,28 @@ function findSpot(plan: Plan, r: RackPlacement, size: RackModuleSize): RackPlace
     }
   }
   return null
+}
+
+/**
+ * Llena una sola zona con lo que tiene elegido y deja como están los racks de afuera: los que estaban
+ * adentro (su centro) se cambian por los nuevos, y ninguno nuevo pisa a uno que queda.
+ */
+export function fillZone(plan: Plan, size: RackModuleSize, options: LayoutOptions, areaId: string): { plan: Plan; added: number } {
+  const a = plan.rackAreas?.find((z) => z.id === areaId)
+  if (!a) return { plan, added: 0 }
+  const inside = new Set(racksInZone(plan, size, areaId))
+  const kept = (plan.racks ?? []).filter((r) => !inside.has(r.id))
+  const feet = kept.map((r) => footprint(fitPlacement(r, size)))
+  const fresh = autoLayout({ ...plan, rackAreas: [a] }, size, options).placements
+    .filter((p) => !feet.some((f) => footOverlap(f, footprint(p)))).map((p) => ({ ...p, id: newId('r') }))
+  return { plan: { ...plan, racks: [...kept, ...fresh] }, added: fresh.length }
+}
+
+/** Los racks (a mano) que tienen su centro adentro de una zona. */
+export function racksInZone(plan: Plan, size: RackModuleSize, areaId: string): string[] {
+  const a = plan.rackAreas?.find((z) => z.id === areaId)
+  if (!a) return []
+  return (plan.racks ?? []).filter((r) => { const c = placementCenter(fitPlacement(r, size)); return c.x > a.x && c.x < a.x + a.w && c.y > a.y && c.y < a.y + a.d }).map((r) => r.id)
 }
 
 /* ------------------------------ Dónde puede ir un rack ------------------------------ */

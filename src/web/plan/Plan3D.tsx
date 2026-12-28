@@ -47,6 +47,7 @@ import { SignPost } from './Signs3D'
 import { Paint3D, PaintDraft3D } from './Paint3D'
 import { paintStep } from '../../shared/plan/paint'
 import { boxInMeters, useSurfaceMap } from './textures'
+import { partRects, productShort } from '../../shared/plan/zoneParts'
 import { flyBridge, isFlying as flyingNow, FLY_KEYS, type FlyKey } from './fly'
 import { photoBridge, photoFrame, photoSpots } from './photos'
 import { attachTouchNav, isTouchScreen } from '../three/touchNav'
@@ -87,6 +88,7 @@ const MAT = {
   selected: new THREE.MeshStandardMaterial({ color: RED, roughness: 0.6, emissive: RED, emissiveIntensity: 0.25 }),
   zoneSelected: new THREE.MeshBasicMaterial({ color: RED, transparent: true, opacity: 0.14, depthWrite: false }),
   handle: new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.5 }),
+  reserved: new THREE.MeshBasicMaterial({ color: '#6b7280', transparent: true, opacity: 0.28, depthWrite: false }),
   area: new THREE.MeshBasicMaterial({ color: '#2f6fb8', transparent: true, opacity: 0.16, depthWrite: false }),
   areaSelected: new THREE.MeshBasicMaterial({ color: '#2f6fb8', transparent: true, opacity: 0.3, depthWrite: false }),
   aisle: new THREE.MeshBasicMaterial({ color: '#f2c230', transparent: true, opacity: 0.6, depthWrite: false }),
@@ -821,6 +823,7 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
   const selection = usePlan((s) => s.selection)
   // las capas apagadas tampoco se ven en el 3D
   const hidden = usePlan((s) => s.hidden)
+  const aisleGap = usePlan((s) => s.layout.aisle)
   // sacando fotos: sin cotas ni carteles de aviso
   const photo = usePlan((s) => s.photo), photoDims = usePlan((s) => s.photoDims)
   const drag = useDrag()
@@ -1069,7 +1072,14 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
       {/* cada zona dice qué es, además del color */}
       {/* el cartel de la zona libre: su nombre si le pusieron uno; si no, «zona libre» */}
       {!hidden.zonas && plan.zones.map((z) => <FloorLabel key={`t-${z.id}`} rect={z} text={zoneLabel(z.name)} color="#8f1423" y={0.013} />)}
-      {!hidden.areas && (plan.rackAreas ?? []).map((a) => <FloorLabel key={`t-${a.id}`} rect={a} text="ZONA DE RACKS" color="#1f4f86" y={0.006} />)}
+      {!hidden.areas && (plan.rackAreas ?? []).filter((a) => !a.parts).map((a) => <FloorLabel key={`t-${a.id}`} rect={a} text="ZONA DE RACKS" color="#1f4f86" y={0.006} />)}
+      {/* con varios productos: el lugar reservado de los que todavía no se arman, en gris y con su nombre */}
+      {!hidden.areas && (plan.rackAreas ?? []).filter((a) => a.parts).flatMap((a) => partRects(a, aisleGap).filter((r) => r.part.product).map((r, i) => (
+        <group key={`r-${a.id}-${i}`}>
+          <mesh material={MAT.reserved} rotation-x={-Math.PI / 2} position={[m(r.x + r.w / 2), 0.005, m(r.y + r.d / 2)]} raycast={() => null}><planeGeometry args={[m(r.w), m(r.d)]} /></mesh>
+          <FloorLabel rect={r} text={`${productShort(r.part.product!).toUpperCase()} · RESERVADO`} color="#3f4650" y={0.0065} />
+        </group>
+      )))}
       {!hidden.pasillos && (plan.aisles ?? []).map((a) => <FloorLabel key={`t-${a.id}`} rect={a} text={(a.name?.trim() || 'PASILLO').toUpperCase()} color="#5c4300" y={0.009} />)}
       {/* por qué un rack está en rojo: el motivo, arriba del rack (en las fotos, no) */}
       {!hidden.racks && !photo && shown.filter(({ placement: p }) => issues[p.id]).slice(0, 80).map(({ placement: p, structure }) => {

@@ -32,6 +32,8 @@ import { AccessoriesStep, AccGroup, BeamHeights, LoadStep, MaterialsList, downlo
 import { Viewport, Warnings } from '../web/pages/designer/CotizadorView'
 import { useDesigner } from '../web/pages/designer/designerStore'
 import { PaintTool } from '../web/plan/PaintFields'
+import { ZoneList } from '../web/plan/ZoneFields'
+import { dropModule, PRODUCTS } from '../shared/plan/zoneParts'
 import { MarkTools, PlanDepotData, PlanToolbar, Selection } from '../web/plan/PlanPanel'
 import { ColumnResizer, DockPanel, DropZones, useDock, useDockLayout } from '../web/components/dock'
 import { CalcoPanel, ChecksPanel, ExportPanel, LayersPanel } from '../web/plan/PlanModules'
@@ -431,13 +433,6 @@ function RackStep({ s }: { s: RackStructure }) {
   )
 }
 
-/** Los productos que se pueden armar. Por ahora sólo el rack selectivo; los otros dos se ven, pero con candado. */
-const PRODUCTS = [
-  { id: 'selectivo', name: 'Rack selectivo', note: 'Pallets por nivel, con acceso directo a cada uno', ready: true },
-  { id: 'penetrable', name: 'Rack penetrable', note: 'El autoelevador entra en las calles (drive-in)', ready: false },
-  { id: 'estanteria', name: 'Estanterías', note: 'Carga manual, estantes con piso', ready: false },
-] as const
-
 function ProductPicker() {
   return (
     <div className="prod-pick" role="radiogroup" aria-label="Qué producto armar">
@@ -474,7 +469,7 @@ function ModuleTabs() {
     const p = usePlan.getState()
     p.commit((pl) => ({
       ...pl, racks: pl.racks?.map((r) => ((r.type ?? defaultModuleId(config)) === active ? { ...r, type: fallback } : r.type ? r : { ...r, type: defaultModuleId(config) })),
-      rackAreas: pl.rackAreas?.map((a) => (a.type === active ? { ...a, type: undefined } : a)),
+      rackAreas: pl.rackAreas?.map((a) => dropModule(a, active)),
     }))
     if (p.layout.type === active) p.setLayout({ type: undefined })
     if (p.rackType === active) p.setRackType(null)
@@ -671,12 +666,14 @@ function RackZones() {
     <div className="zone-have">
       <span><b>{n}</b> {n === 1 ? 'zona de racks marcada' : 'zonas de racks marcadas'}</span>
       <button type="button" className={`link-btn${marking ? ' is-on' : ''}`} onClick={mark}>{marking ? 'Arrastrala en el plano…' : '+ Marcar otra'}</button>
+      <ZoneList />
+      <p className="muted small">Para poner varios productos en la misma zona, elegí "Combinar varios…".</p>
     </div>
   )
 }
 
 function LayoutStep({ depot }: { depot: Depot }) {
-  const { layout, setLayout, plan, commit, select, multi, setMulti, tool, setTool, rackDrawPair, setRackDrawPair, clipRacks, markArea, areaType, selection } = usePlan()
+  const { layout, setLayout, plan, commit, select, multi, setMulti, tool, setTool, rackDrawPair, setRackDrawPair, clipRacks, markArea, areaType } = usePlan()
   const config = useDesigner((s) => s.config)
   // la otra orientación, para comparar
   const other = useMemo(() => buildDepot(plan, config, { ...layout, orientation: layout.orientation === 'x' ? 'y' : 'x' }), [plan, config, layout])
@@ -800,29 +797,8 @@ function LayoutStep({ depot }: { depot: Depot }) {
             <Button icon={Plus} variant={marking ? 'primary' : undefined} onClick={() => (marking ? setTool('select') : markArea(picked.id))} block>
               {marking ? `Arrastrá en el plano el sector del ${picked.name}… (Esc termina)` : `Marcar el sector del módulo ${picked.name}`}
             </Button>
-            {areas.length > 0 && (
-              <ul className="sectors__list">
-                {areas.map((a) => {
-                  const type = a.type && mods.some((m) => m.id === a.type) ? a.type : whole
-                  const color = moduleColor(mods.findIndex((m) => m.id === type))
-                  const on = selection?.kind === 'area' && selection.id === a.id
-                  return (
-                    <li key={a.id} className={on ? 'is-on' : undefined}>
-                      <button type="button" className="sectors__name" onClick={() => select({ kind: 'area', id: a.id })} title="Verla en el plano">
-                        <i style={{ background: color.fill, borderColor: color.stroke }} aria-hidden />{a.name} <span>{metrosNum(a.w)} × {metros(a.d)}</span>
-                      </button>
-                      <Select aria-label={`Módulo de ${a.name}`} value={type} onChange={(e) => commit((p) => ({ ...p, rackAreas: p.rackAreas?.map((x) => (x.id === a.id ? { ...x, type: e.target.value } : x)) }))}>
-                        {mods.map((m) => <option key={m.id} value={m.id}>Módulo {m.name}</option>)}
-                      </Select>
-                      <button type="button" className="sectors__del" aria-label={`Sacar ${a.name}`} title="Sacar este sector"
-                        onClick={() => { commit((p) => ({ ...p, rackAreas: p.rackAreas?.filter((x) => x.id !== a.id) })); select(null) }}><Trash2 size={15} aria-hidden /></button>
-                    </li>
-                  )
-                })}
-              </ul>
-            )}
             {areas.length > 0
-              ? <p className="muted small">Cada sector se llena con su módulo. Lo que queda sin marcar no lleva racks. Para mover o agrandar un sector, agarralo del borde en el plano.</p>
+              ? <p className="muted small">Cada sector se llena con lo que tiene elegido (arriba lo cambiás o combinás varios). Lo que queda sin marcar no lleva racks. Para mover o agrandar un sector, agarralo del borde en el plano.</p>
               : <>
                 <p className="muted small">Elegí el módulo, tocá el botón y arrastrá en el plano el lado donde va. Repetilo con cada módulo. Si no marcás nada, todo el depósito se llena con uno solo:</p>
                 <Field label="Módulo para todo el depósito">{(id) => (

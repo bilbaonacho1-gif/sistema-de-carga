@@ -231,3 +231,22 @@
   .plan-stage__bar { flex-wrap: wrap; }
   .plan-stage__loads { white-space: nowrap; }
 }
+
+/* qué va en cada zona de racks: uno o varios productos */
+html .zone-have:has(.zone-list) { flex-wrap: wrap; }
+.zone-have .zone-list, .zone-have > p { flex: 0 0 100%; width: 100%; min-width: 0; margin: 0; }
+.zone-have .zone-list li { grid-template-columns: minmax(0, 1fr) auto; background: #fff; }
+.zone-have .zone-list select { width: 100%; }
+/* (el selector va abajo, a lo ancho: ahí entra el nombre de los productos combinados) */
+.zone-have .zone-list li > :nth-child(2) { grid-row: 2; grid-column: 1 / -1; }
+.zone-dot { flex: none; width: 14px; height: 14px; border: 1px solid; border-radius: 3px; }
+.zone-dot--reserved { border-color: #6b7280; background: repeating-linear-gradient(45deg, #fff 0 3px, #b9bec6 3px 5px); }
+.sectors__name .zone-dot + .zone-dot { margin-left: -4px; }
+.zone-prods__list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.zone-prods__list li { display: grid; gap: 6px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.zone-prods__list li.is-on { border-color: var(--red); }
+.zone-prods__list label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.zone-prods__list label input { flex: none; width: 17px; height: 17px; accent-color: var(--red); }
+.zone-prods__list label > span { display: grid; }
+.zone-prods__list strong { display: inline-flex; align-items: center; gap: 5px; font: 700 13px var(--f-body); color: var(--ink); }
+.zone-prods__list small { font: 600 11px var(--f-mono); color: var(--ink-2); }

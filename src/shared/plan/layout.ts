@@ -12,6 +12,7 @@
  * pasillo arranca un par, porque ya tiene acceso); uno que cruza las filas las corta.
  */
 import { outlinePolygon } from './geometry'
+import { partRects } from './zoneParts'
 import type { Plan, PlanPoint, PlanRackArea, RackPlacement } from './types'
 
 export type { RackPlacement } from './types'
@@ -173,8 +174,13 @@ export function autoLayout(plan: Plan, size: RackModuleSize, opt: LayoutOptions)
     const t = type ? size.types?.[type] : undefined
     return { type: t ? type : undefined, size: t ? { ...size, ...t } : size }
   }
-  const placements = areas.flatMap((a, i) => { const w = withType(a.type); return layoutRegion(plan, w.size, { ...opt, orientation: a.orientation ?? opt.orientation },
-    { x0: a.x, y0: a.y, x1: a.x + a.w, y1: a.y + a.d }, `z${i + 1}-`, w.type) })
+  // (una zona con varios productos: cada uno llena su parte; el lugar reservado de uno que todavía no se arma queda vacío)
+  const placements = areas.flatMap((a, i) => partRects(a, opt.aisle).flatMap((r, k, all) => {
+    if (r.part.product) return []
+    const w = withType(r.part.module)
+    return layoutRegion(plan, w.size, { ...opt, orientation: a.orientation ?? opt.orientation },
+      { x0: r.x, y0: r.y, x1: r.x + r.w, y1: r.y + r.d }, `z${i + 1}-${all.length > 1 ? `p${k + 1}-` : ''}`, w.type)
+  }))
   return {
     placements,
     rows: placements.reduce((n, p) => n + (p.pair ? 2 : 1), 0),

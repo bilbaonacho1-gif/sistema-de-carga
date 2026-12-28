@@ -3,7 +3,7 @@
  * Las usa el editor; al no tocar el plano original, deshacer/rehacer es guardar copias.
  */
 import { arcOf, edges, leftNormal, midpoint, outlinePolygon, pointInPolygon } from './geometry'
-import { isColumnEnd, isRackEnd, type ObjectShape, type Plan, type PlanColumn, type PlanDoor, type PlanObject, type PlanPoint, type RackPlacement , isFigure } from './types'
+import { isColumnEnd, isRackEnd, type ObjectShape, type Plan, type PlanRackArea, type PlanColumn, type PlanDoor, type PlanObject, type PlanPoint, type RackPlacement , isFigure } from './types'
 
 let seq = 0
 export const newId = (prefix: string) => `${prefix}${Date.now().toString(36)}${(seq++).toString(36)}`
@@ -240,7 +240,7 @@ type RectKind = 'area' | 'aisle'
 type RectLike = { x: number; y: number; w: number; d: number }
 
 /** Cambia una zona de racks o un pasillo. */
-export function updateRect(plan: Plan, kind: RectKind, id: string, patch: (r: RectLike) => Partial<RectLike> & { name?: string; orientation?: 'x' | 'y' }): Plan {
+export function updateRect(plan: Plan, kind: RectKind, id: string, patch: (r: RectLike) => Partial<Omit<PlanRackArea, 'id'>>): Plan {
   if (kind === 'area') return { ...plan, rackAreas: (plan.rackAreas ?? []).map((a) => (a.id === id ? { ...a, ...patch(a) } : a)) }
   return { ...plan, aisles: (plan.aisles ?? []).map((a) => (a.id === id ? { ...a, ...patch(a) } : a)) }
 }

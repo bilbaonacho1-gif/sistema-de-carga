@@ -15,7 +15,8 @@ import { cachedStructure } from '../../shared/plan/depot'
 import { spacerQty, spacersOn, wallTieQty, wallTieStatus, wallTiesOn } from '../../shared/plan/wallTies'
 import type { RackConfiguration } from '../../shared/rack/types'
 import { fitToDepot, growRect, growWall, rotatePlan, rotateRect, rotateWall, type Rect } from '../../shared/plan/transform'
-import type { Plan, RackConnectors, RackPlacement } from '../../shared/plan/types'
+import type { Plan, PlanRackArea, RackConnectors, RackPlacement } from '../../shared/plan/types'
+import { rotateParts } from '../../shared/plan/zoneParts'
 import { isFigure } from '../../shared/plan/types'
 import { metros } from '../../shared/units'
 import { describeItems, itemsBounds, removeItems, selectionOf } from '../../shared/plan/selection'
@@ -123,7 +124,7 @@ export function ObjectBar({ vb, size, layer, onFit, reserveRight = 0 }: Props & 
     const fitted = fitToDepot(plan, r)
     const out = fitted.x !== r.x || fitted.y !== r.y || fitted.w !== r.w || fitted.d !== r.d
     return <>
-      <Btn title="Girar 90°" onClick={() => ch((x) => fitToDepot(plan, rotateRect(x)))}><RotateCw size={15} aria-hidden /></Btn>
+      <Btn title="Girar 90°" onClick={() => ch((x) => ({ ...fitToDepot(plan, rotateRect(x)), ...(kind === 'area' ? rotateParts(x as PlanRackArea) : {}) }))}><RotateCw size={15} aria-hidden /></Btn>
       <Step label={wLabel} value={metros(r.w)} onMinus={() => ch((x) => growRect(x, 'w', -wStep))} onPlus={() => ch((x) => growRect(x, 'w', wStep))} minusOff={r.w <= 500} />
       <Step label={dLabel} value={metros(r.d)} onMinus={() => ch((x) => growRect(x, 'd', -dStep))} onPlus={() => ch((x) => growRect(x, 'd', dStep))} minusOff={r.d <= 500} />
       {out && <Btn title="Ajustar al depósito (recortar lo que se sale)" onClick={() => ch((x) => fitToDepot(plan, x))}><Maximize size={15} aria-hidden /></Btn>}

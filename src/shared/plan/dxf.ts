@@ -3,6 +3,7 @@
  * con una capa por tipo de elemento: contorno, tabiques, columnas, zonas, pasillos, racks, textos y cotas.
  * Formato DXF R12 (el más compatible). En el DXF el eje Y va hacia arriba: se da vuelta el plano.
  */
+import { partRects, productShort } from './zoneParts'
 import { dxfBulge, edges } from './geometry'
 import { doorEdge, doorLabel } from './doors'
 import { placementAngle, placementCenter, placementRect, rotateAround, type RackModuleSize } from './layout'
@@ -58,7 +59,9 @@ export function planToDxf(plan: Plan, racks: RackPlacement[] = [], size?: RackMo
     text('PORTONES', { x: cx, y: cy - 600 }, 300, doorLabel(d).replace('Ó', 'O'))
   }
   for (const z of plan.zones) { rect('ZONAS_LIBRES', z.x, z.y, z.w, z.d); text('ZONAS_LIBRES', { x: z.x + z.w / 2, y: z.y + z.d / 2 }, 400, z.name) }
-  for (const a of plan.rackAreas ?? []) { rect('ZONAS_RACKS', a.x, a.y, a.w, a.d); text('ZONAS_RACKS', { x: a.x + 300, y: a.y + 600 }, 400, a.name, false) }
+  for (const a of plan.rackAreas ?? []) { rect('ZONAS_RACKS', a.x, a.y, a.w, a.d); text('ZONAS_RACKS', { x: a.x + 300, y: a.y + 600 }, 400, a.name, false)
+    // lo que está reservado para un producto que todavía no se arma
+    if (a.parts) for (const r of partRects(a, 0)) if (r.part.product) { rect('ZONAS_RACKS', r.x, r.y, r.w, r.d); text('ZONAS_RACKS', { x: r.x + r.w / 2, y: r.y + r.d / 2 }, 400, `RESERVADO ${productShort(r.part.product).toUpperCase()}`) } }
   for (const a of plan.aisles ?? []) { rect('PASILLOS', a.x, a.y, a.w, a.d); text('PASILLOS', { x: a.x + a.w / 2, y: a.y + a.d / 2 }, 300, `${(a.name?.trim() || 'PASILLO').toUpperCase()} ${metros(Math.min(a.w, a.d))}`) }
 
   // pintura de piso: la línea del medio con su ancho real (y cada trazo por separado si va punteada)

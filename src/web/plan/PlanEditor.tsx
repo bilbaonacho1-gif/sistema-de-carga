@@ -14,6 +14,7 @@
 import { braceEnds, bracePoints } from '../../shared/plan/braces'
 import { bracePlanClick } from './braceTool'
 import { moduleColor } from '../../shared/rack/modules'
+import { partLabel, partRects, productShort } from '../../shared/plan/zoneParts'
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { StartProjectContext } from './startContext'
 import { drawnRect, hideDim, rotateFigure, itemsOutside, setEdgeHeight, setEdgeLength, setTotal, moveVertex, newId, pointAtLength, removeItem, removeVertex, sagFromPoint, setOutline, splitEdge, updateRect, addObject } from '../../shared/plan/edit'
@@ -160,6 +161,7 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
   const [rackDraft, setRackDraft] = useState<{ a: PlanPoint; b: PlanPoint } | null>(null)
   const rackDrawPair = usePlan((st) => st.rackDrawPair)
   const { osnap, hidden, symbolKind, focusRack, isolate, setIsolate } = usePlan()
+  const aisleGap = usePlan((s) => s.layout.aisle)
   const calco = useCalco((st) => st.calco)
   // al cambiar de herramienta se descarta lo que estaba a medio hacer
   useEffect(() => { setMeasure(null); setTwoPoint(null); setCalib(null); setHoverSnap(null) }, [tool])
@@ -880,6 +882,9 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
           <pattern id="plan-hatch" width={px(10)} height={px(10)} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
             <line x1="0" y1="0" x2="0" y2={px(10)} stroke={RED} strokeWidth={px(1.5)} strokeOpacity="0.45" />
           </pattern>
+          <pattern id="plan-reserved" width={px(10)} height={px(10)} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <line x1="0" y1="0" x2="0" y2={px(10)} stroke="#6b7280" strokeWidth={px(1.5)} strokeOpacity="0.35" />
+          </pattern>
           <pattern id="plan-aisle" width={px(12)} height={px(12)} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
             <rect width={px(12)} height={px(12)} fill="#fff6cc" />
             <line x1="0" y1="0" x2="0" y2={px(12)} stroke="#e8b400" strokeWidth={px(3)} strokeOpacity="0.55" />
@@ -918,14 +923,26 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
           const sel = isSel('area', z.id)
           // con varios módulos en el proyecto, la zona lleva el color y el nombre del suyo
           const types = rackLayer?.size.types, typeIds = types ? Object.keys(types) : []
-          const ti = z.type && typeIds.length > 1 ? typeIds.indexOf(z.type) : -1
+          const ti = z.type && !z.parts && typeIds.length > 1 ? typeIds.indexOf(z.type) : -1
           const BLUE = ti >= 0 ? moduleColor(ti).stroke : ZONE_BLUE
-          const of = ti >= 0 ? ` · MÓDULO ${(types![z.type!].name ?? z.type!).toUpperCase()}` : ''
+          const nameOf = (id: string) => (typeIds.length > 1 ? types![id]?.name : undefined)
+          const of = z.parts ? ` · ${z.parts.map((q) => partLabel(q, nameOf)).join(' + ').toUpperCase()}` : ti >= 0 ? ` · SELECTIVO ${(types![z.type!].name ?? z.type!).toUpperCase()}` : ''
           const grab = (e: React.PointerEvent) => grabItem(e, { kind: 'area', id: z.id }, () => { select({ kind: 'area', id: z.id }); const p = toPlan(e.clientX, e.clientY); startDrag(e, { type: 'area', id: z.id, dx: p.x - z.x, dy: p.y - z.y, started: false }) })
           return (
             <g key={z.id}>
               <rect x={z.x} y={z.y} width={z.w} height={z.d} fill={BLUE} fillOpacity={sel ? 0.1 : 0.05} stroke={BLUE} strokeWidth={px(sel ? 2.5 : 1.5)}
                 strokeDasharray={`${px(10)} ${px(5)}`} pointerEvents="none" />
+              {/* con varios productos, el lugar de cada uno; lo reservado va rayado y con su nombre */}
+              {z.parts && partRects(z, aisleGap).map((r, i) => {
+                const mi = r.part.module && typeIds.length > 1 ? typeIds.indexOf(r.part.module) : -1
+                const tall = r.d > r.w * 1.4, cx = r.x + r.w / 2, cy = r.y + r.d / 2
+                const label = r.part.product && `${productShort(r.part.product).toUpperCase()} · RESERVADO`
+                return <g key={i} pointerEvents="none">
+                  <rect x={r.x} y={r.y} width={r.w} height={r.d} fill={label ? 'url(#plan-reserved)' : 'none'} stroke={label ? '#6b7280' : mi >= 0 ? moduleColor(mi).stroke : ZONE_BLUE} strokeWidth={px(1.2)} strokeDasharray={`${px(4)} ${px(3)}`} />
+                  {label && <text x={cx} y={cy} fontSize={Math.min(px(12), ((tall ? r.d : r.w) * 0.9) / (label.length * 0.62))} textAnchor="middle" dominantBaseline="middle" fill="#3f4650" stroke="#fff" strokeWidth={px(4)}
+                    transform={tall ? `rotate(-90 ${cx} ${cy})` : undefined} style={{ paintOrder: 'stroke', fontFamily: 'var(--f-mono)', fontWeight: 700 }}>{label}</text>}
+                </g>
+              })}
               {tool === 'select' && <rect x={z.x} y={z.y} width={z.w} height={z.d} fill="none" stroke="transparent" strokeWidth={px(12)} pointerEvents="stroke" style={{ cursor: 'move' }} onPointerDown={grab} />}
               <text x={z.x + px(2)} y={z.y - px(7)} fontSize={px(12)} fill={BLUE} stroke="#fff" strokeWidth={px(4)}
                 style={{ paintOrder: 'stroke', fontFamily: 'var(--f-mono)', fontWeight: 700, cursor: tool === 'select' ? 'move' : undefined }}
