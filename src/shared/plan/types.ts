@@ -29,6 +29,8 @@ export interface PlanColumn {
   /** Ancho (o diámetro) y fondo. */
   w: number
   d: number
+  /** Color elegido (#rrggbb). Sin esto, el de siempre (ver tints.ts). */
+  color?: string
 }
 
 /** Pared o tabique interno, de a hasta b. */
@@ -71,6 +73,8 @@ export interface PlanZone {
   w: number
   d: number
   name: string
+  /** Color elegido (#rrggbb). Sin esto, el de siempre (ver tints.ts). */
+  color?: string
 }
 
 /**
@@ -92,6 +96,8 @@ export interface PlanRackArea {
   parts?: PlanZonePart[]
   /** Cómo se reparten la zona: 'x' = uno al lado del otro, 'y' = uno arriba del otro. */
   split?: 'x' | 'y'
+  /** Color elegido (#rrggbb). Sin esto, el de siempre (ver tints.ts). */
+  color?: string
 }
 
 /** Una parte de una zona de racks: un módulo de rack selectivo, o el lugar reservado de otro producto. */
@@ -114,6 +120,8 @@ export interface PlanAisle {
   d: number
   /** Cómo se llama (sin esto, «Pasillo»). */
   name?: string
+  /** Color elegido (#rrggbb). Sin esto, el de siempre (ver tints.ts). */
+  color?: string
 }
 
 /** Texto suelto sobre el plano (aclaraciones, nombres de sectores…). `size` = alto de letra en mm. */

@@ -20,6 +20,7 @@ import { PersonFields } from './PersonFields'
 import { PaintEditor, PaintFields, PaintTool } from './PaintFields'
 import { TextureField } from './TextureField'
 import { SpacingFields } from './SpacingFields'
+import { TintField } from './TintField'
 import { ZoneProducts } from './ZoneFields'
 import { metros } from '../../shared/units'
 import { DEFAULT_DOOR_COLOR, DOOR_COLORS, DOOR_DEFAULTS, doorEdge, doorKind, doorWall } from '../../shared/plan/doors'
@@ -272,6 +273,8 @@ export function Selection({ racks: layerRacks = [] }: { racks?: RackPlacement[] 
         )}</Field>
         <NumberStepper label={c.shape === 'round' ? 'Diámetro' : 'Ancho'} meters value={c.w} min={100} max={3000} step={50} onChange={(w) => upd(c.shape === 'round' ? { w, d: w } : { w })} />
         {c.shape === 'rect' && <NumberStepper label="Fondo" meters value={c.d} min={100} max={3000} step={50} onChange={(d) => upd({ d })} />}
+        <TintField kind="column" value={c.color} onChange={(color) => upd({ color })} others={plan.columns.filter((x) => x.color !== c.color).length} all="todas las columnas"
+          onAll={() => commit((pl) => ({ ...pl, columns: pl.columns.map((x) => ({ ...x, color: c.color })) }))} />
         <div className="plan-xy">
           <NumberStepper label="X" meters value={c.x} min={-500_000} max={500_000} step={1000} typedStep={10} onChange={(x) => upd({ x })} />
           <NumberStepper label="Y" meters value={c.y} min={-500_000} max={500_000} step={1000} typedStep={10} onChange={(y) => upd({ y })} />
@@ -368,6 +371,8 @@ export function Selection({ racks: layerRacks = [] }: { racks?: RackPlacement[] 
             options={[{ value: 'x', label: 'Horizontales' }, { value: 'y', label: 'Verticales' }]} />
         )}</Field>
         <ZoneProducts area={a} />
+        <TintField kind="area" value={a.color} onChange={(color) => upd({ color })} others={(plan.rackAreas ?? []).filter((x) => x.color !== a.color).length} all="todas las zonas de racks"
+          onAll={() => commit((pl) => ({ ...pl, rackAreas: pl.rackAreas?.map((x) => ({ ...x, color: a.color })) }))} />
         <div className="plan-xy">
           <NumberStepper label="Ancho" meters value={a.w} min={1000} max={500_000} step={1000} typedStep={10} onChange={(w) => upd({ w })} />
           <NumberStepper label="Fondo" meters value={a.d} min={1000} max={500_000} step={1000} typedStep={10} onChange={(d) => upd({ d })} />
@@ -392,6 +397,8 @@ export function Selection({ racks: layerRacks = [] }: { racks?: RackPlacement[] 
       <div className="plan-sel">
         <h2 className="section-label">Pasillo {vertical ? 'vertical' : 'horizontal'}</h2>
         <Field label="Nombre" hint="Se escribe en el pasillo, en el plano y en el 3D (sin nombre dice «Pasillo»).">{(id) => <Input id={id} value={a.name ?? ''} maxLength={40} placeholder="Pasillo central" onChange={(e) => upd({ name: e.target.value || undefined })} />}</Field>
+        <TintField kind="aisle" value={a.color} onChange={(color) => upd({ color })} others={(plan.aisles ?? []).filter((x) => x.color !== a.color).length} all="todos los pasillos"
+          onAll={() => commit((pl) => ({ ...pl, aisles: pl.aisles?.map((x) => ({ ...x, color: a.color })) }))} />
         <NumberStepper label="Ancho del pasillo" meters value={width} min={800} max={20_000} step={500} typedStep={10}
           onChange={(v) => upd(vertical ? { w: v, x: Math.round(a.x + (a.w - v) / 2) } : { d: v, y: Math.round(a.y + (a.d - v) / 2) })}
           hint={width === 3000 ? 'Lo habitual: 3 m.' : <>Lo habitual es 3 m. <button type="button" className="link-btn" onClick={() => upd(vertical ? { w: 3000, x: Math.round(a.x + (a.w - 3000) / 2) } : { d: 3000, y: Math.round(a.y + (a.d - 3000) / 2) })}>Volver a 3 m</button></>} />
@@ -473,6 +480,10 @@ export function Selection({ racks: layerRacks = [] }: { racks?: RackPlacement[] 
             hint="Hacia dónde mira. También con la tecla R (gira de a 45°)." />
           <Button size="sm" icon={RotateCw} onClick={() => upd({ rot: ((sy.rot ?? 0) + 90) % 360 })}>Girar 90°</Button>
         </>}
+        {sy.kind === 'autoelevador' && (
+          <TintField kind="autoelevador" value={sy.color} onChange={(color) => upd({ color })} others={(plan.symbols ?? []).filter((x) => x.kind === 'autoelevador').filter((x) => x.color !== sy.color).length} all="todos los autoelevadores"
+            onAll={() => commit((pl) => ({ ...pl, symbols: pl.symbols?.map((x) => (x.kind === 'autoelevador' ? { ...x, color: sy.color } : x)) }))} />
+        )}
         {sy.kind === 'apilador' && (() => {
           const h = stackerHeights(sy), model = sy.model ?? STACKER_DEFAULTS.model
           return <>
@@ -515,6 +526,8 @@ export function Selection({ racks: layerRacks = [] }: { racks?: RackPlacement[] 
     <div className="plan-sel">
       <h2 className="section-label">Zona libre</h2>
       <Field label="Nombre">{(id) => <Input id={id} value={z.name} onChange={(e) => upd({ name: e.target.value })} />}</Field>
+      <TintField kind="zone" value={z.color} onChange={(color) => upd({ color })} others={plan.zones.filter((x) => x.color !== z.color).length} all="todas las zonas libres"
+        onAll={() => commit((pl) => ({ ...pl, zones: pl.zones.map((x) => ({ ...x, color: z.color })) }))} />
       <NumberStepper label="Ancho" meters value={z.w} min={500} max={200_000} step={1000} typedStep={10} onChange={(w) => upd({ w })} />
       <NumberStepper label="Fondo" meters value={z.d} min={500} max={200_000} step={1000} typedStep={10} onChange={(d) => upd({ d })} />
       <div className="plan-xy">
@@ -724,6 +737,7 @@ function GroupFields({ items }: { items: PickItem[] }) {
         )}</Field>
         <NumberStepper label={round ? 'Diámetro' : 'Ancho'} meters value={cols[0].w} min={100} max={3000} step={50} hint={differ(cols.map((c) => c.w))} onChange={(w) => each((c) => (c.shape === 'round' ? { w, d: w } : { w }))} />
         {!round && <NumberStepper label="Fondo" meters value={cols[0].d} min={100} max={3000} step={50} hint={differ(cols.map((c) => c.d))} onChange={(d) => each((c) => (c.shape === 'round' ? {} : { d }))} />}
+        <TintField kind="column" value={cols[0].color} onChange={(color) => each(() => ({ color }))} />
       </fieldset>,
     )
   }
@@ -752,13 +766,13 @@ function GroupFields({ items }: { items: PickItem[] }) {
   }
 
   // zonas libres, zonas de racks y pasillos: ancho y fondo
-  const rects: [PickItem['kind'], string, string, { id: string; w: number; d: number }[]][] = [
+  const rects: ['zone' | 'area' | 'aisle', string, string, { id: string; w: number; d: number; color?: string }[]][] = [
     ['zone', 'zona libre', 'zonas libres', plan.zones], ['area', 'zona de racks', 'zonas de racks', plan.rackAreas ?? []], ['aisle', 'pasillo', 'pasillos', plan.aisles ?? []],
   ]
   for (const [kind, one, many, list] of rects) {
     const set = ids(kind), rs = list.filter((r) => set.has(r.id))
     if (rs.length < 2) continue
-    const each = (patch: { w?: number; d?: number }) => commit((pl) => {
+    const each = (patch: { w?: number; d?: number; color?: string }) => commit((pl) => {
       const fix = <T extends { id: string }>(xs: T[] | undefined) => xs?.map((r) => (set.has(r.id) ? { ...r, ...patch } : r))
       return kind === 'zone' ? { ...pl, zones: fix(pl.zones)! } : kind === 'area' ? { ...pl, rackAreas: fix(pl.rackAreas) } : { ...pl, aisles: fix(pl.aisles) }
     })
@@ -769,6 +783,7 @@ function GroupFields({ items }: { items: PickItem[] }) {
           <NumberStepper label="Ancho" meters value={rs[0].w} min={500} max={500_000} step={1000} typedStep={10} hint={differ(rs.map((r) => r.w))} onChange={(w) => each({ w })} />
           <NumberStepper label="Fondo" meters value={rs[0].d} min={500} max={500_000} step={1000} typedStep={10} hint={differ(rs.map((r) => r.d))} onChange={(d) => each({ d })} />
         </div>
+        <TintField kind={kind} value={rs[0].color} onChange={(color) => each({ color })} />
       </fieldset>,
     )
   }

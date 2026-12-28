@@ -3,6 +3,7 @@
  * mano. Se dibujan en el plano (SVG en mm) y se tocan para elegirlas y arrastrarlas.
  */
 import { stairSteps } from '../../shared/plan/edit'
+import { inkOf } from '../../shared/plan/tints'
 import { Ambulance, BatteryCharging, Droplets, FireExtinguisher, Forklift, LogOut, PackageSearch, Toilet, Truck, Zap, type LucideIcon, PersonStanding, createLucideIcon } from 'lucide-react'
 import { fontCss, type PlanDim, type PlanObject, type PlanSymbol, type PlanText, type SymbolKind , isFigure } from '../../shared/plan/types'
 import { metros } from '../../shared/units'
@@ -127,7 +128,9 @@ export function PlanAnnotations({ texts, symbols, dims, objects = [], px, select
         )
       })}
       {showSymbols && symbols.map((s) => {
-        const def = SYMBOLS[s.kind] ?? SYMBOLS.matafuego
+        const base = SYMBOLS[s.kind] ?? SYMBOLS.matafuego
+        // el autoelevador y el apilador llevan en el plano el color que les eligieron
+        const def = s.color && (s.kind === 'autoelevador' || s.kind === 'apilador') ? { ...base, color: inkOf(s.color) } : base
         const sel = on(s.id)
         const Icon = def.icon
         return (

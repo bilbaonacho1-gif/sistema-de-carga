@@ -49,6 +49,7 @@ import { Paint3D, PaintDraft3D } from './Paint3D'
 import { paintStep } from '../../shared/plan/paint'
 import { boxInMeters, useSurfaceMap } from './textures'
 import { partRects, productShort } from '../../shared/plan/zoneParts'
+import { inkOf, inkOn, lineOf, tintsIn } from '../../shared/plan/tints'
 import { flyBridge, isFlying as flyingNow, FLY_KEYS, type FlyKey } from './fly'
 import { photoBridge, photoFrame, photoSpots } from './photos'
 import { attachTouchNav, isTouchScreen } from '../three/touchNav'
@@ -100,6 +101,31 @@ const MAT = {
   rackIssue: new THREE.MeshBasicMaterial({ color: RED, transparent: true, opacity: 0.3, depthWrite: false }),
   /** La copia que se está por pegar (sigue al puntero). */
   ghost: new THREE.MeshBasicMaterial({ color: '#e07b1a', transparent: true, opacity: 0.35, depthWrite: false }),
+}
+
+/** El material de siempre con el color que le eligieron (uno por color, para no repetirlos). */
+const tints = new Map<string, THREE.Material>()
+function tint(kind: 'column' | 'zone' | 'zoneEdge' | 'zoneSelected' | 'area' | 'areaSelected' | 'aisle' | 'aisleSelected', color: string | undefined): THREE.Material {
+  if (!color) return MAT[kind]
+  const key = `${kind}|${color}`
+  let hit = tints.get(key)
+  if (!hit) {
+    const mat = MAT[kind].clone()
+    mat.color.set(kind === 'zoneEdge' ? lineOf(color) : color)
+    // el azul de siempre es apenas un tinte; uno elegido se tiene que reconocer
+    if (kind === 'area') mat.opacity = 0.32
+    if (kind === 'areaSelected') mat.opacity = 0.5
+    if (kind === 'aisle') mat.opacity = 0.75
+    hit = mat
+    tints.set(key, hit)
+  }
+  return hit
+}
+/** Marca roja en el piso alrededor de algo elegido que lleva color propio: así se ve el color mientras se lo elige. */
+function PickedMark({ w, d }: { w: number; d: number }) {
+  return <>{zoneEdges(w + 0.5, d + 0.5, 0.12).map((e, i) => (
+    <mesh key={i} material={MAT.zoneEdge} rotation-x={-Math.PI / 2} position={[e.x, 0.014, e.z]} renderOrder={5} raycast={() => null}><planeGeometry args={[e.w, e.d]} /></mesh>
+  ))}</>
 }
 
 /**
@@ -612,7 +638,13 @@ function Legend({ plan, issues }: { plan: Plan; issues?: Record<string, string> 
   if (!items.length) return null
   return (
     <ul className="plan3d__legend" aria-label="Qué es cada color">
-      {items.map(([k, name, what]) => <li key={k} title={what}><i className={`plan3d__sw plan3d__sw--${k}`} aria-hidden /> {name}</li>)}
+      {items.map(([k, name, what]) => (
+        <li key={k} title={what}>
+          {(k === 'issue' ? [undefined] : tintsIn(k === 'area' ? plan.rackAreas : k === 'zone' ? plan.zones : plan.aisles)).map((c) => (
+            <i key={c ?? 'siempre'} className={`plan3d__sw plan3d__sw--${k}`} style={!c ? undefined : k === 'zone' ? { boxShadow: `inset 0 0 0 2px ${lineOf(c)}` } : { background: c, opacity: k === 'area' ? 0.6 : 1 }} aria-hidden />
+          ))} {name}
+        </li>
+      ))}
     </ul>
   )
 }
@@ -950,7 +982,7 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
           {...drag({ kind: 'symbol', id: f.id }, (dx, dy, free) => live((pl) => ({ ...pl, symbols: pl.symbols?.map((q) => (q.id === f.id ? { ...q, x: snapTo(f.x + dx, free), y: snapTo(f.y + dy, free) } : q)) })))}>
           {/* de lejos la persona es finita: se la puede tocar en todo su contorno, no sólo justo en el cuerpo */}
           {f.kind === 'persona' && <mesh visible={false} position={[0, 0.95, 0]}><boxGeometry args={[0.7, 1.9, 0.6]} /></mesh>}
-          {f.kind === 'persona' ? <Person look={f.look} selected={isSel('symbol', f.id)} /> : f.kind === 'autoelevador' ? <Forklift selected={isSel('symbol', f.id)} /> : f.kind === 'apilador' ? <Stacker s={f} selected={isSel('symbol', f.id)} /> : <SignPost kind={f.kind} selected={isSel('symbol', f.id)} />}
+          {f.kind === 'persona' ? <Person look={f.look} selected={isSel('symbol', f.id)} /> : f.kind === 'autoelevador' ? <><Forklift selected={isSel('symbol', f.id)} color={f.color} />{f.color && isSel('symbol', f.id) && <PickedMark w={1.3} d={3.5} />}</> : f.kind === 'apilador' ? <Stacker s={f} selected={isSel('symbol', f.id)} /> : <SignPost kind={f.kind} selected={isSel('symbol', f.id)} />}
         </group>
       ))}
 
@@ -1043,13 +1075,14 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
 
       {/* columnas */}
       {!hidden.columnas && plan.columns.map((c) => (
-        <mesh key={c.id} material={isSel('column', c.id) ? MAT.selected : MAT.column} position={[m(c.x), m(columnH) / 2, m(c.y)]} castShadow
+        <mesh key={c.id} material={isSel('column', c.id) && !c.color ? MAT.selected : tint('column', c.color)} position={[m(c.x), m(columnH) / 2, m(c.y)]} castShadow
           {...drag({ kind: 'column', id: c.id }, (dx, dy, free) => live((pl) => ({
             ...pl, columns: pl.columns.map((x) => (x.id === c.id ? { ...x, x: snapTo(c.x + dx, free), y: snapTo(c.y + dy, free) } : x)),
           })))}>
           {c.shape === 'round'
             ? <cylinderGeometry args={[m(c.w) / 2, m(c.w) / 2, m(columnH), 24]} />
             : <boxGeometry args={[m(c.w), m(columnH), m(c.d)]} />}
+          {c.color && isSel('column', c.id) && <group position-y={-m(columnH) / 2}><PickedMark w={m(c.w)} d={m(c.shape === 'round' ? c.w : c.d)} /></group>}
         </mesh>
       ))}
 
@@ -1060,11 +1093,11 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
           {...drag({ kind: 'zone', id: z.id }, (dx, dy, free) => live((pl) => ({
             ...pl, zones: pl.zones.map((x) => (x.id === z.id ? { ...x, x: snapTo(z.x + dx, free), y: snapTo(z.y + dy, free) } : x)),
           })))}>
-          <mesh material={isSel('zone', z.id) ? MAT.zoneSelected : MAT.zone} rotation-x={-Math.PI / 2} position-y={0.01} renderOrder={1}>
+          <mesh material={tint(isSel('zone', z.id) ? 'zoneSelected' : 'zone', z.color)} rotation-x={-Math.PI / 2} position-y={0.01} renderOrder={1}>
             <planeGeometry args={[m(z.w), m(z.d)]} />
           </mesh>
           {zoneEdges(m(z.w), m(z.d), isSel('zone', z.id) ? 0.3 : 0.18).map((e, i) => (
-            <mesh key={i} material={MAT.zoneEdge} rotation-x={-Math.PI / 2} position={[e.x, 0.012, e.z]} renderOrder={3}>
+            <mesh key={i} material={tint('zoneEdge', z.color)} rotation-x={-Math.PI / 2} position={[e.x, 0.012, e.z]} renderOrder={3}>
               <planeGeometry args={[e.w, e.d]} />
             </mesh>
           ))}
@@ -1072,8 +1105,8 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
       ))}
       {/* cada zona dice qué es, además del color */}
       {/* el cartel de la zona libre: su nombre si le pusieron uno; si no, «zona libre» */}
-      {!hidden.zonas && plan.zones.map((z) => <FloorLabel key={`t-${z.id}`} rect={z} text={zoneLabel(z.name)} color="#8f1423" y={0.013} />)}
-      {!hidden.areas && (plan.rackAreas ?? []).filter((a) => !a.parts).map((a) => <FloorLabel key={`t-${a.id}`} rect={a} text="ZONA DE RACKS" color="#1f4f86" y={0.006} />)}
+      {!hidden.zonas && plan.zones.map((z) => <FloorLabel key={`t-${z.id}`} rect={z} text={zoneLabel(z.name)} color={z.color ? inkOf(z.color) : '#8f1423'} y={0.013} />)}
+      {!hidden.areas && (plan.rackAreas ?? []).filter((a) => !a.parts).map((a) => <FloorLabel key={`t-${a.id}`} rect={a} text="ZONA DE RACKS" color={a.color ? inkOf(a.color) : '#1f4f86'} y={0.006} />)}
       {/* con varios productos: el lugar reservado de los que todavía no se arman, en gris y con su nombre */}
       {!hidden.areas && (plan.rackAreas ?? []).filter((a) => a.parts).flatMap((a) => partRects(a, aisleGap).filter((r) => r.part.product).map((r, i) => (
         <group key={`r-${a.id}-${i}`}>
@@ -1081,7 +1114,7 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
           <FloorLabel rect={r} text={`${productShort(r.part.product!).toUpperCase()} · RESERVADO`} color="#3f4650" y={0.0065} />
         </group>
       )))}
-      {!hidden.pasillos && (plan.aisles ?? []).map((a) => <FloorLabel key={`t-${a.id}`} rect={a} text={(a.name?.trim() || 'PASILLO').toUpperCase()} color="#5c4300" y={0.009} />)}
+      {!hidden.pasillos && (plan.aisles ?? []).map((a) => <FloorLabel key={`t-${a.id}`} rect={a} text={(a.name?.trim() || 'PASILLO').toUpperCase()} color={a.color ? inkOn(a.color) : '#5c4300'} y={0.009} />)}
       {/* por qué un rack está en rojo: el motivo, arriba del rack (en las fotos, no) */}
       {!hidden.racks && !photo && shown.filter(({ placement: p }) => issues[p.id]).slice(0, 80).map(({ placement: p, structure }) => {
         const b = placementRect(p)
@@ -1091,13 +1124,13 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
 
       {/* zonas de racks (tinte azul) y pasillos marcados (amarillo) sobre el piso */}
       {!hidden.areas && (plan.rackAreas ?? []).map((a) => (
-        <mesh key={a.id} material={isSel('area', a.id) ? MAT.areaSelected : MAT.area} rotation-x={-Math.PI / 2} position={[m(a.x + a.w / 2), 0.004, m(a.y + a.d / 2)]}
+        <mesh key={a.id} material={tint(isSel('area', a.id) ? 'areaSelected' : 'area', a.color)} rotation-x={-Math.PI / 2} position={[m(a.x + a.w / 2), 0.004, m(a.y + a.d / 2)]}
           {...drag({ kind: 'area', id: a.id }, (dx, dy, free) => live((pl) => updateRect(pl, 'area', a.id, () => ({ x: snapTo(a.x + dx, free), y: snapTo(a.y + dy, free) }))))}>
           <planeGeometry args={[m(a.w), m(a.d)]} />
         </mesh>
       ))}
       {!hidden.pasillos && (plan.aisles ?? []).map((a) => (
-        <mesh key={a.id} renderOrder={2} material={isSel('aisle', a.id) ? MAT.aisleSelected : MAT.aisle} rotation-x={-Math.PI / 2} position={[m(a.x + a.w / 2), 0.007, m(a.y + a.d / 2)]}
+        <mesh key={a.id} renderOrder={2} material={tint(isSel('aisle', a.id) ? 'aisleSelected' : 'aisle', a.color)} rotation-x={-Math.PI / 2} position={[m(a.x + a.w / 2), 0.007, m(a.y + a.d / 2)]}
           {...drag({ kind: 'aisle', id: a.id }, (dx, dy, free) => live((pl) => updateRect(pl, 'aisle', a.id, () => ({ x: snapTo(a.x + dx, free), y: snapTo(a.y + dy, free) }))))}>
           <planeGeometry args={[m(a.w), m(a.d)]} />
         </mesh>

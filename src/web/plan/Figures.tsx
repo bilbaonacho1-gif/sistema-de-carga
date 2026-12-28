@@ -7,7 +7,7 @@
  *  - Autoelevador: modelo que mandó Sistemas de Carga, a escala real (1,2 m de ancho, 3,4 m de largo).
  */
 import { useGLTF } from '@react-three/drei'
-import { Component, Suspense, useMemo, type ReactNode } from 'react'
+import { Component, Suspense, useEffect, useMemo, type ReactNode } from 'react'
 import * as THREE from 'three'
 import forkliftUrl from './models/autoelevador.glb?url'
 import type { PersonLook } from '../../shared/plan/person'
@@ -45,8 +45,8 @@ function SimplePerson({ selected }: { selected?: boolean }) {
 }
 
 /** Un autoelevador contrapesado: unos 2,2 m de alto y 3,3 m de largo con las uñas (mira hacia -Z). La figura simple. */
-function SimpleForklift({ selected }: { selected?: boolean }) {
-  const body = selected ? F.picked : F.body
+function SimpleForklift({ selected, color }: { selected?: boolean; color?: string }) {
+  const own = useBody(color, F.body), body = selected && !color ? F.picked : own
   return (
     <group>
       <mesh material={body} position={[0, 0.62, 0.35]} castShadow><boxGeometry args={[1.15, 0.75, 1.9]} /></mesh>
@@ -74,7 +74,7 @@ class Fallback extends Component<{ simple: ReactNode; children: ReactNode }, { f
 }
 
 /** Una copia del modelo para cada figura puesta; elegida, va toda en rojo. */
-function useCopy(scene: THREE.Object3D, selected: boolean | undefined) {
+function useCopy(scene: THREE.Object3D, selected: boolean | undefined, body?: THREE.Material) {
   return useMemo(() => {
     const o = scene.clone(true)
     o.traverse((x) => {
@@ -82,15 +82,25 @@ function useCopy(scene: THREE.Object3D, selected: boolean | undefined) {
       if (!mesh.isMesh) return
       mesh.castShadow = true
       if (selected) mesh.material = F.picked
+      else if (body && (mesh.material as THREE.Material).name === 'carroceria') mesh.material = body
     })
     return o
-  }, [scene, selected])
+  }, [scene, selected, body])
+}
+
+/** La pintura de la carrocería del color elegido (sin color, la que se le pasa). */
+function useBody(color: string | undefined, fallback?: THREE.Material) {
+  const paint = useMemo(() => (color ? new THREE.MeshStandardMaterial({ color, roughness: 0.5, metalness: 0.1 }) : undefined), [color])
+  useEffect(() => () => paint?.dispose(), [paint])
+  return paint ?? fallback
 }
 
 /** El autoelevador a escala real, apoyado en el piso, con las uñas hacia -Z. */
-function ForkliftModel({ selected }: { selected?: boolean }) {
+function ForkliftModel({ selected, color }: { selected?: boolean; color?: string }) {
   const { scene } = useGLTF(forkliftUrl, false, true)
-  const model = useCopy(scene, selected)
+  // con un color elegido se pinta sólo la carrocería, y se sigue viendo también al tocarlo (abajo queda la marca roja)
+  const body = useBody(color)
+  const model = useCopy(scene, selected && !color, body)
   return <primitive object={model} />
 }
 
@@ -101,7 +111,7 @@ export function Person({ look, selected }: { look?: PersonLook; selected?: boole
 }
 
 /** Un autoelevador contrapesado a escala real (mira hacia -Z). */
-export function Forklift({ selected }: { selected?: boolean }) {
-  const simple = <SimpleForklift selected={selected} />
-  return <Fallback simple={simple}><Suspense fallback={simple}><ForkliftModel selected={selected} /></Suspense></Fallback>
+export function Forklift({ selected, color }: { selected?: boolean; color?: string }) {
+  const simple = <SimpleForklift selected={selected} color={color} />
+  return <Fallback simple={simple}><Suspense fallback={simple}><ForkliftModel selected={selected} color={color} /></Suspense></Fallback>
 }

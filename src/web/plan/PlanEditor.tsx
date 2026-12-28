@@ -15,6 +15,7 @@ import { braceEnds, bracePoints } from '../../shared/plan/braces'
 import { bracePlanClick } from './braceTool'
 import { moduleColor } from '../../shared/rack/modules'
 import { partLabel, partRects, productShort } from '../../shared/plan/zoneParts'
+import { inkOf, lineOf, paleOf, tintsIn } from '../../shared/plan/tints'
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { StartProjectContext } from './startContext'
 import { drawnRect, hideDim, rotateFigure, itemsOutside, setEdgeHeight, setEdgeLength, setTotal, moveVertex, newId, pointAtLength, removeItem, removeVertex, sagFromPoint, setOutline, splitEdge, updateRect, addObject } from '../../shared/plan/edit'
@@ -889,6 +890,18 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
             <rect width={px(12)} height={px(12)} fill="#fff6cc" />
             <line x1="0" y1="0" x2="0" y2={px(12)} stroke="#e8b400" strokeWidth={px(3)} strokeOpacity="0.55" />
           </pattern>
+          {/* los mismos rayados, con cada color elegido a mano */}
+          {tintsIn(plan.zones).map((c) => c && (
+            <pattern key={`z${c}`} id={`plan-hatch-${c.slice(1)}`} width={px(10)} height={px(10)} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+              <line x1="0" y1="0" x2="0" y2={px(10)} stroke={lineOf(c)} strokeWidth={px(1.5)} strokeOpacity="0.6" />
+            </pattern>
+          ))}
+          {tintsIn(plan.aisles).map((c) => c && (
+            <pattern key={`a${c}`} id={`plan-aisle-${c.slice(1)}`} width={px(12)} height={px(12)} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+              <rect width={px(12)} height={px(12)} fill={paleOf(c)} />
+              <line x1="0" y1="0" x2="0" y2={px(12)} stroke={lineOf(c)} strokeWidth={px(3)} strokeOpacity="0.55" />
+            </pattern>
+          ))}
         </defs>
 
         {/* piso del depósito y, encima, la grilla de 1 m (así los cuadros se ven también adentro) */}
@@ -902,8 +915,8 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
         {es.length >= 3 && <>
           {!hidden.zonas && plan.zones.map((z) => (
             <g key={z.id} onPointerDown={(e) => grabItem(e, { kind: 'zone', id: z.id }, () => { select({ kind: 'zone', id: z.id }); const p = toPlan(e.clientX, e.clientY); startDrag(e, { type: 'zone', id: z.id, dx: p.x - z.x, dy: p.y - z.y, started: false }) })}>
-              <rect x={z.x} y={z.y} width={z.w} height={z.d} fill="url(#plan-hatch)" stroke={isSel('zone', z.id) ? RED : '#c98a93'} strokeWidth={px(isSel('zone', z.id) ? 2.5 : 1.2)} strokeDasharray={`${px(6)} ${px(4)}`} />
-              {label({ x: z.x + z.w / 2, y: z.y + z.d / 2 }, z.name, `zl${z.id}`, RED)}
+              <rect x={z.x} y={z.y} width={z.w} height={z.d} fill={z.color ? `url(#plan-hatch-${z.color.slice(1)})` : 'url(#plan-hatch)'} stroke={z.color ? lineOf(z.color) : isSel('zone', z.id) ? RED : '#c98a93'} strokeWidth={px(isSel('zone', z.id) ? 2.5 : 1.2)} strokeDasharray={`${px(6)} ${px(4)}`} />
+              {label({ x: z.x + z.w / 2, y: z.y + z.d / 2 }, z.name, `zl${z.id}`, z.color ? inkOf(z.color) : RED)}
             </g>
           ))}
           {!hidden.paredes && es.map((e) => (
@@ -924,13 +937,13 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
           // con varios módulos en el proyecto, la zona lleva el color y el nombre del suyo
           const types = rackLayer?.size.types, typeIds = types ? Object.keys(types) : []
           const ti = z.type && !z.parts && typeIds.length > 1 ? typeIds.indexOf(z.type) : -1
-          const BLUE = ti >= 0 ? moduleColor(ti).stroke : ZONE_BLUE
+          const BLUE = z.color ? lineOf(z.color) : ti >= 0 ? moduleColor(ti).stroke : ZONE_BLUE, INK = z.color ? inkOf(z.color) : BLUE
           const nameOf = (id: string) => (types?.[id] ? `${types[id].aisle ? 'Estantería' : types[id].lane ? 'Penetrable' : 'Selectivo'}${typeIds.length > 1 ? ` ${types[id].name ?? id}` : ''}` : undefined)
           const of = z.parts ? ` · ${z.parts.map((q) => partLabel(q, nameOf)).join(' + ').toUpperCase()}` : ti >= 0 ? ` · ${nameOf(z.type!)!.toUpperCase()}` : ''
           const grab = (e: React.PointerEvent) => grabItem(e, { kind: 'area', id: z.id }, () => { select({ kind: 'area', id: z.id }); const p = toPlan(e.clientX, e.clientY); startDrag(e, { type: 'area', id: z.id, dx: p.x - z.x, dy: p.y - z.y, started: false }) })
           return (
             <g key={z.id}>
-              <rect x={z.x} y={z.y} width={z.w} height={z.d} fill={BLUE} fillOpacity={sel ? 0.1 : 0.05} stroke={BLUE} strokeWidth={px(sel ? 2.5 : 1.5)}
+              <rect x={z.x} y={z.y} width={z.w} height={z.d} fill={z.color ?? BLUE} fillOpacity={(sel ? 0.1 : 0.05) * (z.color ? 2.5 : 1)} stroke={BLUE} strokeWidth={px(sel ? 2.5 : 1.5)}
                 strokeDasharray={`${px(10)} ${px(5)}`} pointerEvents="none" />
               {/* con varios productos, el lugar de cada uno; lo reservado va rayado y con su nombre */}
               {z.parts && partRects(z, aisleGap).map((r, i) => {
@@ -944,7 +957,7 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
                 </g>
               })}
               {tool === 'select' && <rect x={z.x} y={z.y} width={z.w} height={z.d} fill="none" stroke="transparent" strokeWidth={px(12)} pointerEvents="stroke" style={{ cursor: 'move' }} onPointerDown={grab} />}
-              <text x={z.x + px(2)} y={z.y - px(7)} fontSize={px(12)} fill={BLUE} stroke="#fff" strokeWidth={px(4)}
+              <text x={z.x + px(2)} y={z.y - px(7)} fontSize={px(12)} fill={INK} stroke="#fff" strokeWidth={px(4)}
                 style={{ paintOrder: 'stroke', fontFamily: 'var(--f-mono)', fontWeight: 700, cursor: tool === 'select' ? 'move' : undefined }}
                 onPointerDown={grab}>{`${z.name.toUpperCase()}${of} · ${meters(z.w)} × ${meters(z.d)}`}</text>
             </g>
@@ -957,9 +970,9 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
           return (
             <g key={a.id} style={{ cursor: tool === 'select' ? 'move' : undefined }}
               onPointerDown={(e) => grabItem(e, { kind: 'aisle', id: a.id }, () => { select({ kind: 'aisle', id: a.id }); const p = toPlan(e.clientX, e.clientY); startDrag(e, { type: 'aisle', id: a.id, dx: p.x - a.x, dy: p.y - a.y, started: false }) })}>
-              <rect x={a.x} y={a.y} width={a.w} height={a.d} fill="url(#plan-aisle)" stroke={sel ? '#8a6500' : '#d9a400'} strokeWidth={px(sel ? 2.5 : 1.2)} />
-              <text x={a.x + a.w / 2} y={a.y + a.d / 2} fontSize={px(11)} textAnchor="middle" dominantBaseline="middle" fill="#6f4800"
-                stroke="#fff6cc" strokeWidth={px(4)} transform={vertical ? `rotate(-90 ${a.x + a.w / 2} ${a.y + a.d / 2})` : undefined}
+              <rect x={a.x} y={a.y} width={a.w} height={a.d} fill={a.color ? `url(#plan-aisle-${a.color.slice(1)})` : 'url(#plan-aisle)'} stroke={a.color ? (sel ? inkOf(a.color) : lineOf(a.color)) : sel ? '#8a6500' : '#d9a400'} strokeWidth={px(sel ? 2.5 : 1.2)} />
+              <text x={a.x + a.w / 2} y={a.y + a.d / 2} fontSize={px(11)} textAnchor="middle" dominantBaseline="middle" fill={a.color ? inkOf(a.color) : '#6f4800'}
+                stroke={a.color ? '#fff' : '#fff6cc'} strokeWidth={px(4)} transform={vertical ? `rotate(-90 ${a.x + a.w / 2} ${a.y + a.d / 2})` : undefined}
                 style={{ paintOrder: 'stroke', fontFamily: 'var(--f-mono)', fontWeight: 700, pointerEvents: 'none' }}>{`${(a.name?.trim() || 'PASILLO').toUpperCase()} ${meters(Math.min(a.w, a.d))}`}</text>
             </g>
           )
@@ -1060,7 +1073,7 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
         {!hidden.columnas && plan.columns.map((c) => {
           const sel = isSel('column', c.id)
           const props = {
-            fill: sel ? RED : outside.has(c.id) ? '#fff' : '#3b3f45', stroke: sel || outside.has(c.id) ? RED : 'none', strokeWidth: px(2),
+            fill: c.color ?? (sel ? RED : outside.has(c.id) ? '#fff' : '#3b3f45'), stroke: sel || outside.has(c.id) ? RED : c.color ? '#3b3f45' : 'none', strokeWidth: px(2),
             strokeDasharray: outside.has(c.id) ? `${px(4)} ${px(3)}` : undefined, style: { cursor: tool === 'select' ? 'move' : undefined },
             onPointerDown: (e: React.PointerEvent) => grabItem(e, { kind: 'column', id: c.id }, () => { select({ kind: 'column', id: c.id }); const p = toPlan(e.clientX, e.clientY); startDrag(e, { type: 'column', id: c.id, dx: p.x - c.x, dy: p.y - c.y, started: false }) }),
           }

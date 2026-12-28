@@ -12,6 +12,7 @@ import { usePlan } from './planStore'
 import { useMemo, useState } from 'react'
 import { placementAngle, placementCenter, placementRect, type RackPlacement } from '../../shared/plan/layout'
 import type { Plan } from '../../shared/plan/types'
+import { lineOf, paleOf, tintsIn } from '../../shared/plan/tints'
 import { metros } from '../../shared/units'
 
 const INK = '#1f5f8b'
@@ -169,7 +170,14 @@ export function Legend({ plan, racks, issues, modules }: { plan: Plan; racks: bo
         {racks && modules && modules.length > 1 && modules.map((name, i) => (
           <li key={`m${i}`}><span className="plan-legend__sw" style={{ background: moduleColor(i).fill, border: `1px solid ${moduleColor(i).stroke}` }} aria-hidden />Módulo {name}</li>
         ))}
-        {items.map(([k, t]) => <li key={k}><span className={`plan-legend__sw plan-legend__sw--${k}`} aria-hidden />{t}</li>)}
+        {items.map(([k, t]) => (
+          <li key={k}>
+            {(k === 'area' ? tintsIn(plan.rackAreas) : k === 'aisle' ? tintsIn(plan.aisles) : k === 'zone' ? tintsIn(plan.zones) : k === 'column' ? tintsIn(plan.columns) : [undefined]).map((c) => (
+              <span key={c ?? 'siempre'} className={`plan-legend__sw plan-legend__sw--${k}`} style={!c ? undefined : k === 'column' ? { background: c, border: '1px solid #3b3f45' }
+                : { borderColor: lineOf(c), background: k === 'area' ? paleOf(c) : `repeating-linear-gradient(45deg, ${k === 'aisle' ? paleOf(c) : '#fff'} 0 3px, ${lineOf(c)} 3px ${k === 'aisle' ? 5 : 4.5}px)` }} aria-hidden />
+            ))}{t}
+          </li>
+        ))}
       </ul>}
     </div>
   )
