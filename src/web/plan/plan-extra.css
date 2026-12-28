@@ -265,3 +265,7 @@ html .zone-have:has(.zone-list) { flex-wrap: wrap; }
 .fill-opt__n b { font: 700 18px var(--f-mono); }
 .fill-opt__n small { color: var(--ink-2); }
 .fill-opt__sub { font-size: 12px; line-height: 1.35; color: var(--ink-2); }
+
+/* separar solo lo elegido */
+.spacing { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: #f6f7f8; }
+.spacing .rack-list__t, .spacing p { margin: 0; }

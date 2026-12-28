@@ -18,6 +18,7 @@ import { SYMBOLS, SYMBOL_KINDS } from './PlanAnnotations'
 import { PersonFields } from './PersonFields'
 import { PaintEditor, PaintFields, PaintTool } from './PaintFields'
 import { TextureField } from './TextureField'
+import { SpacingFields } from './SpacingFields'
 import { ZoneProducts } from './ZoneFields'
 import { metros } from '../../shared/units'
 import { DEFAULT_DOOR_COLOR, DOOR_COLORS, DOOR_DEFAULTS, doorEdge, doorKind, doorWall } from '../../shared/plan/doors'
@@ -211,6 +212,7 @@ export function Selection({ racks: layerRacks = [] }: { racks?: RackPlacement[] 
           <li>Ctrl + clic suma o saca una. Ctrl + arrastrar el fondo elige todo lo que quede en el recuadro.</li>
           <li>Ctrl+C y Ctrl+V las copia; Supr las borra.</li>
         </ul>
+        <SpacingFields key={selection.items.map((i) => i.id).join()} items={selection.items} racks={racks} />
         <GroupFields items={selection.items} />
         {rackItems.length > 0 && rackItems.length < selection.items.length && (
           <Button size="sm" variant="ghost" onClick={() => select(selectionOf(rackItems))}>Dejar elegidos sólo los racks (para cambiarles las medidas juntos)</Button>

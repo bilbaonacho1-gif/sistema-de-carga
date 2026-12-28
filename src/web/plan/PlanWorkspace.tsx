@@ -6,21 +6,22 @@ import { StackerIcon } from './PlanAnnotations'
 import { configFor, moduleList, beamLevelsOf, levelsLabel } from '../../shared/rack/modules'
 import { Camera, PaintRoller, Grid3x3, Ruler, AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Box, ChevronsDown, ChevronsUp, Crosshair, Move, Undo2, Redo2, Lock, LockOpen, ChevronDown, ChevronRight, Combine, Copy, Focus, Footprints, Forklift, Link2, MessageSquare, PersonStanding, Scissors, Map as MapIcon, Maximize2, Package, RotateCw, Trash2 } from 'lucide-react'
 import { rackNames } from './PlanNotes'
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { PlacedRack } from '../../shared/plan/depot'
 import { hideDim, rotateFigure, removeItem, removeVertex, setEdgeHeight } from '../../shared/plan/edit'
-import { removeItems } from '../../shared/plan/selection'
+import { itemsOf, removeItems } from '../../shared/plan/selection'
 import { duplicateWithin, fitPlacement, freezeRacks, joinRacks, mapRacks, rackSelection, removeRacks, selectedRackIds, moveRack, nearestWall, rotateRack, setRackAngle, setRackModules, setRackPair, snapRackToWall, splitRack, typeOf } from '../../shared/plan/racks'
 import { outlinePolygon, planBounds, pointInPolygon } from '../../shared/plan/geometry'
 import { placementAngle, placementCenter, placementRect } from '../../shared/plan/layout'
 import { metros } from '../../shared/units'
 import { NumberStepper } from '../components/fields'
-import type { Plan, PlanSelection, RackPlacement } from '../../shared/plan/types'
+import type { PickItem, Plan, PlanSelection, RackPlacement } from '../../shared/plan/types'
 import { isFigure } from '../../shared/plan/types'
 import { Field, Segmented, Select, Spinner } from '../components/ui'
 import { PlanEditor, type PlanRackLayer } from './PlanEditor'
 import { PlanPanel } from './PlanPanel'
 import { PaintBar } from './PaintFields'
+import { SpacingFields } from './SpacingFields'
 import { DIM_KINDS, usePlan } from './planStore'
 import { flyBridge, isFlying, type FlyKey } from './fly'
 import { photoBridge } from './photos'
@@ -560,6 +561,7 @@ export function MultiRackEditor({ rackLayer, defaults }: { rackLayer: PlanRackLa
   const { selection, commit, select, plan } = usePlan()
   const [note, setNote] = useState<string | null>(null)
   const ids = selectedRackIds(selection)
+  const items = useMemo<PickItem[]>(() => itemsOf(selection), [selection])
   const racks = rackLayer.racks.filter((r) => ids.includes(r.id))
   if (racks.length < 2) return null
   const size = rackLayer.size
@@ -579,6 +581,7 @@ export function MultiRackEditor({ rackLayer, defaults }: { rackLayer: PlanRackLa
       <h2 className="section-label">{racks.length} racks elegidos</h2>
       <h3 className="rack-list__t">Todos juntos</h3>
       <span className="muted small">Ctrl + clic suma o saca un rack · arrastrá uno para moverlos juntos</span>
+      <SpacingFields key={ids.join()} items={items} racks={rackLayer.racks} />
       <NumberStepper label="Módulos (todos)" value={modules ?? racks[0].modules} min={1} max={120} step={1}
         onChange={(v) => each((p, id) => setRackModules(p, id, v))} hint={modules === undefined ? 'Ahora tienen distintos módulos' : undefined} />
       <RackOverrides racks={racks} defaults={defaults} onChange={(patch) => commit(() => mapRacks(base, ids, (q) => ({ ...q, ...patch })))} />
