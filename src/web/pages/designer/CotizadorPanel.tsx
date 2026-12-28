@@ -147,7 +147,7 @@ function DimensionsStep({ s }: { s: RackStructure }) {
           hint={config.height > OFFICIAL_REFERENCE.maxHeight ? <span className="late">Supera los {mm(OFFICIAL_REFERENCE.maxHeight)} publicados.</span> : undefined} />
         <NumberStepper label="Cantidad de posiciones" value={config.positions} min={L.positions.min} max={L.positions.max} step={1} slider onChange={(positions) => update({ positions })}
           hint={`${plural(s.palletsPerModule * s.storageLevels, 'posición', 'posiciones')} por módulo · crece hacia la derecha`} />
-        <NumberStepper label="Vigas (por módulo)" value={beamLevelsOf(config.levels, config.floorStorage)} min={Math.max(1, beamLevelsOf(minLevels, config.floorStorage))} max={L.levels.max - (config.floorStorage ? 1 : 0)} step={1} slider
+        <NumberStepper label="Niveles por módulo" value={beamLevelsOf(config.levels, config.floorStorage)} min={Math.max(1, beamLevelsOf(minLevels, config.floorStorage))} max={L.levels.max - (config.floorStorage ? 1 : 0)} step={1} slider
           onChange={(v) => update({ levels: v + (config.floorStorage ? 1 : 0) })} hint={<>Este módulo: <strong>{levelsLabel(config.levels, config.floorStorage)}</strong>. El piso no cuenta.</>} />
       </>}
       <Switch label="Usar el piso como primer nivel" checked={config.floorStorage}
@@ -393,12 +393,7 @@ export function BeamHeights({ s }: { s: RackStructure }) {
                 <div className="beam-card__body">
                   <NumberStepper label="Altura (desde el piso)" meters value={b.elevation} min={75} max={s.config.height} step={75} typedStep={75} onChange={(v) => setAt(i, v)} />
                   {/* cada viga puede llevar otro perfil (por ejemplo, más fuerte abajo y más liviana arriba) */}
-                  <Field label="Perfil" hint={(() => {
-                    const cap = beamCapacityForSpan(profile, s.config.width)
-                    return cap < s.levelLoad
-                      ? <span className="late">Aguanta {fmt(cap)} kg y lleva {fmt(s.levelLoad)} kg.</span>
-                      : `Lleva ${fmt(s.levelLoad)} kg.`
-                  })()}>{(id) => (
+                  <Field label="Perfil">{(id) => (
                     <BeamSelect id={id} value={ownIds[i] && catalog.some((x) => x.id === ownIds[i]) ? ownIds[i]! : ''} onChange={(v) => setBeamAt(i, v)} beams={catalog}>
                       <option value="">Como las demás ({s.beam.name})</option>
                     </BeamSelect>
@@ -407,8 +402,6 @@ export function BeamHeights({ s }: { s: RackStructure }) {
                     <Segmented label={`Garra de la viga ${i + 1}`} value={claws[i] === 'tope' ? 'tope' : 'normal'} onChange={(v) => setClawAt(i, v === 'tope')}
                       options={[{ value: 'normal', label: 'Normal' }, { value: 'tope', label: 'Tope' }]} />
                   )}</Field>
-                  {/* el peso que aguanta esta viga (cada perfil con el suyo) */}
-                  <BeamLoadField beamId={profile.id} beamName={profile.name} s={s} label={`Cuánto aguanta (${profile.name})`} />
                 </div>
               </div>
               {/* lo que queda libre debajo de esta viga, hasta la de abajo o el piso */}
@@ -717,7 +710,7 @@ function StructureStep({ s }: { s: RackStructure }) {
       <Field label="Columna" hint={autoUpright ? `Automático: ${s.upright.name}. El pórtico más cargado lleva ${kg(s.maxFrameLoad)}.` : `El pórtico más cargado lleva ${kg(s.maxFrameLoad)}.`}>{(id) => (
         <Select id={id} value={config.uprightId ?? 'auto'} onChange={(e) => update({ uprightId: e.target.value })}>
           <option value="auto">Automática (la más liviana que alcanza)</option>
-          {profilesOf(config).uprights.map((u) => <option key={u.id} value={u.id}>{u.name} · hasta {kg(u.maxFrameLoad)}</option>)}
+          {profilesOf(config).uprights.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
         </Select>
       )}</Field>
       <Field label="Viga" hint={autoBeam ? `Automático: se elige por tramo según la luz y la carga del nivel (${kg(s.levelLoad)}).` : `Carga por nivel: ${kg(s.levelLoad)}.`}>{(id) => (

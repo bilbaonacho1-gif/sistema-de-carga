@@ -14,7 +14,7 @@ import { dropBraces } from '../../shared/plan/edit'
 import { freezeRacks, guarded, mapRacks, moduleTypeAt, rackSelection, removeRackModule, setModuleType } from '../../shared/plan/racks'
 import { moduleColor, moduleList } from '../../shared/rack/modules'
 import { isColumnEnd, isRackEnd, isWallEnd, type BraceFarEnd, type ModulePieces, type RackPlacement } from '../../shared/plan/types'
-import { isOwnProfile, profilesOf } from '../../shared/rack/profiles'
+import { profilesOf } from '../../shared/rack/profiles'
 import { DESIGN_RULES } from '../../shared/rack/technicalSpecs'
 import { BRACE, braceLayout } from '../../shared/rack/bracingPlan'
 import type { FrameParts, LevelLayout, RackConfiguration, RackStructure } from '../../shared/rack/types'
@@ -232,7 +232,7 @@ export function RackParts({ r, rackLayer, config, project = config }: { r: RackP
             onChange={(v) => setMod(m, { width: v === baseWidth ? undefined : v })}
             hint={o?.width ? 'Propio de este módulo' : o?.type ? `El de su módulo (${metros(baseWidth)})` : `Como el resto (${metros(width)})`} />
           <Field label="Perfil de las vigas de este módulo" hint={o?.beamId ? 'Propio de este módulo' : `Como el resto · ahora ${mod.beam.name}`}>{(id) => (
-            <BeamSelect id={id} value={o?.beamId ?? ''} onChange={(v) => setMod(m, { beamId: v || undefined })} beams={all.beams} text={(p) => `${p.name}${isOwnProfile(config, p.id) ? ' (mía)' : ''}`}>
+            <BeamSelect id={id} value={o?.beamId ?? ''} onChange={(v) => setMod(m, { beamId: v || undefined })} beams={all.beams} text={(b) => b.name}>
               <option value="">Como el resto</option>
             </BeamSelect>
           )}</Field>
@@ -329,7 +329,7 @@ export function RackParts({ r, rackLayer, config, project = config }: { r: RackP
             onChange={(v) => set({ beamLength: v === config.width ? undefined : v })}
             hint={r.beamLength === undefined ? `Como el resto del depósito (${metros(config.width)})` : `Propio · el depósito tiene ${metros(config.width)}`} />
           <Field label="Perfil de viga" hint={profileHint(r.beamId, s.beam.name)}>{(id) => (
-            <BeamSelect id={id} value={r.beamId ?? ''} onChange={(v) => set({ beamId: v || undefined })} beams={all.beams} text={(b) => `${b.name}${isOwnProfile(config, b.id) ? ' (mía)' : ''}`}>
+            <BeamSelect id={id} value={r.beamId ?? ''} onChange={(v) => set({ beamId: v || undefined })} beams={all.beams} text={(b) => b.name}>
               <option value="">Como el resto</option>
               <option value="auto">Automática (la más liviana que alcanza)</option>
             </BeamSelect>
@@ -353,7 +353,7 @@ export function RackParts({ r, rackLayer, config, project = config }: { r: RackP
             <Select id={id} value={r.uprightId ?? ''} onChange={(e) => set({ uprightId: e.target.value || undefined })}>
               <option value="">Como el resto</option>
               <option value="auto">Automática (la más liviana que alcanza)</option>
-              {all.uprights.map((u) => <option key={u.id} value={u.id}>{u.name}{isOwnProfile(config, u.id) ? ' (mío)' : ''}</option>)}
+              {all.uprights.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
             </Select>
           )}</Field>
         </section>

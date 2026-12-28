@@ -22,12 +22,12 @@ import { CONTACT, DEFAULT_CONFIGURATION, DESIGN_RULES, OFFICIAL_REFERENCE } from
 import { moduleKits } from '../shared/rack/kits'
 import { activeModuleId, addModule, addSavedModule, defaultModuleId, MAX_MODULES, moduleColor, moduleList, packModule, readSavedModule, removeModule, renameModule, selectModule, beamLevelsOf, levelsLabel } from '../shared/rack/modules'
 import { typeOf } from '../shared/plan/racks'
-import { beamName, isOwnProfile, PIECE_LIMITS as P, profilesOf, uprightName, isAutoUprightName } from '../shared/rack/profiles'
+import { beamName, PIECE_LIMITS as P, profilesOf, uprightName, isAutoUprightName } from '../shared/rack/profiles'
 import type { BeamProfile, FrameParts, RackStructure, UprightProfile } from '../shared/rack/types'
 import { NumberStepper, Switch } from '../web/components/fields'
 import { Button, Field, Input, KeyValue, Segmented, Select } from '../web/components/ui'
 import { fmt, plural } from '../web/lib/format'
-import { AccessoriesStep, AccGroup, BeamHeights, BeamLoadField, LoadStep, MaterialsList, downloadMaterials } from '../web/pages/designer/CotizadorPanel'
+import { AccessoriesStep, AccGroup, BeamHeights, LoadStep, MaterialsList, downloadMaterials } from '../web/pages/designer/CotizadorPanel'
 import { Viewport, Warnings } from '../web/pages/designer/CotizadorView'
 import { useDesigner } from '../web/pages/designer/designerStore'
 import { MarkTools, PlanDepotData, PlanToolbar, Selection } from '../web/plan/PlanPanel'
@@ -353,8 +353,6 @@ function RackStep({ s }: { s: RackStructure }) {
     const next = { ...u, ...patch }
     return isAutoUprightName(u) ? { ...next, name: uprightName(next) } : next
   }) } })
-  // lo que aguanta la viga con el largo de este módulo (el renglón de su tabla que le toca)
-  const spanRow = myBeam ? Math.max(0, myBeam.capacityBySpan.findIndex((c) => s.config.width <= c.maxSpan)) : 0
   const toPieces = () => usePlan.getState().setSection('piezas')
   return (
     <div className="cot-fields">
@@ -367,7 +365,7 @@ function RackStep({ s }: { s: RackStructure }) {
       <NumberStepper label="Altura" meters value={config.height} min={L.height.min} max={L.height.max} step={75} typedStep={75} slider onChange={(height) => update({ height })}
         hint={config.height > OFFICIAL_REFERENCE.maxHeight ? <span className="late">Supera los {mm(OFFICIAL_REFERENCE.maxHeight)} publicados.</span> : undefined} />
       {/* los niveles son los planos de vigas: el piso no cuenta (se dice "piso + 2 niveles") */}
-      <NumberStepper label="Vigas (por módulo)" value={beamLevelsOf(config.levels, config.floorStorage)} min={Math.max(1, beamLevelsOf(minLevels, config.floorStorage))} max={L.levels.max - (config.floorStorage ? 1 : 0)} step={1} slider
+      <NumberStepper label="Niveles por módulo" value={beamLevelsOf(config.levels, config.floorStorage)} min={Math.max(1, beamLevelsOf(minLevels, config.floorStorage))} max={L.levels.max - (config.floorStorage ? 1 : 0)} step={1} slider
         onChange={(v) => update({ levels: v + (config.floorStorage ? 1 : 0) })} hint={config.loadKind === 'manual' ? undefined : <>Este módulo: <strong>{levelsLabel(config.levels, config.floorStorage)}</strong>. El piso no cuenta.</>} />
       {/* al sacar o poner el piso, las vigas quedan como están: sólo cambia si hay pallets abajo */}
       {config.loadKind === 'manual'
@@ -379,7 +377,7 @@ function RackStep({ s }: { s: RackStructure }) {
         <Field label="Columna" hint={autoUpright ? `Automático: ${s.upright.name}.` : undefined}>{(id) => (
           <Select id={id} value={config.uprightId ?? 'auto'} onChange={(e) => (e.target.value === 'nuevo' ? newUpright() : update({ uprightId: e.target.value }))}>
             <option value="auto">Automática (la más liviana que alcanza)</option>
-            {all.uprights.map((u) => <option key={u.id} value={u.id}>{u.name}{isOwnProfile(config, u.id) ? ' (mío)' : ''} · hasta {kg(u.maxFrameLoad)}</option>)}
+            {all.uprights.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
             <option value="nuevo">+ Poner las medidas yo…</option>
           </Select>
         )}</Field>
@@ -395,13 +393,12 @@ function RackStep({ s }: { s: RackStructure }) {
                   </div>
                   <NumberStepper label="Espesor de la chapa" unit="mm" value={myUpright.thickness} min={P.uprightThickness.min} max={P.uprightThickness.max} step={0.5} onChange={(thickness) => setUpright({ thickness })} />
                 </>}
-            <NumberStepper label="Cuánto aguanta cada pórtico" unit="kg" value={myUpright.maxFrameLoad} min={P.uprightLoad.min} max={P.uprightLoad.max} step={500} typedStep={100} onChange={(maxFrameLoad) => setUpright({ maxFrameLoad })} />
             <button type="button" className="link-btn" onClick={toPieces}>Nombre y forma, en "Mis piezas"…</button>
           </div>
         )}
         <Field label="Viga" hint={autoBeam ? `Automática: ${s.beam.name} para ${kg(s.levelLoad)} por nivel.` : `Carga por nivel: ${kg(s.levelLoad)}.`}>{(id) => (
           <BeamSelect id={id} value={config.beamId ?? 'auto'} onChange={(v) => (v === 'nueva' ? newBeam() : update({ beamId: v }))} beams={all.beams}
-            text={(b) => `${b.name}${isOwnProfile(config, b.id) ? ' (mía)' : ''} · ${kg(beamCapacityForSpan(b, s.config.width))} con ${mm(s.config.width)}`}
+            text={(b) => b.name}
             after={<option value="nueva">+ Poner las medidas yo…</option>}>
             <option value="auto">Automática (la más liviana que alcanza)</option>
           </BeamSelect>
@@ -415,13 +412,10 @@ function RackStep({ s }: { s: RackStructure }) {
                   <NumberStepper label="Alto" unit="mm" value={myBeam.height} min={P.beamHeight.min} max={P.beamHeight.max} step={10} typedStep={1} onChange={(height) => setBeam({ height })} />
                   <NumberStepper label="Ancho" unit="mm" value={myBeam.depth} min={P.beamDepth.min} max={P.beamDepth.max} step={10} typedStep={1} onChange={(depth) => setBeam({ depth })} />
                 </div>}
-            <NumberStepper label={`Cuánto aguanta el par, con ${mm(s.config.width)} de largo`} unit="kg" value={myBeam.capacityBySpan[spanRow]?.capacity ?? 0} min={P.beamCapacity.min} max={P.beamCapacity.max} step={100} typedStep={10}
-              onChange={(capacity) => setBeam({ capacityBySpan: myBeam.capacityBySpan.map((c, i) => (i === spanRow ? { ...c, capacity } : c)) })} />
             <button type="button" className="link-btn" onClick={toPieces}>Nombre, forma y otros largos, en "Mis piezas"…</button>
           </div>
         )}
         {/* cuánto aguanta la viga elegida: cada perfil con su peso (las vigas propias lo tienen arriba) */}
-        {!myBeam && <BeamLoadField beamId={s.beam.id} beamName={s.beam.name} s={s} />}
         {!myBeam && !myUpright && <p className="muted small">Elegí una de la lista o poné vos las medidas con la última opción. Las tuyas quedan guardadas en "Mis piezas".</p>}
       </AccGroup>
       <BeamHeights s={s} />
