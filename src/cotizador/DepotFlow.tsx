@@ -10,7 +10,7 @@ import { BeamSelect } from '../web/pages/designer/BeamOptions'
 import { useDesignerHistory } from '../web/pages/designer/designerHistory'
 import { BraceEditor } from '../web/plan/BraceEditor'
 import { loadTopOf } from '../shared/plan/braces'
-import { AlertTriangle, BookmarkPlus, Check, Eye, Lock, Printer, Save, ChevronLeft, ClipboardPaste, ChevronRight, Download, Lightbulb, Mail, Phone, Plus, Trash2 } from 'lucide-react'
+import { AlertTriangle, BookmarkPlus, Check, Eye, LayoutGrid, Lock, Printer, Save, ChevronLeft, ClipboardPaste, ChevronRight, Download, Lightbulb, Mail, Phone, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { buildDepot, moduleSize, type Depot } from '../shared/plan/depot'
 import { planArea } from '../shared/plan/geometry'
@@ -33,6 +33,7 @@ import { Viewport, Warnings } from '../web/pages/designer/CotizadorView'
 import { useDesigner } from '../web/pages/designer/designerStore'
 import { PaintTool } from '../web/plan/PaintFields'
 import { ZoneList } from '../web/plan/ZoneFields'
+import { FillOptionsDialog } from '../web/plan/FillOptions'
 import { dropModule, PRODUCTS } from '../shared/plan/zoneParts'
 import { MarkTools, PlanDepotData, PlanToolbar, Selection } from '../web/plan/PlanPanel'
 import { ColumnResizer, DockPanel, DropZones, useDock, useDockLayout } from '../web/components/dock'
@@ -683,6 +684,7 @@ function LayoutStep({ depot }: { depot: Depot }) {
   // los módulos del proyecto y cuál está elegido para poner
   const mods = useMemo(() => moduleList(config), [config])
   const { rackType, setRackType } = usePlan()
+  const [picking, setPicking] = useState(false)
   const pick = rackType && mods.some((m) => m.id === rackType) ? rackType : mods[0].id
   const add = () => {
     const r = addRack(freezeRacks(plan, depot.layout.placements), moduleSize(config).size)
@@ -717,17 +719,18 @@ function LayoutStep({ depot }: { depot: Depot }) {
   )
 
   // cómo se arman los racks: a mano desde un módulo inicial (lo normal) o llenando el depósito solo
-  const mode = (
+  const mode = <>
+    {picking && <FillOptionsDialog onClose={() => setPicking(false)} />}
     <Field label="¿Cómo armás los racks?">{() => (
       <Segmented label="Cómo se arman los racks" value={depot.manual ? 'mano' : 'solos'}
         onChange={(v) => {
           if (v === 'mano') { commit((p) => freezeRacks(p, depot.layout.placements)); return }
-          if (depot.layout.placements.length && !window.confirm('¿Llenar el depósito solo? Se pierden los racks que armaste a mano.')) return
-          commit((p) => ({ ...p, racks: undefined })); select(null); if (tool === 'rackdraw' || tool === 'rackpaste') setTool('select')
+          // (se eligen viéndolas: recién al tocar una se llena)
+          setPicking(true)
         }}
         options={[{ value: 'mano', label: 'Lo armo yo' }, { value: 'solos', label: 'Se llena solo' }]} />
     )}</Field>
-  )
+  </>
 
   if (depot.manual) return (
     <div className="cot-fields">
@@ -776,6 +779,7 @@ function LayoutStep({ depot }: { depot: Depot }) {
   return (
     <div className="cot-fields">
       {mode}
+      <Button icon={LayoutGrid} variant="primary" onClick={() => setPicking(true)} block>Ver opciones para llenarlo</Button>
       <RackZones />
       {mods.length > 1 && (() => {
         const areas = plan.rackAreas ?? []
@@ -823,6 +827,8 @@ function LayoutStep({ depot }: { depot: Depot }) {
         hint={layout.aisle === 3000 ? 'Lo habitual: 3 m.' : <>Lo habitual es 3 m. <button type="button" className="link-btn" onClick={() => setLayout({ aisle: 3000 })}>Volver a 3 m</button></>} />
       <Switch label="Filas espalda con espalda" checked={layout.backToBack} onChange={(backToBack) => setLayout({ backToBack })}
         hint="Dos filas unidas por la espalda comparten un pasillo: entran más racks." />
+      <Switch label="Pasillo que cruza al medio" checked={!!layout.crossAisle} onChange={(v) => setLayout({ crossAisle: v || undefined })}
+        hint="Corta las filas largas por la mitad, para pasar de un pasillo a otro sin dar toda la vuelta." />
       <details className="plan-more">
         <summary>Separaciones</summary>
         <NumberStepper label="Pasillo de cabecera (contra las paredes)" meters value={layout.endGap} min={0} max={8000} step={500} typedStep={10} onChange={(endGap) => setLayout({ endGap })}

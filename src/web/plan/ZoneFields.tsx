@@ -3,9 +3,8 @@
  * llenan solos; penetrable y estanterías, mientras no se armen, dejan su lugar reservado y marcado.
  */
 import { ArrowLeftRight, LayoutGrid, Lock, Trash2 } from 'lucide-react'
-import { moduleSize } from '../../shared/plan/depot'
+import { useState } from 'react'
 import { updateRect } from '../../shared/plan/edit'
-import { fillZone, racksInZone } from '../../shared/plan/racks'
 import type { PlanRackArea, PlanZonePart } from '../../shared/plan/types'
 import { partLabel, partPercents, PRODUCTS, setPercent, togglePart, withParts, zoneParts } from '../../shared/plan/zoneParts'
 import { defaultModuleId, moduleColor, moduleList } from '../../shared/rack/modules'
@@ -14,6 +13,7 @@ import { metros, metrosNum } from '../../shared/units'
 import { NumberStepper } from '../components/fields'
 import { Button, Field, Segmented, Select } from '../components/ui'
 import { useDesigner } from '../pages/designer/designerStore'
+import { FillOptionsDialog } from './FillOptions'
 import { usePlan } from './planStore'
 
 const RESERVED = PRODUCTS.filter((p) => !p.ready) as unknown as { id: 'penetrable' | 'estanteria'; name: string; short: string }[]
@@ -38,7 +38,7 @@ function Dot({ index }: { index: number }) {
 
 /** La ficha de una zona: qué productos van, cuánto ocupa cada uno y cómo se reparten. */
 export function ZoneProducts({ area }: { area: PlanRackArea }) {
-  const { plan, commit, layout, setNotice } = usePlan()
+  const { plan, commit, layout } = usePlan()
   const config = useDesigner((s) => s.config)
   const { mods, whole, moduleOf } = useZoneModules(config)
   const parts = zoneParts(area).map((p) => (p.product ? p : { ...p, module: moduleOf(p) }))
@@ -49,13 +49,7 @@ export function ZoneProducts({ area }: { area: PlanRackArea }) {
     ...RESERVED.map((p) => ({ key: p.id, what: { product: p.id }, title: p.name, note: 'Reserva el lugar', index: -1 })),
   ]
   const at = (w: Pick<PlanZonePart, 'module' | 'product'>) => parts.findIndex((p) => (w.product ? p.product === w.product : !p.product && p.module === w.module))
-  const fill = () => {
-    const size = moduleSize(config).size, inside = racksInZone(plan, size, area.id).length
-    if (inside && !window.confirm(`¿Llenar ${area.name}? ${inside === 1 ? 'El rack que está' : `Los ${inside} racks que están`} adentro se ${inside === 1 ? 'cambia' : 'cambian'} por los nuevos. Los de afuera quedan como están.`)) return
-    const r = fillZone(plan, size, layout, area.id)
-    if (!r.added) { setNotice(`No entra ningún rack en ${area.name}: agrandá la zona o achicá el pasillo.`); return }
-    commit(() => r.plan)
-  }
+  const [picking, setPicking] = useState(false)
   const fillable = parts.some((p) => !p.product)
   return (
     <div className="field zone-prods">
@@ -86,8 +80,9 @@ export function ZoneProducts({ area }: { area: PlanRackArea }) {
         <Button size="sm" icon={ArrowLeftRight} onClick={() => upd(withParts([...parts].reverse()))}>Dar vuelta el orden</Button>
       </>}
       {fillable && (plan.racks
-        ? <Button size="sm" variant="primary" icon={LayoutGrid} onClick={fill}>Llenar esta zona</Button>
+        ? <Button size="sm" variant="primary" icon={LayoutGrid} onClick={() => setPicking(true)}>Llenar esta zona: ver opciones</Button>
         : <p className="muted small">La zona se llena sola con lo que elijas{parts.length > 1 ? `, con un pasillo de ${metros(layout.aisle)} entre uno y otro` : ''}.</p>)}
+      {picking && <FillOptionsDialog areaId={area.id} onClose={() => setPicking(false)} />}
     </div>
   )
 }

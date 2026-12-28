@@ -32,6 +32,8 @@ export interface LayoutOptions {
   obstacleGap: number
   /** Con qué módulo se llena el depósito (si una zona no elige el suyo). Sin esto, el primero. */
   type?: string
+  /** Un pasillo que cruza las filas al medio (del mismo ancho que los demás). */
+  crossAisle?: boolean
 }
 
 export const DEFAULT_LAYOUT: LayoutOptions = {
@@ -177,8 +179,10 @@ export function autoLayout(plan: Plan, size: RackModuleSize, opt: LayoutOptions)
   // (una zona con varios productos: cada uno llena su parte; el lugar reservado de uno que todavía no se arma queda vacío)
   const placements = areas.flatMap((a, i) => partRects(a, opt.aisle).flatMap((r, k, all) => {
     if (r.part.product) return []
-    const w = withType(r.part.module)
-    return layoutRegion(plan, w.size, { ...opt, orientation: a.orientation ?? opt.orientation },
+    const w = withType(r.part.module), orientation = a.orientation ?? opt.orientation
+    // (con varios productos a lo largo de las filas, ya hay un pasillo que las cruza entre uno y otro)
+    const crossAisle = opt.crossAisle && !(all.length > 1 && (a.split ?? 'x') === orientation)
+    return layoutRegion(plan, w.size, { ...opt, orientation, crossAisle },
       { x0: r.x, y0: r.y, x1: r.x + r.w, y1: r.y + r.d }, `z${i + 1}-${all.length > 1 ? `p${k + 1}-` : ''}`, w.type)
   }))
   return {
@@ -214,6 +218,13 @@ function layoutRegion(plan: Plan, size: RackModuleSize, opt: LayoutOptions, area
     if (a.x1 <= x0 || a.x0 >= x1 || a.y1 <= top || a.y0 >= bottom) continue
     if (a.x1 - a.x0 >= a.y1 - a.y0) along.push(a)
     else obstacles.push({ x0: a.x0 - g, y0: a.y0 - g, x1: a.x1 + g, y1: a.y1 + g })
+  }
+  if (opt.crossAisle) {
+    // al medio de lo que ocupan las filas, y sólo si a cada lado quedan por lo menos dos módulos
+    const xs = poly.map((p) => p.x)
+    const lo = Math.max(x0, Math.min(...xs) + halfWall + opt.endGap), hi = Math.min(x1, Math.max(...xs) - halfWall - opt.endGap)
+    const mid = (lo + hi) / 2, half = opt.aisle / 2
+    if (mid - half - lo >= 2 * size.width + 3 * size.upright) obstacles.push({ x0: mid - half, y0: -Infinity, x1: mid + half, y1: Infinity })
   }
   along.sort((a, b) => a.y0 - b.y0)
   const segments: { y0: number; y1: number; afterAisle: boolean }[] = []
