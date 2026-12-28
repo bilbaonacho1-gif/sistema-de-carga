@@ -21,7 +21,7 @@ import { fmt, plural } from '../../lib/format'
 import { STEPS, useDesigner, type StepId } from './designerStore'
 import { metros } from '../../../shared/units'
 import { PIECE_LIMITS, profilesOf, tableCapacity } from '../../../shared/rack/profiles'
-import { loadAt, loadOf, PALLET_TARE, stackBoxes, WHOLE_LOAD, palletKey, palletNote } from '../../../shared/rack/load'
+import { DEFAULT_LOAD, loadAt, loadOf, PALLET_TARE, ROLL_COLORS, rollOverhang, shapeOf, shelfArea, stackBoxes, stackOf, unitHeight, WHOLE_LOAD, palletKey, palletNote } from '../../../shared/rack/load'
 import { patchLoad, pickedScope, removePickedBox, setOwnLoad, setPickedBoxKg, setPalletOwn, removePicked, restorePallets, setGroupNote } from './boxEdit'
 import { BeamSelect } from './BeamOptions'
 import { CONNECTOR_DEFAULTS, CONNECTOR_LIMITS, spacerSpec, wallTieSpec } from '../../../shared/rack/connectors'
@@ -223,8 +223,9 @@ export function LoadStep({ s }: { s: RackStructure }) {
   if (manual) return (
     <div className="cot-fields">
       {kind}
-      <NumberStepper label={config.levelWeights?.some((w) => w) ? 'Carga por estante (los demás)' : 'Carga por estante'} unit="kg" value={config.palletWeight} min={L.palletWeight.min} max={L.palletWeight.max} step={50} typedStep={1} onChange={(palletWeight) => update({ palletWeight })}
-        hint={`Lo que carga cada estante (cada nivel de un módulo). El par de vigas se revisa con esa carga · ${plural(s.beamLevels, 'estante', 'estantes')} por módulo.`} />
+      <LoadEditor s={s} plane={null} manual />
+      {shapeOf(loadOf(config), true) === 'block' && <NumberStepper label={config.levelWeights?.some((w) => w) ? 'Carga por estante (los demás)' : 'Carga por estante'} unit="kg" value={config.palletWeight} min={L.palletWeight.min} max={L.palletWeight.max} step={50} typedStep={1} onChange={(palletWeight) => update({ palletWeight })}
+        hint={`Lo que carga cada estante (cada nivel de un módulo). El par de vigas se revisa con esa carga · ${plural(s.beamLevels, 'estante', 'estantes')} por módulo.`} />}
       <LevelWeights s={s} />
       <LoadCardEditor />
       <p className="muted small">Los estantes llevan <b>piso de {deckName(s.accessories.decking)}</b>. Se cambia, nivel por nivel si hace falta, en Accesorios → Pisos y niveles.</p>
@@ -507,23 +508,71 @@ export function BeamHeights({ s }: { s: RackStructure }) {
 
 /** Cómo es la carga del pallet: un bloque, o cajas que se apilan solas sobre la tarima. */
 /** La carga de todo el módulo (`plane` null) o la propia de un nivel: un bloque, o cajas apiladas con su medida y su peso. */
-function LoadEditor({ s, plane }: { s: RackStructure; plane: number | null }) {
+function LoadEditor({ s, plane, manual = false }: { s: RackStructure; plane: number | null; /** Estante de carga manual (sin tarima): la forma es la del estante. */ manual?: boolean }) {
   const { config } = useDesigner()
   const load = plane === null ? loadOf(config) : loadAt(config, plane)
-  const stack = stackBoxes(s.pallet, load)
+  const shape = shapeOf(load, manual)
+  // dónde apoya: la tarima, o el piso del estante (de un lugar, o del estante entero si es un nivel manual)
+  const area = manual ? shelfArea(config.depth, s.pallet.front, plane === null ? undefined : config.width) : s.pallet
+  const stack = stackOf(area, load, shape === 'block' ? 'boxes' : shape) ?? stackBoxes(area, load)
+  const unit = unitHeight(load, shape)
   // alto libre (sobre la tarima) del nivel, o el menor de todos: las capas que no entran no se ponen
   const beamLevels = s.rows[0]?.modules[0]?.levels ?? []
-  const frees = (plane === null ? beamLevels : beamLevels.filter((l) => l.hasBeam).slice(plane, plane + 1)).map((l) => l.clearHeight - s.pallet.height - DESIGN_RULES.minTopClearance).filter((h) => Number.isFinite(h) && h > 0)
+  const frees = (plane === null ? beamLevels : beamLevels.filter((l) => l.hasBeam).slice(plane, plane + 1)).map((l) => l.clearHeight - (manual ? 0 : s.pallet.height) - DESIGN_RULES.minTopClearance).filter((h) => Number.isFinite(h) && h > 0)
   const free = frees.length ? Math.min(...frees) : 0
-  const fitLayers = Math.min(stack.layers, Math.floor(free / Math.max(1, load.boxH)))
+  const fitLayers = Math.min(stack.layers, Math.floor(free / Math.max(1, unit)))
   const set = (patch: Partial<typeof load>) => patchLoad(plane, patch)
+  const where = manual ? 'estante' : 'pallet'
+  const rolls = shape === 'rolls'
   return <>
-    {plane === null && <Field label="Cómo es la carga">{() => (
-      <Segmented label="Cómo es la carga" value={load.mode === 'boxes' ? 'boxes' : 'block'} onChange={(mode) => set({ mode })}
-        options={[{ value: 'block', label: 'Un bloque' }, { value: 'boxes', label: 'Cajas apiladas' }]} />
+    {(plane === null || manual) && <Field label={manual ? 'Qué hay en el estante' : 'Cómo es la carga'} hint={manual ? 'Un bulto, cajas o rollos apoyados directo en el estante. Tocá una caja o un rollo en el 3D para cambiarle el peso o sacarlo.' : undefined}>{() => (
+      <Segmented label={manual ? 'Qué hay en el estante' : 'Cómo es la carga'} value={shape} onChange={(v) => set(manual ? { shape: v } : { mode: v })}
+        options={[{ value: 'block', label: manual ? 'Un bulto' : 'Un bloque' }, { value: 'boxes', label: 'Cajas apiladas' }, { value: 'rolls', label: 'Rollos de tela' }]} />
     )}</Field>}
-    {plane === null && load.mode !== 'boxes' && <LoadHeight s={s} plane={null} />}
-    {load.mode === 'boxes' && <>
+    {plane === null && !manual && shape === 'block' && <LoadHeight s={s} plane={null} />}
+    {rolls && <>
+      <div className="cot-inline">
+        <NumberStepper label="Diámetro del rollo" meters value={load.rollDia ?? DEFAULT_LOAD.rollDia!} min={50} max={1500} step={50} typedStep={10} onChange={(rollDia) => set({ rollDia })} />
+        <NumberStepper label="Largo del rollo" meters value={load.rollLen ?? DEFAULT_LOAD.rollLen!} min={200} max={4000} step={100} typedStep={10} onChange={(rollLen) => set({ rollLen })} />
+      </div>
+      <div className="cot-inline">
+        <NumberStepper label="Peso de cada rollo" unit="kg" value={load.rollKg ?? DEFAULT_LOAD.rollKg!} min={1} max={500} step={1} onChange={(rollKg) => set({ rollKg })} />
+        <Field label="Acostados" hint={stack.rotated ? 'A lo largo del frente (de columna a columna).' : 'A lo largo del fondo (de adelante hacia atrás).'}>{() => (
+          <Segmented label="Cómo van acostados los rollos" value={load.rollAlong ?? 'auto'} onChange={(v) => set({ rollAlong: v === 'auto' ? undefined : v })}
+            options={[{ value: 'auto', label: 'Como entren más' }, { value: 'front', label: 'A lo ancho' }, { value: 'deep', label: 'A lo fondo' }]} />
+        )}</Field>
+      </div>
+      <div className="field">
+        <span className="field__label">Color de la tela</span>
+        <div className="swatches" role="radiogroup" aria-label="Color de la tela">
+          {ROLL_COLORS.map(([hex, name]) => {
+            const on = (load.rollColor ?? ROLL_COLORS[0][0]) === hex
+            return (
+              <button key={hex} type="button" role="radio" aria-checked={on} className={`swatch swatch--dot${on ? ' is-on' : ''}`} title={name} aria-label={name} onClick={() => set({ rollColor: hex === ROLL_COLORS[0][0] ? undefined : hex })}>
+                <i style={{ background: hex }} aria-hidden />
+              </button>
+            )
+          })}
+        </div>
+      </div>
+      <NumberStepper label="Alto máximo de la carga" meters value={load.maxHeight} min={200} max={3000} step={100} typedStep={10} onChange={(maxHeight) => set({ maxHeight })}
+        hint={free ? `${plane === null ? 'Cada nivel del rack' : 'Este nivel'} deja ${metros(free)} libres${manual ? '' : ' arriba del pallet'}.` : undefined} />
+      <LoadDiagram pallet={{ ...area, height: manual ? 0 : s.pallet.height }} stack={stack} boxH={unit} fitLayers={fitLayers} round />
+      <KeyValue items={[
+        ['Rollos por capa', stack.perLayer ? `${stack.perLayer} (${stack.cols} × ${stack.rows}${stack.rotated ? ', a lo ancho' : ', a lo fondo'})` : 'no entra ninguno'],
+        ['Capas', fmt(stack.layers)],
+        [`Rollos por ${where}`, `${fmt(stack.total)}${load.removed?.length ? ` (${plural(load.removed.length, 'sacado', 'sacados')})` : ''}`],
+        ['Alto de la carga', metros(stack.height)],
+        [manual ? 'Peso del estante' : 'Peso por pallet', manual ? kg(stack.weight) : `${kg(stack.weight + PALLET_TARE)} (con la tarima)`],
+      ]} />
+      {(!!load.removed?.length || !!Object.keys(load.weights ?? {}).length) && <Button size="sm" variant="ghost" onClick={() => set({ removed: undefined, weights: undefined })}>Volver a poner todos los rollos iguales</Button>}
+      {stack.perLayer === 0 && <p className="note note--amber">Los rollos no entran en el {where}: probá acostarlos para el otro lado o con un diámetro menor.</p>}
+      {stack.perLayer > 0 && rollOverhang(area, load, stack) > 0 && <p className="muted small">El rollo es más largo que el {where}: sobresale {metros(rollOverhang(area, load, stack))} de cada lado.</p>}
+      {stack.layers > fitLayers && stack.perLayer > 0 && (
+        <p className="note note--amber">Los rollos llegan a {metros(stack.height)} y {plane === null ? 'hay niveles con' : 'en este nivel hay'} {metros(free)} libres: entran {fitLayers} {fitLayers === 1 ? 'capa' : 'capas'}. Los que no entran se ven en rojo.</p>
+      )}
+    </>}
+    {shape === 'boxes' && <>
       <div className="cot-inline">
         <NumberStepper label="Ancho de la caja" meters value={load.boxW} min={50} max={2000} step={50} typedStep={10} onChange={(boxW) => set({ boxW })} />
         <NumberStepper label="Fondo de la caja" meters value={load.boxD} min={50} max={2000} step={50} typedStep={10} onChange={(boxD) => set({ boxD })} />
@@ -533,22 +582,22 @@ function LoadEditor({ s, plane }: { s: RackStructure; plane: number | null }) {
         <NumberStepper label="Peso de cada caja" unit="kg" value={load.boxKg} min={1} max={500} step={1} onChange={(boxKg) => set({ boxKg })} />
       </div>
       <NumberStepper label="Alto máximo de la carga" meters value={load.maxHeight} min={200} max={3000} step={100} typedStep={10} onChange={(maxHeight) => set({ maxHeight })}
-        hint={free ? `${plane === null ? 'Cada nivel del rack' : 'Este nivel'} deja ${metros(free)} libres arriba del pallet.` : undefined} />
-      <LoadDiagram pallet={s.pallet} stack={stack} boxH={load.boxH} fitLayers={fitLayers} />
+        hint={free ? `${plane === null ? 'Cada nivel del rack' : 'Este nivel'} deja ${metros(free)} libres${manual ? '' : ' arriba del pallet'}.` : undefined} />
+      <LoadDiagram pallet={{ ...area, height: manual ? 0 : s.pallet.height }} stack={stack} boxH={load.boxH} fitLayers={fitLayers} />
       <KeyValue items={[
         ['Cajas por capa', stack.perLayer ? `${stack.perLayer} (${stack.cols} × ${stack.rows}${stack.rotated ? ', giradas' : ''})` : 'no entra ninguna'],
         ['Capas', fmt(stack.layers)],
-        ['Cajas por pallet', `${fmt(stack.total)}${load.removed?.length ? ` (${plural(load.removed.length, 'sacada', 'sacadas')})` : ''}`],
+        [`Cajas por ${where}`, `${fmt(stack.total)}${load.removed?.length ? ` (${plural(load.removed.length, 'sacada', 'sacadas')})` : ''}`],
         ['Alto de la carga', metros(stack.height)],
-        ['Peso por pallet', `${kg(stack.weight + PALLET_TARE)} (con la tarima)`],
+        [manual ? 'Peso del estante' : 'Peso por pallet', manual ? kg(stack.weight) : `${kg(stack.weight + PALLET_TARE)} (con la tarima)`],
       ]} />
       <p className="muted small">El peso va escrito en cada caja. Tocá una caja en el 3D para cambiarle el peso o sacarla.</p>
       {(!!load.removed?.length || !!Object.keys(load.weights ?? {}).length) && <Button size="sm" variant="ghost" onClick={() => set({ removed: undefined, weights: undefined })}>Volver a poner todas las cajas iguales</Button>}
-      {stack.perLayer === 0 && <p className="note note--amber">La caja es más grande que el pallet: no entra ninguna.</p>}
+      {stack.perLayer === 0 && <p className="note note--amber">La caja es más grande que el {where}: no entra ninguna.</p>}
       {stack.layers > fitLayers && stack.perLayer > 0 && (
         <p className="note note--amber">Las cajas llegan a {metros(stack.height)} y {plane === null ? 'hay niveles con' : 'en este nivel hay'} {metros(free)} libres: entran {fitLayers} {fitLayers === 1 ? 'capa' : 'capas'}. Las que no entran se ven en rojo. Bajá el alto máximo, subí la viga de arriba o poné menos niveles.</p>
       )}
-      {stack.weight + PALLET_TARE > OFFICIAL_REFERENCE.maxPalletWeight && <p className="note note--amber">El pallet pesa {kg(stack.weight + PALLET_TARE)}: supera la referencia de {kg(OFFICIAL_REFERENCE.maxPalletWeight)}.</p>}
+      {!manual && stack.weight + PALLET_TARE > OFFICIAL_REFERENCE.maxPalletWeight && <p className="note note--amber">El pallet pesa {kg(stack.weight + PALLET_TARE)}: supera la referencia de {kg(OFFICIAL_REFERENCE.maxPalletWeight)}.</p>}
     </>}
   </>
 }
@@ -670,22 +719,28 @@ export function PickedBox({ s }: { s: RackStructure }) {
       </div>
     )
   }
-  const box = stackBoxes(s.pallet, load).boxes.find((b) => b.n === pickedBox.n)
-  if (load.mode !== 'boxes' || !box) return null
+  const pickedManual = config.loadKind === 'manual' || (scope !== null && load.mode === 'manual')
+  const pickedShape = shapeOf(load, pickedManual)
+  const pickedArea = pickedManual ? shelfArea(config.depth, s.pallet.front, scope === null ? undefined : config.width) : s.pallet
+  const box = pickedShape === 'block' ? undefined : stackOf(pickedArea, load, pickedShape)?.boxes.find((b) => b.n === pickedBox.n)
+  if (!box) return null
   const own = load.weights?.[pickedBox.n] !== undefined
+  const isRoll = pickedShape === 'rolls'
+  const eachKg = isRoll ? load.rollKg ?? DEFAULT_LOAD.rollKg! : load.boxKg
+  const others = isRoll ? 'los demás' : 'las demás'
   return (
     <div className="plan-sel picked-box">
-      <h2 className="section-label">Caja elegida</h2>
-      <p className="muted small">Capa {box.slot + 1} · vale para {scope === null ? 'todos los pallets de este módulo' : `los pallets del nivel ${scope + 1}`} (todos llevan la misma carga).</p>
-      <NumberStepper label="Peso de esta caja" unit="kg" value={box.kg} min={1} max={500} step={1} onChange={(kg) => setPickedBoxKg(kg)}
-        hint={own ? <>Propio de esta caja. <button type="button" className="link-btn" onClick={() => setPickedBoxKg(null)}>Como las demás ({kg(load.boxKg)})</button></> : `Como las demás (${kg(load.boxKg)}).`} />
+      <h2 className="section-label">{isRoll ? 'Rollo elegido' : 'Caja elegida'}</h2>
+      <p className="muted small">Capa {box.slot + 1} · vale para {scope === null ? (pickedManual ? 'todos los estantes de este módulo' : 'todos los pallets de este módulo') : (pickedManual ? `el estante del nivel ${scope + 1}` : `los pallets del nivel ${scope + 1}`)} (todos llevan la misma carga).</p>
+      <NumberStepper label={`Peso de ${isRoll ? 'este rollo' : 'esta caja'}`} unit="kg" value={box.kg} min={1} max={500} step={1} onChange={(kg) => setPickedBoxKg(kg)}
+        hint={own ? <>Propio de {isRoll ? 'este rollo' : 'esta caja'}. <button type="button" className="link-btn" onClick={() => setPickedBoxKg(null)}>Como {others} ({kg(eachKg)})</button></> : `Como ${others} (${kg(eachKg)}).`} />
       <Field label="Comentario de esta carga" hint="Se ve arriba de las cajas.">{(id) => (
         <input id={id} className="input" key={`${scope}-${load.note ?? ''}`} defaultValue={load.note ?? ''} maxLength={80} placeholder="Por ejemplo: frágil, cliente X"
           onBlur={(e) => { const v = e.target.value.trim(); if (v !== (load.note ?? '')) { const b = pickedBox; patchLoad(scope, { note: v || undefined }); pickBox(b) } }}
           onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
       )}</Field>
-      <Button size="sm" icon={Trash2} onClick={removePickedBox}>Sacar esta caja (o Supr)</Button>
-      <button type="button" className="link-btn" onClick={() => pickBox(null)}>Listo (soltar la caja)</button>
+      <Button size="sm" icon={Trash2} onClick={removePickedBox}>Sacar {isRoll ? 'este rollo' : 'esta caja'} (o Supr)</Button>
+      <button type="button" className="link-btn" onClick={() => pickBox(null)}>Listo (soltar {isRoll ? 'el rollo' : 'la caja'})</button>
     </div>
   )
 }
@@ -701,7 +756,7 @@ function LevelLoad({ s, plane }: { s: RackStructure; plane: number }) {
     arr[plane] = v === config.palletWeight ? null : v
     update({ levelWeights: arr.some((x) => x) ? arr : undefined })
   }
-  const choose = (v: 'igual' | 'block' | 'boxes' | 'manual') => {
+  const choose = (v: 'igual' | 'block' | 'boxes' | 'rolls' | 'manual') => {
     if (v === 'igual') { setOwnLoad(plane, false); return }
     if (own) patchLoad(plane, { mode: v }); else setOwnLoad(plane, true, v)
     // un estante de carga manual necesita piso: si ese nivel no tiene, entablillado
@@ -715,9 +770,10 @@ function LevelLoad({ s, plane }: { s: RackStructure; plane: number }) {
   return <>
     <Field label={`Carga del nivel ${plane + 1}${lv ? ` (viga a ${metros(lv.elevation)})` : ''}`} hint={mode === 'igual' ? 'Lleva la misma carga que los demás niveles.' : mode === 'manual' ? 'Estante de carga manual: sin pallets, se carga a mano sobre el piso del estante.' : 'Este nivel lleva su propia carga.'}>{() => (
       <Segmented label={`Carga del nivel ${plane + 1}`} value={mode} onChange={choose}
-        options={[{ value: 'igual', label: 'Como los demás' }, { value: 'block', label: 'Bloque' }, { value: 'boxes', label: 'Cajas' }, { value: 'manual', label: 'Manual' }]} />
+        options={[{ value: 'igual', label: 'Como los demás' }, { value: 'block', label: 'Bloque' }, { value: 'boxes', label: 'Cajas' }, { value: 'rolls', label: 'Rollos' }, { value: 'manual', label: 'Manual' }]} />
     )}</Field>
-    {mode === 'boxes' && <LoadEditor s={s} plane={plane} />}
+    {(mode === 'boxes' || mode === 'rolls') && <LoadEditor s={s} plane={plane} />}
+    {mode === 'manual' && <LoadEditor s={s} plane={plane} manual />}
     {mode === 'block' && <LoadHeight s={s} plane={plane} />}
     {mode !== 'manual' && config.loadKind !== 'manual' && (
       <Field label={`Pallets en el nivel ${plane + 1}`} hint={own?.pallets ? `Sólo este nivel lleva ${plural(Math.min(s.palletsPerModule, own.pallets), 'pallet', 'pallets')}; los demás, ${s.palletsPerModule}.` : `Como los demás niveles: ${plural(s.palletsPerModule, 'pallet', 'pallets')} por módulo (se cambia en Todos).`}>{() => (
@@ -726,14 +782,14 @@ function LevelLoad({ s, plane }: { s: RackStructure; plane: number }) {
           options={[{ value: 'igual', label: 'Como los demás' }, ...Array.from({ length: s.palletsPerModule }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }))]} />
       )}</Field>
     )}
-    {(mode === 'block' || mode === 'manual') && (
+    {(mode === 'block' || (mode === 'manual' && shapeOf(loadAt(config, plane), true) === 'block')) && (
       <NumberStepper label={mode === 'manual' ? 'Carga de este estante' : 'Carga por pallet de este nivel'} unit="kg" value={w} min={L.palletWeight.min} max={L.palletWeight.max} step={50} typedStep={1} onChange={setWeight}
         hint={mode === 'manual' ? `Todo lo que carga el estante. Lleva piso de ${deckName(levelDecking(s.accessories, plane))} (se cambia en Accesorios → Pisos y niveles).` : `El par de vigas lleva ${kg(w * s.palletsPerModule)}.`} />
     )}
   </>
 }
 
-function LoadDiagram({ pallet, stack, boxH, fitLayers }: { pallet: { front: number; deep: number; height: number }; stack: ReturnType<typeof stackBoxes>; boxH: number; fitLayers: number }) {
+function LoadDiagram({ pallet, stack, boxH, fitLayers, round }: { pallet: { front: number; deep: number; height: number }; stack: ReturnType<typeof stackBoxes>; boxH: number; fitLayers: number; /** Rollos: de costado se ven redondos. */ round?: boolean }) {
   const k = 130 / Math.max(pallet.front, pallet.deep)
   const PW = pallet.front * k, PD = pallet.deep * k
   const ox = (PW - stack.cols * stack.w * k) / 2, oz = (PD - stack.rows * stack.d * k) / 2
@@ -757,7 +813,9 @@ function LoadDiagram({ pallet, stack, boxH, fitLayers }: { pallet: { front: numb
           {Array.from({ length: shown }, (_, l) => (
             <g key={l} opacity={l < fitLayers ? 1 : 0.3}>
               {Array.from({ length: stack.cols }, (_, i) => (
-                <rect key={i} x={(SW - stack.cols * stack.w * sideK) / 2 + i * stack.w * sideK + 0.5} y={(shown - 1 - l) * BH + 0.5} width={stack.w * sideK - 1} height={BH - 1} fill="#d9a86c" stroke="#7a5230" strokeWidth={0.8} />
+                round && !stack.rotated
+                  ? <ellipse key={i} cx={(SW - stack.cols * stack.w * sideK) / 2 + (i + 0.5) * stack.w * sideK} cy={(shown - 1 - l) * BH + BH / 2} rx={stack.w * sideK / 2 - 0.5} ry={BH / 2 - 0.5} fill="#8fa3bb" stroke="#4d607a" strokeWidth={0.8} />
+                  : <rect key={i} x={(SW - stack.cols * stack.w * sideK) / 2 + i * stack.w * sideK + 0.5} y={(shown - 1 - l) * BH + 0.5} width={stack.w * sideK - 1} height={BH - 1} rx={round ? BH / 2 : 0} fill={round ? '#8fa3bb' : '#d9a86c'} stroke={round ? '#4d607a' : '#7a5230'} strokeWidth={0.8} />
               ))}
             </g>
           ))}

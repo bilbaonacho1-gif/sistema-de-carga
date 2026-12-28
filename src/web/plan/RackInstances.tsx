@@ -17,7 +17,7 @@ import type { RackPlacement } from '../../shared/plan/types'
 import { placementAngle, placementCenter } from '../../shared/plan/layout'
 import type { RackStructure } from '../../shared/rack/types'
 import { braceMaterial, MATERIALS, m, paintMaterial } from '../three/materials'
-import { loadOf, stackBoxes } from '../../shared/rack/load'
+import { loadOf, stackOf, shapeOf, unitHeight } from '../../shared/rack/load'
 
 type Kind = 'upright' | 'brace' | 'beam' | 'pallet' | 'load' | 'unit'
 const KINDS: Kind[] = ['upright', 'brace', 'beam', 'pallet', 'load', 'unit']
@@ -90,8 +90,9 @@ function partsFor(s: RackStructure): Parts {
     const pal = s.pallet
     // con la carga armada con cajas, el bloque tiene el alto de las capas que entran en el nivel
     const load = loadOf(s.config)
-    const stack = load.mode === 'boxes' ? stackBoxes(pal, load) : null
-    const loadH = (free: number) => (stack ? Math.min(stack.layers, Math.floor(free / Math.max(1, load.boxH))) * load.boxH * (stack.perLayer > 0 ? 1 : 0) : free)
+    const shape = shapeOf(load, false), unit = unitHeight(load, shape)
+    const stack = stackOf(pal, load, shape)
+    const loadH = (free: number) => (stack ? Math.min(stack.layers, Math.floor(free / Math.max(1, unit))) * unit * (stack.perLayer > 0 ? 1 : 0) : free)
     for (const p of s.pallets) {
       if (p.row !== row.index) continue
       const lv = row.modules[p.module]?.levels[p.level]

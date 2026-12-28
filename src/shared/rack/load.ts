@@ -9,7 +9,12 @@ export interface LoadSpec {
    * 'block': la carga es un bloque. 'boxes': cajas apiladas sobre la tarima. 'manual' (sólo como carga
    * propia de un nivel): ese nivel es un estante de carga manual, sin pallets.
    */
-  mode: 'block' | 'boxes' | 'manual'
+  mode: 'block' | 'boxes' | 'rolls' | 'manual'
+  /**
+   * Con carga manual (el módulo entero o un nivel): cómo se ve lo que hay en el estante: un bulto,
+   * cajas apiladas o rollos. Sin esto, un bulto.
+   */
+  shape?: LoadShape
   boxW: number
   boxD: number
   boxH: number
@@ -17,6 +22,12 @@ export interface LoadSpec {
   boxKg: number
   /** Alto máximo de la carga sobre la tarima (mm). */
   maxHeight: number
+  /** Rollos (de tela): diámetro y largo (mm), peso de cada uno (kg), cómo van acostados (sin esto, como entren más) y el color. */
+  rollDia?: number
+  rollLen?: number
+  rollKg?: number
+  rollAlong?: 'front' | 'deep'
+  rollColor?: string
   /**
    * Altura de la mercadería sobre la tarima (mm), con la carga en bloque. Sin valor, la carga llena lo
    * que deja libre el nivel. Si se elige y no entra, se dibuja igual (en rojo) y se avisa.
@@ -35,7 +46,19 @@ export interface LoadSpec {
 /** En el 3D, el "número de caja" con el que se elige la carga entera (el bloque), no una caja. */
 export const WHOLE_LOAD = -1
 
-export const DEFAULT_LOAD: LoadSpec = { mode: 'block', boxW: 400, boxD: 300, boxH: 300, boxKg: 12, maxHeight: 1200 }
+export const DEFAULT_LOAD: LoadSpec = { mode: 'block', boxW: 400, boxD: 300, boxH: 300, boxKg: 12, maxHeight: 1200, rollDia: 300, rollLen: 1500, rollKg: 40 }
+/** Cómo se ve una carga: un bloque (bulto), cajas apiladas o rollos acostados. */
+export type LoadShape = 'block' | 'boxes' | 'rolls'
+export const ROLL_COLORS = [['#7d8fa6', 'Gris azulado'], ['#f1ebdd', 'Crudo'], ['#1f2a44', 'Azul marino'], ['#b23a48', 'Bordó'], ['#3c6e47', 'Verde'], ['#d9a441', 'Mostaza'], ['#2b2b2b', 'Negro'], ['#e6b8c8', 'Rosa']] as const
+/** La forma de una carga: en pallets, la del modo; en carga manual, la elegida para el estante (o un bulto). */
+export const shapeOf = (load: LoadSpec, manual: boolean): LoadShape => (manual ? load.shape ?? 'block' : load.mode === 'boxes' || load.mode === 'rolls' ? load.mode : 'block')
+/** Lo que mide la unidad en alto: la caja o el diámetro del rollo. */
+export const unitHeight = (load: LoadSpec, shape: LoadShape) => (shape === 'rolls' ? load.rollDia ?? DEFAULT_LOAD.rollDia! : load.boxH)
+/**
+ * Dónde apoya la carga de un estante de carga manual (sin tarima): el ancho de un lugar (o el del
+ * estante entero menos los bordes) por el fondo del rack menos un poco.
+ */
+export const shelfArea = (depth: number, front: number, shelfWidth?: number) => ({ front: shelfWidth ? Math.max(300, shelfWidth - 150) : front, deep: Math.max(300, depth - 60) })
 /** Peso de la tarima vacía (madera). */
 export const PALLET_TARE = 25
 
@@ -89,6 +112,47 @@ export function stackBoxes(pallet: { front: number; deep: number }, load: LoadSp
     boxes,
   }
 }
+
+/**
+ * ROLLOS ACOSTADOS (tela, alfombra, papel): van a lo largo del frente o del fondo, uno al lado del otro
+ * y en capas, como las cajas (en `w` y `d` queda lo que ocupa cada uno a lo ancho y a lo fondo; la
+ * capa mide el diámetro). Sin `rollAlong`, se acuestan como entren más.
+ */
+export function stackRolls(area: { front: number; deep: number }, load: LoadSpec): Stack {
+  const dia = Math.max(1, load.rollDia ?? DEFAULT_LOAD.rollDia!), len = Math.max(1, load.rollLen ?? DEFAULT_LOAD.rollLen!), kg = load.rollKg ?? DEFAULT_LOAD.rollKg!
+  // a lo largo del frente: la cantidad a lo ancho es por el largo; a lo largo del fondo, por el diámetro.
+  // Un rollo más largo que el pallet va igual (uno, sobresaliendo de los dos lados), como en los racks de telas.
+  const along = (L: number) => (len <= L ? Math.floor(L / len) : 1)
+  const alongFront = { cols: along(area.front), rows: Math.floor(area.deep / dia) }
+  const alongDeep = { cols: Math.floor(area.front / dia), rows: along(area.deep) }
+  const front = load.rollAlong ? load.rollAlong === 'front' : alongFront.cols * alongFront.rows >= alongDeep.cols * alongDeep.rows
+  const f = front ? alongFront : alongDeep
+  const perLayer = Math.max(0, f.cols * f.rows)
+  const layers = Math.max(0, Math.floor(load.maxHeight / dia))
+  const gone = new Set(load.removed ?? [])
+  const boxes: StackBox[] = []
+  for (let col = 0; col < f.cols; col++) for (let row = 0; row < f.rows; row++) {
+    let slot = 0
+    for (let layer = 0; layer < layers; layer++) {
+      const n = boxNumber(f, layer, col, row)
+      if (gone.has(n)) continue
+      const own = load.weights?.[n]
+      boxes.push({ n, col, row, slot: slot++, kg: Number.isFinite(own) && (own as number) > 0 ? (own as number) : kg })
+    }
+  }
+  const tallest = boxes.reduce((m, b) => Math.max(m, b.slot + 1), 0)
+  return {
+    cols: f.cols, rows: f.rows, rotated: front, perLayer, layers, total: boxes.length,
+    w: front ? len : dia, d: front ? dia : len,
+    height: tallest * dia, weight: Math.round(boxes.reduce((n, b) => n + b.kg, 0)),
+    boxes,
+  }
+}
+/** Cuánto sobresale el rollo de cada lado (mm; 0 si entra). */
+export const rollOverhang = (area: { front: number; deep: number }, load: LoadSpec, s: Stack) => Math.max(0, ((load.rollLen ?? DEFAULT_LOAD.rollLen!) - (s.rotated ? area.front : area.deep)) / 2)
+/** Las unidades de una carga según su forma (null = es un bloque). */
+export const stackOf = (area: { front: number; deep: number }, load: LoadSpec, shape: LoadShape): Stack | null =>
+  shape === 'boxes' ? stackBoxes(area, load) : shape === 'rolls' ? stackRolls(area, load) : null
 
 /** La carga elegida en la configuración (o la de fábrica). */
 export const loadOf = (c: RackConfiguration): LoadSpec => ({ ...DEFAULT_LOAD, ...c.load })

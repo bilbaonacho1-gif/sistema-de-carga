@@ -67,6 +67,17 @@ export const PICK_BLUE = new THREE.MeshStandardMaterial({ color: '#2f8fff', meta
 
 const boxMats = new Map<number, THREE.MeshStandardMaterial>()
 /** Cartón con una etiqueta que dice cuánto pesa la caja (se ve en cada cara). Sin navegador (pruebas), cartón liso. */
+const rollMats = new Map<string, THREE.MeshStandardMaterial>()
+/** Tela enrollada: mate, del color elegido (sin color, gris azulado). */
+export function rollMaterial(hex?: string): THREE.MeshStandardMaterial {
+  const key = hex && /^#[0-9a-fA-F]{6}$/.test(hex) ? hex.toLowerCase() : '#7d8fa6'
+  const made = rollMats.get(key)
+  if (made) return made
+  const mat = new THREE.MeshStandardMaterial({ color: key, roughness: 0.92, metalness: 0 })
+  rollMats.set(key, mat)
+  return mat
+}
+
 export function boxMaterial(kg: number): THREE.MeshStandardMaterial {
   const key = Math.round(kg * 10) / 10
   const made = boxMats.get(key)

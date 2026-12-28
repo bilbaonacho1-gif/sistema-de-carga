@@ -8,7 +8,7 @@
  * Una fila se arma tramo por tramo: cada tramo tiene su altura, largo de viga y niveles.
  * Los módulos vecinos comparten el pórtico del medio, que toma la altura mayor.
  */
-import { loadAt, manualAt, palletKg, palletOff, palletsAt, stackBoxes } from './load'
+import { loadAt, manualAt, palletKg, palletOff, palletsAt, shapeOf, stackOf, shelfArea } from './load'
 import { DECK_KINDS, levelBackMesh, levelDecking, levelPieces, levelSupportCount, levelSupports, MAX_SLATS, MAX_SUPPORTS, meshByLevel, sanitizeLevels } from './levelAccessories'
 import { buildMaterials } from './bom'
 import { braceNodeHeights, bracingFromNodes } from './bracingPlan'
@@ -341,10 +341,17 @@ export function calculateRackStructure(
 
   const rowConfig = config, rowPallet = pallet
   /** Altura de la mercadería elegida para los pallets de un plano (-1 = el piso): la del bloque, o la de las cajas apiladas. */
-  const wantedOf = (cfg: RackConfiguration, pallet: PalletType) => (plane: number): number | undefined => {
-    if (cfg.loadKind === 'manual' || manualAt(cfg, plane)) return undefined
+  const wantedOf = (cfg: RackConfiguration, pallet: PalletType, secWidth: number) => (plane: number): number | undefined => {
     const load = loadAt(cfg, plane)
-    if (load.mode === 'boxes') { const h = stackBoxes(pallet, load).height; return h > 0 ? h : undefined }
+    if (cfg.loadKind === 'manual' || manualAt(cfg, plane)) {
+      // estante de carga manual con cajas o rollos: tan alto como lo que se apila
+      const shape = shapeOf(load, true)
+      if (shape === 'block') return undefined
+      const h = stackOf(shelfArea(cfg.depth, pallet.front, cfg.loadKind === 'manual' ? undefined : secWidth), load, shape)?.height ?? 0
+      return h > 0 ? h : undefined
+    }
+    const shape = shapeOf(load, false)
+    if (shape !== 'block') { const h = stackOf(pallet, load, shape)?.height ?? 0; return h > 0 ? h : undefined }
     return load.height && load.height > 0 ? load.height : undefined
   }
   /** Carga por pallet del plano de vigas k (contando desde abajo). */
@@ -353,7 +360,7 @@ export function calculateRackStructure(
     // el tramo se calcula con lo de la fila o, si está armado con otro módulo, con lo de ese módulo
     const mine = ownOf(sec)
     const config = mine?.cfg ?? rowConfig, pallet = mine?.pallet ?? rowPallet
-    const weightAt = weightOf(config), wantedAt = wantedOf(config, pallet)
+    const weightAt = weightOf(config), wantedAt = wantedOf(config, pallet, sec.width)
     // cada tramo puede tener su propio perfil de viga y sus alturas de viga
     const forcedBeam = catalog.beams.find((b) => b.id === (sec.beamId ?? config.beamId))
     const ppm = ppmFor(sec.width, index, config, pallet)

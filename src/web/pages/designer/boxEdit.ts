@@ -3,7 +3,7 @@
  * un nivel puede tener la suya (config.levelLoads[plano]). Acá está cómo se cambia una u otra, y
  * cómo se saca o se le cambia el peso a una caja tocada en el 3D.
  */
-import { DEFAULT_LOAD, loadAt, PALLET_TARE, palletKey, stackBoxes, WHOLE_LOAD, type LoadSpec } from '../../../shared/rack/load'
+import { DEFAULT_LOAD, loadAt, PALLET_TARE, palletKey, shapeOf, shelfArea, stackOf, WHOLE_LOAD, type LoadSpec } from '../../../shared/rack/load'
 import { calculateRackStructure } from '../../../shared/rack/calculateRackStructure'
 import { DESIGN_RULES } from '../../../shared/rack/technicalSpecs'
 import type { RackConfiguration } from '../../../shared/rack/types'
@@ -24,9 +24,14 @@ export function patchLoad(plane: number | null, patch: Partial<LoadSpec>) {
   const st = useDesigner.getState(), c = st.config
   const own = plane !== null && plane >= 0 && !!c.levelLoads?.[plane]
   const cur = own ? loadAt(c, plane!) : { ...DEFAULT_LOAD, ...c.load }
-  const resized = (['boxW', 'boxD', 'boxH'] as const).some((k) => patch[k] !== undefined && patch[k] !== cur[k])
+  const resized = (['boxW', 'boxD', 'boxH', 'rollDia', 'rollLen', 'rollAlong', 'shape', 'mode'] as const).some((k) => patch[k] !== undefined && patch[k] !== cur[k])
   const next: LoadSpec = { ...cur, ...patch, ...(resized ? { removed: undefined, weights: undefined } : {}) }
-  const weight = next.mode === 'boxes' ? fitKg(stackBoxes(palletOf(c), next).weight + PALLET_TARE) : undefined
+  // el peso del pallet (con la tarima) o del estante sale de lo que se apila
+  const manual = own ? next.mode === 'manual' : c.loadKind === 'manual'
+  const shape = shapeOf(next, manual)
+  const pallet = palletOf(c)
+  const stack = shape === 'block' ? null : stackOf(manual ? shelfArea(c.depth, pallet.front, own ? c.width : undefined) : pallet, next, shape)
+  const weight = stack ? fitKg(stack.weight + (manual ? 0 : PALLET_TARE)) : undefined
   if (own) {
     const levelLoads = [...(c.levelLoads ?? [])]; levelLoads[plane!] = next
     const levelWeights = weight === undefined ? c.levelWeights : Array.from({ length: Math.max(c.levelWeights?.length ?? 0, plane! + 1) }, (_, i) => (i === plane ? weight : c.levelWeights?.[i] ?? null))
