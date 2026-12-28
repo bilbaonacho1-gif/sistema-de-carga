@@ -17,6 +17,7 @@ import { Button, Field, Input, KeyValue, Segmented, Select } from '../components
 import { fmt } from '../lib/format'
 import { usePlan, type PlanTool } from './planStore'
 import { SYMBOLS, SYMBOL_KINDS } from './PlanAnnotations'
+import { PersonFields } from './PersonFields'
 import { metros } from '../../shared/units'
 import { DEFAULT_DOOR_COLOR, DOOR_COLORS, DOOR_DEFAULTS, doorEdge, doorKind, doorWall } from '../../shared/plan/doors'
 
@@ -481,6 +482,10 @@ export function Selection({ racks: layerRacks = [] }: { racks?: RackPlacement[] 
             hint="Hacia dónde mira. También con la tecla R (gira de a 45°)." />
           <Button size="sm" icon={RotateCw} onClick={() => upd({ rot: ((sy.rot ?? 0) + 90) % 360 })}>Girar 90°</Button>
         </>}
+        {sy.kind === 'persona' && (
+          <PersonFields look={sy.look} onChange={(look) => upd({ look })} others={(plan.symbols ?? []).filter((x) => x.kind === 'persona' && x.id !== sy.id).length}
+            onAll={(clothes) => commit((pl) => ({ ...pl, symbols: pl.symbols?.map((x) => (x.kind === 'persona' ? { ...x, look: { ...x.look, ...clothes } } : x)) }))} />
+        )}
         {sy.kind === 'apilador' && (() => {
           const h = stackerHeights(sy), model = sy.model ?? STACKER_DEFAULTS.model
           return <>

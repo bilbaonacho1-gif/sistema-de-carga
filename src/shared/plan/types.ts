@@ -3,6 +3,7 @@
  * (como se dibuja en pantalla); en el 3D, y del plano pasa a ser z.
  */
 
+import type { PersonLook } from './person'
 import type { FrameParts } from '../rack/types'
 
 export interface PlanPoint { x: number; y: number }
@@ -174,9 +175,9 @@ export interface PlanObject extends ObjectShape {
 /**
  * `rot`: hacia dónde mira, en grados (para las figuras: personas, autoelevadores y apiladores).
  * El apilador lleva además su modelo (con timón o con operador a bordo), hasta dónde levanta, a qué
- * altura están ahora las horquillas (mm) y el color de la carrocería.
+ * altura están ahora las horquillas (mm) y el color de la carrocería. La persona, su pose y su ropa.
  */
-export interface PlanSymbol { id: string; x: number; y: number; kind: SymbolKind; rot?: number; model?: 'timon' | 'cabina'; maxLift?: number; lift?: number; color?: string }
+export interface PlanSymbol { id: string; x: number; y: number; kind: SymbolKind; rot?: number; model?: 'timon' | 'cabina'; maxLift?: number; lift?: number; color?: string; look?: PersonLook }
 
 /** Cota puesta a mano entre dos puntos (como DIM en AutoCAD); `offset` corre la línea hacia un costado. */
 export interface PlanDim { id: string; a: PlanPoint; b: PlanPoint; offset: number }

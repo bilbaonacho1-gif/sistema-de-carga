@@ -894,7 +894,7 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
       {!hidden.simbolos && (plan.symbols ?? []).map((f) => (
         <group key={f.id} position={[m(f.x), 0, m(f.y)]} rotation-y={(-(f.rot ?? 0) * Math.PI) / 180}
           {...drag({ kind: 'symbol', id: f.id }, (dx, dy, free) => live((pl) => ({ ...pl, symbols: pl.symbols?.map((q) => (q.id === f.id ? { ...q, x: snapTo(f.x + dx, free), y: snapTo(f.y + dy, free) } : q)) })))}>
-          {f.kind === 'persona' ? <Person selected={isSel('symbol', f.id)} /> : f.kind === 'autoelevador' ? <Forklift selected={isSel('symbol', f.id)} /> : f.kind === 'apilador' ? <Stacker s={f} selected={isSel('symbol', f.id)} /> : <SignPost kind={f.kind} selected={isSel('symbol', f.id)} />}
+          {f.kind === 'persona' ? <Person look={f.look} selected={isSel('symbol', f.id)} /> : f.kind === 'autoelevador' ? <Forklift selected={isSel('symbol', f.id)} /> : f.kind === 'apilador' ? <Stacker s={f} selected={isSel('symbol', f.id)} /> : <SignPost kind={f.kind} selected={isSel('symbol', f.id)} />}
         </group>
       ))}
 
