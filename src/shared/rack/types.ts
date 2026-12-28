@@ -72,8 +72,8 @@ export interface RackConfiguration {
    * abajo puede ser más fuerte y la de arriba más liviana.
    */
   levelBeamIds?: (string | null)[]
-  /** Garra de cada plano de vigas (de abajo hacia arriba): normal (sin valor) o tope. */
-  levelClaws?: ('normal' | 'tope' | null)[]
+  /** Garra de cada plano de vigas (de abajo hacia arriba): normal (sin valor), tope, doble (dos garras, una arriba de la otra) o tope doble. */
+  levelClaws?: (ClawKind | null)[]
   /**
    * Cuánto aguanta el par de vigas de cada perfil (id → kg), puesto a mano para este módulo: reemplaza
    * la tabla de fábrica (sirve, por ejemplo, para un largo que la tabla no cubre).
@@ -346,8 +346,8 @@ export interface LevelLayout {
   clearHeight: number
   /** Perfil propio de las vigas de este nivel (si no, el del módulo: ModuleLayout.beam). */
   beam?: BeamProfile
-  /** Garra de las vigas de este nivel: sin esto, normal (baja desde la viga); "tope", sube desde la viga. */
-  claw?: 'tope'
+  /** Garra de las vigas de este nivel: sin esto, normal (baja desde la viga); "tope" sube desde la viga; "doble" son dos garras. */
+  claw?: Exclude<ClawKind, 'normal'>
   /** Estante de carga manual: sin pallets (un solo lugar que ocupa todo el estante). */
   manual?: true
   /** La mercadería elegida es más alta que lo que deja libre el nivel: se dibuja igual, en rojo. */
@@ -491,3 +491,10 @@ export interface RackStructure {
   materials: MaterialLine[]
   warnings: RackWarning[]
 }
+
+/** La garra de una viga: normal, tope (corrida para arriba), doble (dos encastres, una garra arriba de la otra) o tope doble. */
+export type ClawKind = 'normal' | 'tope' | 'doble' | 'tope-doble'
+export const clawTope = (c?: string | null) => c === 'tope' || c === 'tope-doble'
+export const clawDouble = (c?: string | null) => c === 'doble' || c === 'tope-doble'
+export const clawOf = (tope: boolean, double: boolean): ClawKind | null => (tope ? (double ? 'tope-doble' : 'tope') : double ? 'doble' : null)
+export const CLAW_KINDS: ClawKind[] = ['normal', 'tope', 'doble', 'tope-doble']

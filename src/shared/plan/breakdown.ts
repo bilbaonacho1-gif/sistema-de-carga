@@ -5,6 +5,7 @@
  */
 import { DESIGN_RULES } from '../rack/technicalSpecs'
 import { moduleSplit } from '../rack/kits'
+import { clawTope, clawDouble } from '../rack/types'
 import type { PlacedRack } from './depot'
 
 export interface FrameGroup {
@@ -79,9 +80,9 @@ export function depotBreakdown(racks: PlacedRack[], moduleOf?: (r: PlacedRack) =
       for (const lv of m.levels) {
         if (!lv.hasBeam) continue
         const bp = lv.beam ?? m.beam
-        const tope = lv.claw === 'tope'
-        const key = `${bp.id}|${m.width}|${tope ? 'T' : ''}`
-        const g = beams.get(key) ?? { beam: tope ? `${bp.name} (garra tope)` : bp.name, length: m.width, beams: 0 }
+        const tope = clawTope(lv.claw), dbl = clawDouble(lv.claw)
+        const key = `${bp.id}|${m.width}|${tope ? 'T' : ''}${dbl ? 'D' : ''}`
+        const g = beams.get(key) ?? { beam: `${bp.name}${tope && dbl ? ' (garra tope doble)' : tope ? ' (garra tope)' : dbl ? ' (garra doble)' : ''}`, length: m.width, beams: 0 }
         g.beams += DESIGN_RULES.beamsPerLevel
         beams.set(key, g)
       }

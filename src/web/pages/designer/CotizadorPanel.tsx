@@ -12,6 +12,7 @@ import { materialsTotal } from '../../../shared/rack/bom'
 import { beamCapacityForSpan } from '../../../shared/rack/rules'
 import { colorName, DEFAULT_CONFIGURATION, DESIGN_RULES, GALVANIZED, OFFICIAL_REFERENCE, PAINT_COLORS, PALLET_TYPES } from '../../../shared/rack/technicalSpecs'
 import type { AccessoryConfig, ComponentCounts, ConnectorSpec, ConnectorsConfig, LevelAccessories, MaterialLine, RackStructure, RowEnd } from '../../../shared/rack/types'
+import { clawTope, clawDouble, clawOf } from '../../../shared/rack/types'
 import { deckName, levelBackMesh, levelDecking, levelSlats, slatPieceWidth, levelSupportCount, levelSupports, MAX_SLATS, MAX_SUPPORTS } from '../../../shared/rack/levelAccessories'
 
 import { NumberStepper, Switch } from '../../components/fields'
@@ -351,9 +352,9 @@ export function BeamHeights({ s }: { s: RackStructure }) {
   }
   // garra de cada viga: normal (sin valor) o tope
   const claws = config.levelClaws ?? []
-  const setClawAt = (i: number, tope: boolean) => {
-    const arr = beams.map((_, k) => (claws[k] === 'tope' ? 'tope' as const : null))
-    arr[i] = tope ? 'tope' : null
+  const setClawAt = (i: number, patch: { tope?: boolean; double?: boolean }) => {
+    const arr = beams.map((_, k) => claws[k] ?? null)
+    arr[i] = clawOf(patch.tope ?? clawTope(claws[i]), patch.double ?? clawDouble(claws[i]))
     update({ levelClaws: arr.some(Boolean) ? arr : undefined })
   }
   const setAt = (i: number, v: number) => {
@@ -384,7 +385,7 @@ export function BeamHeights({ s }: { s: RackStructure }) {
                     title={beams.length <= 1 ? 'Es la última viga' : 'Sacar esta viga (queda una menos)'}
                     onClick={() => {
                       const ids = beams.map((_, k) => ownIds[k] ?? null).filter((_, k) => k !== i)
-                      const cl = beams.map((_, k) => (claws[k] === 'tope' ? 'tope' as const : null)).filter((_, k) => k !== i)
+                      const cl = beams.map((_, k) => claws[k] ?? null).filter((_, k) => k !== i)
                       update({ levels: config.levels - 1, beamElevations: beams.filter((_, k) => k !== i).map((x) => x.elevation), levelBeamIds: ids.some(Boolean) ? ids : undefined, levelClaws: cl.some(Boolean) ? cl : undefined }); pickBeam(null)
                     }}>
                     <Trash2 size={15} aria-hidden />
@@ -398,10 +399,13 @@ export function BeamHeights({ s }: { s: RackStructure }) {
                       <option value="">Como las demás ({s.beam.name})</option>
                     </BeamSelect>
                   )}</Field>
-                  <Field label="Garra" hint={claws[i] === 'tope' ? 'Tope: la garra sube desde la viga.' : 'Normal: la garra baja desde la viga.'}>{() => (
-                    <Segmented label={`Garra de la viga ${i + 1}`} value={claws[i] === 'tope' ? 'tope' : 'normal'} onChange={(v) => setClawAt(i, v === 'tope')}
+                  <Field label="Garra" hint={clawTope(claws[i]) ? 'Tope: la garra sube desde la viga.' : 'Normal: la garra baja desde la viga.'}>{() => (
+                    <Segmented label={`Garra de la viga ${i + 1}`} value={clawTope(claws[i]) ? 'tope' : 'normal'} onChange={(v) => setClawAt(i, { tope: v === 'tope' })}
                       options={[{ value: 'normal', label: 'Normal' }, { value: 'tope', label: 'Tope' }]} />
                   )}</Field>
+                  {/* garra doble: dos garras, una arriba de la otra (el doble de encastres), para vigas muy cargadas */}
+                  <Switch label="Garra doble" checked={clawDouble(claws[i])} onChange={(v) => setClawAt(i, { double: v })}
+                    hint={clawDouble(claws[i]) ? 'Dos garras, una arriba de la otra: el doble de encastres.' : 'Una garra por punta.'} />
                 </div>
               </div>
               {/* lo que queda libre debajo de esta viga, hasta la de abajo o el piso */}

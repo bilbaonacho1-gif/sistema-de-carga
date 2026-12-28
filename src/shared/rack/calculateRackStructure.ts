@@ -21,8 +21,9 @@ import { profilesOf, sanitizeProfiles } from './profiles'
 import { metros } from '../units'
 import type {
   AccessoryConfig, BeamLayout, BeamProfile, FrameLayout, LevelLayout, ModuleLayout, PaintColor, PalletType, PositionSlot,
-  RackConfiguration, RackSection, RackStructure, RackWarning, RowLayout, UprightProfile,
+  RackConfiguration, RackSection, RackStructure, RackWarning, RowLayout, UprightProfile, ClawKind,
 } from './types'
+import { CLAW_KINDS } from './types'
 
 export interface Catalog {
   pallets: PalletType[]
@@ -135,7 +136,7 @@ export function sanitizeConfiguration(c: RackConfiguration): RackConfiguration {
       : undefined,
     levelBeamIds,
     // garra de cada plano de vigas: sólo vale "tope" (el resto, normal)
-    levelClaws: Array.isArray(c.levelClaws) && c.levelClaws.some((x) => x === 'tope') ? c.levelClaws.slice(0, L.levels.max).map((x) => (x === 'tope' ? 'tope' : null)) : undefined,
+    levelClaws: Array.isArray(c.levelClaws) && c.levelClaws.some((x) => x && x !== 'normal' && CLAW_KINDS.includes(x)) ? c.levelClaws.slice(0, L.levels.max).map((x) => (x && x !== 'normal' && CLAW_KINDS.includes(x) ? x : null)) : undefined,
     // cuánto aguanta cada viga puesto a mano: sólo vigas que existen, dentro de lo razonable
     beamLoads: c.beamLoads && typeof c.beamLoads === 'object' && Object.keys(c.beamLoads).some((id) => all.beams.some((b) => b.id === id))
       ? Object.fromEntries(Object.entries(c.beamLoads).filter(([id, v]) => all.beams.some((b) => b.id === id) && Number.isFinite(v) && v > 0).map(([id, v]) => [id, Math.round(Math.min(Math.max(v, 100), 50_000))]))
@@ -188,7 +189,7 @@ function computeLevels(
   /** Perfil propio de cada plano de vigas (de abajo hacia arriba), si lo tiene. */
   ownBeams?: (BeamProfile | undefined)[],
   /** Garra de cada plano de vigas (de abajo hacia arriba). */
-  claws?: ('normal' | 'tope' | null)[],
+  claws?: (ClawKind | null)[],
   /** Qué planos de vigas son estantes de carga manual (sin pallets). */
   manualAtPlane: (plane: number) => boolean = () => false,
   /** Altura de la mercadería elegida para los pallets de ese plano (-1 = el piso); sin valor, llena el nivel. */
@@ -229,9 +230,9 @@ function computeLevels(
     const plane = floorStorage ? index - 1 : index
     const clearHeight = next !== undefined ? next - bh(plane + 1) - elevation : Infinity
     const own = elevation > 0 ? ownBeams?.[plane] : undefined
-    const tope = elevation > 0 && claws?.[plane] === 'tope'
+    const claw = elevation > 0 ? claws?.[plane] : null
     const shelf = elevation > 0 && manualAtPlane(plane)
-    return { index, elevation, hasBeam: elevation > 0, clearHeight, loadHeight: 0, ...(own ? { beam: own } : {}), ...(tope ? { claw: 'tope' as const } : {}), ...(shelf ? { manual: true as const } : {}) }
+    return { index, elevation, hasBeam: elevation > 0, clearHeight, loadHeight: 0, ...(own ? { beam: own } : {}), ...(claw && claw !== 'normal' ? { claw } : {}), ...(shelf ? { manual: true as const } : {}) }
   })
 
   let tight = false

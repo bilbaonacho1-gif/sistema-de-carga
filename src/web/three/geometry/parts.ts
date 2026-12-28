@@ -5,7 +5,8 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { VISUAL } from '../../../shared/rack/technicalSpecs'
-import type { BeamProfile, PalletType, UprightProfile } from '../../../shared/rack/types'
+import type { BeamProfile, PalletType, UprightProfile, ClawKind } from '../../../shared/rack/types'
+import { clawTope, clawDouble } from '../../../shared/rack/types'
 import { COLORS, m } from '../materials'
 import { riendasGeometry } from './bracing'
 import { protectorU, protectorV } from './protectors'
@@ -134,16 +135,17 @@ export function beamGeometry(beam: BeamProfile) {
  * desde la viga). Las uñas no van a una distancia fija del tope de la garra: caen en las filas de la matriz
  * de la columna (cada 75, ≡ 46 con la viga a un múltiplo de 75) que quedan dentro de la garra.
  */
-function clawFrame(beamHeight: number, claw: 'normal' | 'tope') {
-  const H = VISUAL.connectorHeight
-  const top = (H - beamHeight) / 2 + (claw === 'tope' ? 150 : 0), bottom = top - H
+function clawFrame(beamHeight: number, claw: ClawKind) {
+  // la doble son dos garras, una arriba de la otra: el doble de alto y de uñas
+  const H = VISUAL.connectorHeight * (clawDouble(claw) ? 2 : 1)
+  const top = (H - beamHeight) / 2 + (clawTope(claw) ? 150 : 0), bottom = top - H
   // filas de ranuras (y ≡ 46 mod 75) con lugar para la uña y su ventana: la ranura baja 15 y la ventana sube 8
   const hooks: number[] = []
   for (let y = 46 + 75 * Math.ceil((bottom - 46) / 75); y <= top; y += 75) if (y - 15 >= bottom + 4 && y + 8 <= top - 4) hooks.push(y)
   return { H, top, bottom, hooks: hooks.reverse() }
 }
 
-export function connectorGeometry(side: 1 | -1, profile: UprightProfile, beam: BeamProfile, color: string = COLORS.red, claw: 'normal' | 'tope' = 'normal') {
+export function connectorGeometry(side: 1 | -1, profile: UprightProfile, beam: BeamProfile, color: string = COLORS.red, claw: ClawKind = 'normal') {
   return cached(store, `conn-${color}-${side}-${claw}-${profile.id}:${profile.faceWidth}x${profile.depth}x${profile.thickness}-${beam.id}:${beam.height}x${beam.depth}`, () => {
     if (beam.kind === 'sigma' && !beam.shape) return sigmaClaw(side, profile, beam, color, claw)
     const e = 0.005
@@ -184,7 +186,7 @@ export function connectorGeometry(side: 1 | -1, profile: UprightProfile, beam: B
  * redondos (el de arriba lleva la traba de seguridad); el costado de 62 va contra el lateral de la
  * columna y ahí se suelda la viga. Chapa de 2,5 o 3,2 mm.
  */
-function sigmaClaw(side: 1 | -1, profile: UprightProfile, beam: BeamProfile, color: string, claw: 'normal' | 'tope') {
+function sigmaClaw(side: 1 | -1, profile: UprightProfile, beam: BeamProfile, color: string, claw: ClawKind) {
   const t = 3.2, lat = 62
   // centrada en la viga, con las uñas en las filas de la matriz (ver clawFrame)
   const { H, top, bottom, hooks } = clawFrame(beam.height, claw)

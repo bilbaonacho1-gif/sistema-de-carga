@@ -5,6 +5,7 @@
  */
 import { colorName, DESIGN_RULES, PRICE_LIST } from './technicalSpecs'
 import type { MaterialLine, RackStructure } from './types'
+import { clawTope, clawDouble } from './types'
 import { metros } from '../units'
 import { BRACE, braceLayout, diagonalLength, diagonalLengthFor, horizontalLength } from './bracingPlan'
 import { backToBackGapOf, spacerSpec, wallTieSpec } from './connectors'
@@ -43,9 +44,10 @@ export function buildMaterials(s: RackStructure): MaterialLine[] {
       // cada nivel con su perfil (el propio, o el del módulo)
       const b = lv.beam ?? mod.beam
       // con garra tope es otra pieza
-      const tope = lv.claw === 'tope'
-      const key = `${b.id}-${mod.width}${tope ? '-T' : ''}`
-      const prev = beams.get(key) ?? { qty: 0, name: tope ? `${b.name} · garra tope` : b.name, length: mod.width, id: tope ? `${b.id}-T` : b.id, tope }
+      const tope = clawTope(lv.claw), dbl = clawDouble(lv.claw)
+      const sfx = `${tope ? '-T' : ''}${dbl ? '-D' : ''}`
+      const key = `${b.id}-${mod.width}${sfx}`
+      const prev = beams.get(key) ?? { qty: 0, name: `${b.name}${tope ? ' · garra tope' : ''}${dbl ? ' · garra doble' : ''}`, length: mod.width, id: `${b.id}${sfx}`, tope }
       prev.qty += DESIGN_RULES.beamsPerLevel
       beams.set(key, prev)
     }
