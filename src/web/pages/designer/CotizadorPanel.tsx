@@ -14,7 +14,7 @@ import { materialsTotal } from '../../../shared/rack/bom'
 import { beamCapacityForSpan } from '../../../shared/rack/rules'
 import { colorName, DEFAULT_CONFIGURATION, DESIGN_RULES, GALVANIZED, OFFICIAL_REFERENCE, PAINT_COLORS, PALLET_TYPES } from '../../../shared/rack/technicalSpecs'
 import type { AccessoryConfig, ComponentCounts, ConnectorSpec, ConnectorsConfig, LevelAccessories, MaterialLine, RackStructure, RowEnd, UprightColor } from '../../../shared/rack/types'
-import { clawTope, clawDouble, clawOf, cardTitle, DEFAULT_LOAD_CARD, sanitizeLoadCard, type LoadCardStyle } from '../../../shared/rack/types'
+import { clawTope, clawDouble, clawOf, cardFaces, cardTitle, DEFAULT_LOAD_CARD, LOAD_CARD_FACES, sanitizeLoadCard, type LoadCardFace, type LoadCardStyle } from '../../../shared/rack/types'
 import { deckName, levelBackMesh, levelDecking, levelSlats, slatPieceWidth, levelSupportCount, levelSupports, MAX_SLATS, MAX_SUPPORTS } from '../../../shared/rack/levelAccessories'
 
 import { Colors, SurfaceColor, type ColorOption } from '../../components/Colors'
@@ -23,7 +23,7 @@ import { Badge, Button, Field, KeyValue, Segmented, Select } from '../../compone
 import { fmt, plural } from '../../lib/format'
 import { STEPS, useDesigner, type StepId } from './designerStore'
 import { metros } from '../../../shared/units'
-import { PIECE_LIMITS, profilesOf, tableCapacity } from '../../../shared/rack/profiles'
+import { profilesOf } from '../../../shared/rack/profiles'
 import { DEFAULT_LOAD, loadAt, loadOf, PALLET_TARE, ROLL_COLORS, rollOverhang, shapeOf, shelfArea, stackBoxes, stackOf, unitHeight, WHOLE_LOAD, palletKey, palletNote } from '../../../shared/rack/load'
 import { patchLoad, pickedScope, removePickedBox, setOwnLoad, setPickedBoxKg, setPalletOwn, removePicked, restorePallets, setGroupNote } from './boxEdit'
 import { FrameKindFields } from './FrameKindFields'
@@ -291,12 +291,13 @@ const CARD_COLORS = {
  * El cartel de peso pegado en la carga: qué dice arriba, de qué tamaño, de qué colores, en qué caras
  * y dónde queda en la cara. Es del módulo (va en los accesorios, así se guarda con él).
  */
+const FACE_NAMES: Record<LoadCardFace, string> = { front: 'Frente', back: 'Atrás', left: 'Izquierda', right: 'Derecha' }
 export function LoadCardEditor() {
   const { config, updateAccessories } = useDesigner()
   const st = { ...DEFAULT_LOAD_CARD, title: cardTitle(config.shelving), ...(config.accessories?.loadCard ?? {}) }
   const set = (patch: Partial<LoadCardStyle>) => updateAccessories({ loadCard: sanitizeLoadCard({ ...(config.accessories?.loadCard ?? {}), ...patch }) })
   const custom = !!config.accessories?.loadCard
-  const faces = st.faces
+  const faces = cardFaces(st)
   const colors = (k: keyof typeof CARD_COLORS, label: string) => <Colors label={label} colors={CARD_COLORS[k]} value={st[k]} onChange={(hex) => set({ [k]: hex })} />
   return (
     <AccGroup title="Cartel de peso" summary={custom ? 'a medida' : 'el de siempre'} defaultOpen={custom}>
@@ -305,9 +306,17 @@ export function LoadCardEditor() {
         <input id={id} className="input" type="text" value={st.title} maxLength={40} placeholder={cardTitle(config.shelving)} onChange={(e) => set({ title: e.target.value })} />
       )}</Field>
       <NumberStepper label="Tamaño" unit="%" value={Math.round(st.scale * 100)} min={30} max={250} step={10} onChange={(v) => set({ scale: v / 100 })} hint="100 % es el tamaño de siempre. No se pasa de la cara de la carga." />
-      <Field label="En qué caras">{() => (
-        <Segmented label="En qué caras va el cartel" value={faces} onChange={(v) => set({ faces: v })}
-          options={[{ value: 'front', label: 'Frente' }, { value: 'both', label: 'Frente y atrás' }, { value: 'all', label: 'Las cuatro' }]} />
+      <Field label="En qué caras" hint={faces.length === LOAD_CARD_FACES.length ? 'Va en las cuatro.' : 'Tocá cada cara para ponerlo o sacarlo. Izquierda y derecha, mirando el rack de frente.'}>{() => (
+        <div className="face-picks" role="group" aria-label="En qué caras va el cartel">
+          {LOAD_CARD_FACES.map((f) => {
+            const on = faces.includes(f), last = on && faces.length === 1
+            return (
+              <button key={f} type="button" className={`face-pick${on ? ' is-on' : ''}`} aria-pressed={on} disabled={last}
+                title={last ? 'Tiene que quedar en una cara. Para no verlos, apagá «Pesos» en el 3D.' : undefined}
+                onClick={() => set({ faces: on ? faces.filter((x) => x !== f) : [...faces, f] })}>{FACE_NAMES[f]}</button>
+            )
+          })}
+        </div>
       )}</Field>
       <div className="acc__two">
         <Field label="Ubicación: de izquierda a derecha">{() => (
@@ -371,30 +380,6 @@ function LevelWeights({ s }: { s: RackStructure }) {
  * Edición fina: la altura de cada plano de vigas (desde el piso), uno por uno. Tocando una viga en
  * el 3D se elige acá. "Repartir parejas" vuelve a la distribución automática.
  */
-/**
- * Cuánto aguanta un par de vigas de ese perfil, con el largo del módulo. Se puede poner a mano (por
- * ejemplo, para un largo que la tabla de fábrica no cubre): queda para ese perfil en este módulo, y
- * cada perfil tiene el suyo.
- */
-export function BeamLoadField({ beamId, beamName, s, label }: { beamId: string; beamName: string; s: RackStructure; label?: string }) {
-  const { config, update } = useDesigner()
-  const own = config.beamLoads?.[beamId]
-  const table = tableCapacity(config, beamId, s.config.width)
-  const value = own ?? table
-  const set = (v: number | null) => {
-    const next = { ...config.beamLoads }
-    if (v === null) delete next[beamId]; else next[beamId] = v
-    update({ beamLoads: Object.keys(next).length ? next : undefined })
-  }
-  return (
-    <NumberStepper label={label ?? `Cuánto aguanta el par de ${beamName}`} unit="kg" value={value} min={PIECE_LIMITS.beamCapacity.min} max={PIECE_LIMITS.beamCapacity.max} step={100} typedStep={10}
-      onChange={(v) => set(v)}
-      hint={own !== undefined
-        ? <>Lo pusiste vos (con cualquier largo). {table > 0 ? <>La tabla de fábrica dice {fmt(table)} kg con {metros(s.config.width)}. </> : null}<button type="button" className="link-btn" onClick={() => set(null)}>Volver a la tabla</button></>
-        : table > 0 ? `Según la tabla, con ${metros(s.config.width)} de largo. Si sabés otro valor, ponelo.` : <span className="late">La tabla no cubre {metros(s.config.width)} de largo: poné cuánto aguanta.</span>} />
-  )
-}
-
 export function BeamHeights({ s }: { s: RackStructure }) {
   const { config, update, pickedBeam, pickBeam } = useDesigner()
   const levels = s.rows[0]?.modules[0]?.levels ?? []

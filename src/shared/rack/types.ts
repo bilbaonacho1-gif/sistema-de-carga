@@ -213,8 +213,8 @@ export interface LoadCardStyle {
   title?: string
   /** Tamaño relativo al de siempre (0,5 = la mitad, 2 = el doble). */
   scale?: number
-  /** En qué caras va: la del frente (pasillo), frente y atrás (lo de siempre), o las cuatro. */
-  faces?: 'front' | 'both' | 'all'
+  /** En qué caras va (sin esto, frente y atrás). 'front', 'both' y 'all' son de proyectos guardados antes: se leen con `cardFaces`. */
+  faces?: LoadCardFace[] | 'front' | 'both' | 'all'
   /** Dónde queda en la cara, de 0 a 1: `x` 0 = izquierda, 1 = derecha; `y` 0 = abajo, 1 = arriba (sin esto, al medio). */
   x?: number
   y?: number
@@ -226,10 +226,20 @@ export interface LoadCardStyle {
   /** Sin el borde oscuro. */
   noBorder?: boolean
 }
-export const LOAD_CARD_FACES = ['front', 'both', 'all'] as const
+/** Las caras de la carga, mirando el rack de frente (desde el pasillo). */
+export const LOAD_CARD_FACES = ['front', 'back', 'left', 'right'] as const
+export type LoadCardFace = (typeof LOAD_CARD_FACES)[number]
+/** En qué caras va el cartel, siempre en el mismo orden. Sin nada que sirva, las de siempre: frente y atrás. */
+export function cardFaces(style: { faces?: unknown } | undefined): LoadCardFace[] {
+  const f = style?.faces
+  if (f === 'all') return [...LOAD_CARD_FACES]
+  if (f === 'front') return ['front']
+  const own = Array.isArray(f) ? LOAD_CARD_FACES.filter((x) => f.includes(x)) : []
+  return own.length ? own : ['front', 'back']
+}
 /** El título de siempre del cartel, según lo que se carga: un pallet o un estante de estantería. */
 export const cardTitle = (shelving: unknown): string => (shelving ? 'PESO POR ESTANTE' : DEFAULT_LOAD_CARD.title)
-export const DEFAULT_LOAD_CARD = { title: 'PESO POR PALLET', scale: 1, faces: 'both', x: 0.5, y: 0.5, bg: '#ffffff', band: '#be1e30', ink: '#0d0f11', text: '#4b5563' } as const satisfies LoadCardStyle
+export const DEFAULT_LOAD_CARD = { title: 'PESO POR PALLET', scale: 1, x: 0.5, y: 0.5, bg: '#ffffff', band: '#be1e30', ink: '#0d0f11', text: '#4b5563' } as const satisfies LoadCardStyle
 /** Sólo lo que se cambió, dentro de lo razonable (o nada). */
 export function sanitizeLoadCard(c: unknown): LoadCardStyle | undefined {
   if (!c || typeof c !== 'object') return undefined
@@ -239,7 +249,8 @@ export function sanitizeLoadCard(c: unknown): LoadCardStyle | undefined {
   const unit = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, Math.round(v * 100) / 100)) : undefined)
   if (typeof x.title === 'string' && x.title.trim() !== DEFAULT_LOAD_CARD.title) out.title = x.title.trim().slice(0, 40)
   if (typeof x.scale === 'number' && Number.isFinite(x.scale) && x.scale !== 1) out.scale = Math.min(2.5, Math.max(0.3, Math.round(x.scale * 20) / 20))
-  if (x.faces === 'front' || x.faces === 'all') out.faces = x.faces
+  const faces = cardFaces(x)
+  if (faces.join() !== 'front,back') out.faces = faces
   const px = unit(x.x), py = unit(x.y)
   if (px !== undefined && px !== 0.5) out.x = px
   if (py !== undefined && py !== 0.5) out.y = py

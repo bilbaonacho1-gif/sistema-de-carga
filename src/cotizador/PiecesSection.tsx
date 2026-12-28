@@ -19,7 +19,6 @@ import { metros } from '../shared/units'
 import { NumberStepper } from '../web/components/fields'
 import { useToast } from '../web/components/overlays'
 import { Button, Field, Input, Segmented } from '../web/components/ui'
-import { fmt } from '../web/lib/format'
 import { Warnings } from '../web/pages/designer/CotizadorView'
 import { useDesigner } from '../web/pages/designer/designerStore'
 import { ObjectFields } from '../web/plan/PlanPanel'
@@ -31,8 +30,9 @@ import { SectionEditor } from './SectionEditor'
 
 type Kind = 'beam' | 'upright' | 'object'
 const newId = (prefix: string) => `${prefix}${Math.random().toString(36).slice(2, 7)}`
-const kg = (n: number) => `${fmt(n)} kg`
-const topCapacity = (b: BeamProfile) => Math.max(...b.capacityBySpan.map((c) => c.capacity))
+const mm = (n: number) => String(n).replace('.', ',')
+const beamSize = (b: BeamProfile) => `${mm(b.height)} × ${mm(b.depth)} mm`
+const uprightSize = (u: UprightProfile) => `${mm(u.faceWidth)} × ${mm(u.depth)} mm`
 
 export function PiecesSection() {
   const { config, update } = useDesigner()
@@ -201,11 +201,11 @@ export function PiecesSection() {
         <button type="button" className="link-btn pieces__back" onClick={() => setSection('deposito')}><ArrowLeft size={14} aria-hidden /> Volver al depósito</button>
         <h2 className="pieces__h">Mis vigas</h2>
         {!own.beams.length && <p className="muted small">Todavía no creaste ninguna.</p>}
-        <ul>{own.beams.map((b) => item('beam', b.id, b.name || beamName(b), `aguanta ${kg(topCapacity(b))}`))}</ul>
+        <ul>{own.beams.map((b) => item('beam', b.id, b.name || beamName(b), beamSize(b)))}</ul>
         <Button icon={Plus} onClick={() => addBeam()} block>Nueva viga</Button>
         <h2 className="pieces__h">Mis columnas</h2>
-        {!own.uprights.length && <p className="muted small">Todavía no creaste ninguno.</p>}
-        <ul>{own.uprights.map((u) => item('upright', u.id, u.name || uprightName(u), `aguanta ${kg(u.maxFrameLoad)}`))}</ul>
+        {!own.uprights.length && <p className="muted small">Todavía no creaste ninguna.</p>}
+        <ul>{own.uprights.map((u) => item('upright', u.id, u.name || uprightName(u), uprightSize(u)))}</ul>
         <Button icon={Plus} onClick={() => addUpright()} block>Nueva columna</Button>
         <h2 className="pieces__h">Mis objetos</h2>
         {!own.objects.length && <p className="muted small">Cajas, mesas, máquinas… lo que quieras poner en el depósito.</p>}
@@ -215,8 +215,8 @@ export function PiecesSection() {
           <summary>Piezas de fábrica</summary>
           <p className="muted small">No se cambian, pero se pueden copiar para hacer una propia.</p>
           <ul>
-            {BEAM_PROFILES.map((b) => item('beam', b.id, b.name, `aguanta ${kg(topCapacity(b))}`, true))}
-            {UPRIGHT_PROFILES.map((u) => item('upright', u.id, u.name, `aguanta ${kg(u.maxFrameLoad)}`, true))}
+            {BEAM_PROFILES.map((b) => item('beam', b.id, b.name, beamSize(b), true))}
+            {UPRIGHT_PROFILES.map((u) => item('upright', u.id, u.name, uprightSize(u), true))}
           </ul>
         </details>
         {/* pasar las piezas a otra computadora: se bajan a un archivo y se cargan allá */}
@@ -271,30 +271,6 @@ export function PiecesSection() {
                     <NumberStepper label="Alto" unit="mm" value={beam.height} min={P.beamHeight.min} max={P.beamHeight.max} step={10} typedStep={1} onChange={(height) => setBeam(beam.id, { height })} />
                     <NumberStepper label="Ancho" unit="mm" value={beam.depth} min={P.beamDepth.min} max={P.beamDepth.max} step={10} typedStep={1} onChange={(depth) => setBeam(beam.id, { depth })} />
                   </div>}
-              <h3 className="pieces__sub">Cuánto aguanta, según el largo de la viga</h3>
-              <p className="muted small">Lo que aguanta el par de vigas de un nivel, con la carga repartida. Cuanto más larga la viga, menos aguanta.</p>
-              {beam.capacityBySpan.map((c, i) => (
-                <div key={i} className="pieces__span">
-                  <NumberStepper label="Hasta un largo de" meters value={c.maxSpan} min={P.beamSpan.min} max={P.beamSpan.max} step={100} typedStep={10}
-                    onChange={(maxSpan) => setBeam(beam.id, { capacityBySpan: beam.capacityBySpan.map((x, j) => (j === i ? { ...x, maxSpan } : x)) })} />
-                  <NumberStepper label="Aguanta" unit="kg" value={c.capacity} min={P.beamCapacity.min} max={P.beamCapacity.max} step={100} typedStep={10}
-                    onChange={(capacity) => setBeam(beam.id, { capacityBySpan: beam.capacityBySpan.map((x, j) => (j === i ? { ...x, capacity } : x)) })} />
-                  {beam.capacityBySpan.length > 1 && !locked && (
-                    <button type="button" className="pieces__x" title="Quitar este largo" aria-label="Quitar este largo"
-                      onClick={() => setBeam(beam.id, { capacityBySpan: beam.capacityBySpan.filter((_, j) => j !== i) })}><Trash2 size={15} aria-hidden /></button>
-                  )}
-                </div>
-              ))}
-              {!locked && beam.capacityBySpan.length < 6 && (
-                <button type="button" className="link-btn" onClick={() => {
-                  const first = beam.capacityBySpan[0], last = beam.capacityBySpan[beam.capacityBySpan.length - 1]
-                  // si ya llega al largo máximo, el nuevo va antes (más corto, aguanta más); si no, después
-                  const row = last.maxSpan >= P.beamSpan.max
-                    ? { maxSpan: Math.max(P.beamSpan.min, first.maxSpan - 500), capacity: Math.min(P.beamCapacity.max, Math.round(first.capacity * 1.2 / 100) * 100) }
-                    : { maxSpan: Math.min(P.beamSpan.max, last.maxSpan + 500), capacity: Math.max(P.beamCapacity.min, Math.round(last.capacity * 0.8 / 100) * 100) }
-                  setBeam(beam.id, { capacityBySpan: [...beam.capacityBySpan, row] })
-                }}>+ Agregar otro largo</button>
-              )}
             </>}
             {upright && <>
               <Field label="Nombre">{(id) => <Input id={id} value={upright.name} maxLength={40} onChange={(e) => setUpright(upright.id, { name: e.target.value })} />}</Field>
@@ -307,8 +283,6 @@ export function PiecesSection() {
                     </div>
                     <NumberStepper label="Espesor de la chapa" unit="mm" value={upright.thickness} min={P.uprightThickness.min} max={P.uprightThickness.max} step={0.5} onChange={(thickness) => setUpright(upright.id, { thickness })} />
                   </>}
-              <NumberStepper label="Cuánto aguanta cada pórtico" unit="kg" value={upright.maxFrameLoad} min={P.uprightLoad.min} max={P.uprightLoad.max} step={500} typedStep={100}
-                onChange={(maxFrameLoad) => setUpright(upright.id, { maxFrameLoad })} />
             </>}
           </fieldset>
 

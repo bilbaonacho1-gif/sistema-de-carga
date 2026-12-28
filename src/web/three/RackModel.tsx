@@ -30,7 +30,7 @@ import { DRIVE_IN, railReach } from '../../shared/rack/driveIn'
 import { backOf, crossSpans, sheetsFor, SHELF_POST, SHELVING, sideOf } from '../../shared/rack/shelving'
 import { backCrossGeometry, bundlesGeometry, postGeometry, sheetsGeometry, shelfBoltsGeometry, shelfGeometry, sideCrossGeometry } from './geometry/shelving'
 import { ARM, armsGeometry, laneGuidesGeometry, railsGeometry, type Arm } from './geometry/driveIn'
-import { cardTitle, DEFAULT_LOAD_CARD } from '../../shared/rack/types'
+import { cardFaces, cardTitle, DEFAULT_LOAD_CARD } from '../../shared/rack/types'
 import { rollMaterial, boxMaterial, braceMaterial, loadCard, looksYellow, MATERIALS, m, paintHex, paintMaterial, perforatedMaterial, PICK_BLUE, STEEL_DECK, wireMeshMaterial } from './materials'
 import { useThree, type ThreeEvent } from '@react-three/fiber'
 import { Html } from '@react-three/drei'
@@ -897,12 +897,13 @@ function LoadCard({ weight, note, y, z, w, h, style }: { weight: string; note: s
   const dx = (st.x - 0.5) * Math.max(0, m(w) - width), dy = (st.y - 0.5) * Math.max(0, m(h) - height)
   const Y = m(y) + dy, Z = m(z) + 0.006, X = m(w) / 2 + 0.006
   const geo = <planeGeometry args={[width, height]} />
+  const faces = cardFaces(style)
   return (
     <>
-      <mesh material={card.mat} position={[dx, Y, Z]} raycast={() => null}>{geo}</mesh>
-      {st.faces !== 'front' && <mesh material={card.mat} position={[-dx, Y, -Z]} rotation-y={Math.PI} raycast={() => null}>{geo}</mesh>}
-      {st.faces === 'all' && <mesh material={card.mat} position={[X, Y, -dx]} rotation-y={Math.PI / 2} raycast={() => null}>{geo}</mesh>}
-      {st.faces === 'all' && <mesh material={card.mat} position={[-X, Y, dx]} rotation-y={-Math.PI / 2} raycast={() => null}>{geo}</mesh>}
+      {faces.includes('front') && <mesh material={card.mat} position={[dx, Y, Z]} raycast={() => null}>{geo}</mesh>}
+      {faces.includes('back') && <mesh material={card.mat} position={[-dx, Y, -Z]} rotation-y={Math.PI} raycast={() => null}>{geo}</mesh>}
+      {faces.includes('right') && <mesh material={card.mat} position={[X, Y, -dx]} rotation-y={Math.PI / 2} raycast={() => null}>{geo}</mesh>}
+      {faces.includes('left') && <mesh material={card.mat} position={[-X, Y, dx]} rotation-y={-Math.PI / 2} raycast={() => null}>{geo}</mesh>}
     </>
   )
 }

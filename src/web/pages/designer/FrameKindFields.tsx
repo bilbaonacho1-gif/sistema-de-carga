@@ -5,13 +5,11 @@
  */
 import type { RackConfiguration, RackStructure } from '../../../shared/rack/types'
 import { profilesOf } from '../../../shared/rack/profiles'
-import { beamCapacityForSpan } from '../../../shared/rack/rules'
 import { DEFAULT_CONFIGURATION, DESIGN_RULES } from '../../../shared/rack/technicalSpecs'
 import { baysOf, loadsDeep, middleAt, MIN_BAY, toSimple, toTriple } from '../../../shared/rack/triple'
 import { metros } from '../../../shared/units'
 import { NumberStepper } from '../../components/fields'
 import { Field, Segmented } from '../../components/ui'
-import { fmt } from '../../lib/format'
 import { BeamSelect } from './BeamOptions'
 import { DriveInFields } from './DriveInFields'
 import { ShelvingFields } from './ShelvingFields'
@@ -78,7 +76,6 @@ function TripleFields({ s, set }: { s: RackStructure; set(patch: Partial<NonNull
   const middle = triple.middle ?? 'front'
   const beams = profilesOf(config).beams.filter((b) => b.kind !== 'zeta')
   const mid = s.modules[0]?.midBeam
-  const half = Math.round(s.levelLoad / 2)
   return (
     <>
       <div className="own-fields">
@@ -96,7 +93,7 @@ function TripleFields({ s, set }: { s: RackStructure; set(patch: Partial<NonNull
         <Segmented label="La columna del medio mira" value={middle} onChange={(v) => set({ middle: v === 'back' ? 'back' : undefined })}
           options={[{ value: 'front', label: 'Para adelante' }, { value: 'back', label: 'Para atrás' }]} />
       )}</Field>
-      <Field label="Viga del medio" hint={mid ? `Lleva el doble que las otras: ${fmt(half)} kg por nivel. ${triple.beamId ? '' : `Automática: ${mid.name}. `}Aguanta ${fmt(Math.round(beamCapacityForSpan(profilesOf(config).beams.find((b) => b.id === mid.id) ?? mid, config.width) / 2))} kg.` : undefined}>{(id) => (
+      <Field label="Viga del medio" hint={mid && !triple.beamId ? `Automática: ${mid.name}.` : undefined}>{(id) => (
         <BeamSelect id={id} value={triple.beamId ?? 'auto'} onChange={(v) => set({ beamId: v === 'auto' ? undefined : v })} beams={beams}>
           <option value="auto">Automática (la que alcanza para el doble)</option>
         </BeamSelect>

@@ -443,7 +443,6 @@ function RackStep({ s }: { s: RackStructure }) {
             <button type="button" className="link-btn" onClick={toPieces}>Nombre, forma y otros largos, en "Mis piezas"…</button>
           </div>
         )}
-        {/* cuánto aguanta la viga elegida: cada perfil con su peso (las vigas propias lo tienen arriba) */}
         {!myBeam && !myUpright && <p className="muted small">Elegí una de la lista o poné vos las medidas con la última opción. Las tuyas quedan guardadas en "Mis piezas".</p>}
       </AccGroup>
       <BeamHeights s={s} />

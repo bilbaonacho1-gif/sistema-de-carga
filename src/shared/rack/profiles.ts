@@ -73,12 +73,6 @@ export function profilesOf(config: Pick<RackConfiguration, 'customProfiles' | 'b
   return { ...all, beams: all.beams.map((b) => (loads[b.id] > 0 ? { ...b, capacityBySpan: [{ maxSpan: P.beamSpan.max, capacity: loads[b.id] }] } : b)) }
 }
 
-/** Cuánto aguanta una viga según su tabla (de fábrica o de "Mis piezas"), sin lo puesto a mano en el módulo. */
-export function tableCapacity(config: Pick<RackConfiguration, 'customProfiles'> | undefined, beamId: string, span: number): number {
-  const b = profilesOf({ customProfiles: config?.customProfiles }).beams.find((x) => x.id === beamId)
-  return b?.capacityBySpan.find((c) => span <= c.maxSpan)?.capacity ?? 0
-}
-
 /** ¿Es una pieza creada por el usuario? */
 export const isOwnProfile = (config: Pick<RackConfiguration, 'customProfiles'> | undefined, id: string) =>
   !!config?.customProfiles && (config.customProfiles.uprights.some((u) => u.id === id) || config.customProfiles.beams.some((b) => b.id === id))

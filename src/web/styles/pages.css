@@ -922,3 +922,10 @@ section.plan-stage.plan-stage--photo, section.designer__view.designer__view--pho
 .brace-step__n { flex: none; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; background: var(--soft); font-size: 11px; font-weight: 700; color: var(--ink-2); }
 .brace-step__txt { display: grid; min-width: 0; }
 .brace-step__txt small { color: var(--ink-2); font-size: 11.5px; }
+
+/* en qué caras va el cartel de peso: cada una se prende o se apaga */
+.face-picks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.face-pick { min-height: 36px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; font: 600 13px var(--f-body); color: var(--ink-2); cursor: pointer; }
+.face-pick:hover:not(:disabled) { border-color: var(--ink-2); }
+.face-pick.is-on { border-color: var(--red); background: #fdecee; color: var(--ink); }
+.face-pick:disabled { cursor: default; }

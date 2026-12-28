@@ -471,7 +471,7 @@ export function calculateRackStructure(
       const mine = Math.round(planeLoads[k] * share)
       if (cap < mine) warn({
         code: `beam-${index}-v${k}`, level: 'validation',
-        message: `${label(index)}la viga ${k + 1} (${lv.beam.name}) soporta ${fmt(cap)} kg con ${metros(sec.width)} de luz y ${carries} ${fmt(mine)} kg. Poné cuánto aguanta o elegí una viga mayor para ese nivel.`,
+        message: `${label(index)}la viga ${k + 1} (${lv.beam.name}) soporta ${fmt(cap)} kg con ${metros(sec.width)} de luz y ${carries} ${fmt(mine)} kg. Elegí una viga mayor para ese nivel.`,
       })
     })
     // la mercadería que no entra no se saca: se avisa (y en el 3D se ve en rojo, atravesando la viga)
@@ -484,7 +484,7 @@ export function calculateRackStructure(
       warn({
         code: `beam-${index}`, level: 'validation',
         message: forcedBeam
-          ? `${label(index)}la ${beam.name} soporta ${fmt(beamCapacity)} kg con ${metros(sec.width)} de luz y ${carries} ${fmt(outerLoad)} kg. Poné cuánto aguanta (abajo de "Viga"), elegí una viga mayor o dejá la selección automática.`
+          ? `${label(index)}la ${beam.name} soporta ${fmt(beamCapacity)} kg con ${metros(sec.width)} de luz y ${carries} ${fmt(outerLoad)} kg. Elegí una viga mayor o dejá la selección automática.`
           : `${label(index)}ninguna viga del catálogo cubre ${fmt(outerLoad)} kg en una luz de ${metros(sec.width)}. La configuración ingresada requiere validación técnica.`,
       })
     }
