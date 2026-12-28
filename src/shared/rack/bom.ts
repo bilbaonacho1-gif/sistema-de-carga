@@ -88,6 +88,7 @@ export function buildMaterials(s: RackStructure): MaterialLine[] {
   const ends = wt.ends.length === 2 ? 'las dos puntas' : wt.ends[0] === 'left' ? 'la punta izquierda' : 'la punta derecha'
   add({ code: 'CONEC-PARED', group: 'Accesorios', qty: counts.wallTies, name: 'Conector regulable a pared', detail: `Chapa de ${wt.length} × ${wt.width} con ala de 40 y ojales: uno por pórtico de espaldas a una pared${wt.ends.length ? ` y en ${ends} de cada fila` : ''}, ${wt.manual ? `a ${wt.heights.map((h) => metros(h)).join(', ')} del piso` : 'arriba de la columna'}` })
   add({ code: 'CRUZ-ARR', group: 'Accesorios', qty: counts.crossBraces, name: 'Cruz de arriostramiento posterior', detail: `Una cada ${DESIGN_RULES.modulesPerCrossBrace} módulos` })
+  add({ code: 'SEP-CRUZ', group: 'Accesorios', qty: counts.crossBraces * 4, name: 'Separador de cruz', detail: 'Cuatro por cruz: la sacan 10 cm detrás del pórtico para que no toque la carga' })
   add({ code: 'CART-CAP', group: 'Accesorios', qty: counts.capacitySigns, name: 'Cartel de capacidad', detail: `Hasta ${fmt(s.levelLoad)} kg por nivel` })
   // pisos: una línea por tipo (cada nivel puede llevar el suyo)
   const bySlats = !!acc.deckSlats || !!acc.levels?.some((l) => l?.slats)

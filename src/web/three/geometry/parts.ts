@@ -152,17 +152,29 @@ export function connectorGeometry(side: 1 | -1, profile: UprightProfile, beam: B
     const y0 = top - H
     const width = m(profile.faceWidth) / 2 - m(VISUAL.holes.grooveHalfBase) - 0.002 + e
     const bd = m(beam.depth)
+    const xcMm = profile.faceWidth / 2 - VISUAL.holes.frontColumnFromEdge
+    const xc = side * m(xcMm)
+    // el ala frontal, con una ventana por uña (la ranura baja 15 y la ventana sube 8): se ve la ranura de la columna
+    const face = new THREE.Shape([[-e, y0], [width - e, y0], [width - e, y0 + H], [-e, y0 + H]].map(([x, y]) => new THREE.Vector2(x, y)))
+    for (const y of fr.hooks) face.holes.push(new THREE.Path([[xcMm - 6, y - 15], [xcMm + 6, y - 15], [xcMm + 6, y + 8], [xcMm - 6, y + 8]].map(([x, yy]) => new THREE.Vector2(m(x), m(yy)))))
+    const fg = new THREE.ExtrudeGeometry(face, { depth: e, bevelEnabled: false, curveSegments: 1 })
+    if (side < 0) { fg.scale(-1, 1, 1); flipWinding(fg) }
     const parts = [
-      paint(box([side * (width / 2 - e), y0 + H / 2, e / 2], [width, H, e]), color),
+      paint(fg, color),
       paint(box([-side * e / 2, y0 + H / 2, -(bd - e) / 2 + e / 2], [e, H, bd]), color),
     ]
-    const xc = side * (m(profile.faceWidth) / 2 - m(VISUAL.holes.frontColumnFromEdge))
-    // la uña, enganchada: apoya en el borde de abajo de la ranura (la ranura mide 30; la uña, 11)
-    for (const y of fr.hooks) parts.push(paint(box([xc, m(y) - 0.0095, e + 0.0004], [0.013, 0.011, 0.001]), COLORS.dark))
+    // la uña: una lengüeta recta a 30°, del borde de arriba de la ventana hacia atrás, metida en la ranura
+    const tilt = Math.PI / 6, run = 23
+    for (const y of fr.hooks) {
+      const tab = box([0, 0, 0], [0.012, m(run) / Math.cos(tilt), 0.0015])
+      tab.rotateX(tilt)
+      tab.translate(xc, m(y - 3.5), (e + (e - m(run) * Math.tan(tilt))) / 2)
+      parts.push(paint(tab, color))
+    }
     // el bulón de seguridad, entre las dos uñas de arriba
     const nutY = fr.hooks.length > 1 ? (fr.hooks[0] + fr.hooks[1]) / 2 : fr.hooks[0] - 37.5
     parts.push(paint(hexNut([xc, m(nutY), e + 0.003], 0.007, 0.006, 'z'), COLORS.galvanized))
-    return merge(parts)
+    return merge(parts.map((g) => { g.deleteAttribute('uv'); return g.index ? g.toNonIndexed() : g }))
   })
 }
 

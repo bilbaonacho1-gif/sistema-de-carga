@@ -123,6 +123,9 @@ function Row({ row, structure, before }: { row: RowLayout; structure: RackStruct
 
 const AXIS_Z = new THREE.Vector3(0, 0, 1)
 
+/** Cuánto sale la cruz de arriostramiento detrás del pórtico (los separadores): 10 cm. */
+const CROSS_GAP = 0.1
+
 function Bar({ a, b, size = 0.04, material }: { a: V3; b: V3; size?: number; material: THREE.Material }) {
   const key = `${a.join()}|${b.join()}`
   const { position, quaternion, length } = useMemo(() => {
@@ -358,9 +361,13 @@ function Module({ mod, structure: whole, pallets, slots, isNew, delay, prevLevel
         )
       })}
 
+      {/* la cruz va 10 cm detrás del pórtico, sobre separadores, para no tocar la carga (Gabi) */}
       {cross && <>
-        <Bar a={[0.03, 0.25, -D - 0.02]} b={[W - 0.03, H - 0.2, -D - 0.02]} size={0.025} material={MATERIALS.brace} />
-        <Bar a={[W - 0.03, 0.25, -D - 0.02]} b={[0.03, H - 0.2, -D - 0.02]} size={0.025} material={MATERIALS.brace} />
+        <Bar a={[0.03, 0.25, -D - CROSS_GAP]} b={[W - 0.03, H - 0.2, -D - CROSS_GAP]} size={0.025} material={MATERIALS.brace} />
+        <Bar a={[W - 0.03, 0.25, -D - CROSS_GAP]} b={[0.03, H - 0.2, -D - CROSS_GAP]} size={0.025} material={MATERIALS.brace} />
+        {([[0.03, 0.25], [W - 0.03, 0.25], [0.03, H - 0.2], [W - 0.03, H - 0.2]] as const).map(([x, y], k) => (
+          <Bar key={k} a={[x, y, -D]} b={[x, y, -D - CROSS_GAP]} size={0.035} material={MATERIALS.brace} />
+        ))}
       </>}
 
       {acc.capacitySigns && (

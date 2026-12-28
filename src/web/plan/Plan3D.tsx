@@ -512,6 +512,8 @@ function useDrag() {
       }
       // poniendo algo con un clic (pegar, un objeto, una figura): el clic es para el piso, no para agarrar lo que hay
       if (placingNow()) return
+      // con la edición bloqueada no se elige ni se mueve nada: el toque es sólo para mirar
+      if (s.lock3d) return
       e.stopPropagation()
       // Ctrl / Shift + clic: lo suma o lo saca de lo elegido, sea un rack o cualquier otra cosa (sin moverlo)
       if (select && 'id' in select && select.kind !== 'cota' && (e.shiftKey || e.ctrlKey || e.metaKey || s.multi)) {
@@ -557,7 +559,7 @@ function useDrag() {
       window.addEventListener('pointerup', up)
       window.addEventListener('pointercancel', up)
     },
-    onPointerOver: (e: ThreeEvent<PointerEvent>) => { if (placingNow() || usePlan.getState().viewOnly) return; e.stopPropagation(); gl.domElement.style.cursor = apply && !usePlan.getState().lock3d ? 'grab' : 'pointer' },
+    onPointerOver: (e: ThreeEvent<PointerEvent>) => { const st = usePlan.getState(); if (placingNow() || st.viewOnly || (st.lock3d && st.tool !== 'brace')) return; e.stopPropagation(); gl.domElement.style.cursor = apply ? 'grab' : 'pointer' },
     onPointerOut: () => { gl.domElement.style.cursor = '' },
   })
 }
@@ -896,7 +898,7 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
         <mesh key={`pared${i}`} geometry={g} material={isSel('edge', i) ? MAT.selected : surfaceMaterial('wall', plan.wallColor)} castShadow
           onClick={(e: ThreeEvent<MouseEvent>) => {
             const s = usePlan.getState()
-            if (e.delta > 6 || s.walk || s.viewOnly || placingNow()) return
+            if (e.delta > 6 || s.walk || s.viewOnly || placingNow() || (s.lock3d && s.tool !== 'brace')) return
             // si hay algo delante (un rack), el clic es de eso y no de la pared de atrás
             if (e.intersections[0] && e.intersections[0].distance < e.distance - 0.05) return
             e.stopPropagation()
@@ -1257,7 +1259,7 @@ function PickableRack({ rack, showLoads, all, isolated = false }: { rack: Placed
     picked: piece ? (piece.kind === 'beam' ? { kind: 'beam' as const, module: piece.module, plane: piece.plane } : { kind: 'upright' as const, frame: piece.frame }) : null,
     onPick: (p: PickedPart) => {
       const s = usePlan.getState()
-      if (s.tool === 'brace') return
+      if (s.tool === 'brace' || s.lock3d) return
       s.select({ kind: 'rack', id })
       s.setPiece({ rack: id, ...p })
       useDock.getState().set('editar', { collapsed: false })
