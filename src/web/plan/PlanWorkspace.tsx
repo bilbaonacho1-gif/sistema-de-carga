@@ -15,6 +15,7 @@ import { placementAngle, placementCenter, placementRect } from '../../shared/pla
 import { metros } from '../../shared/units'
 import { NumberStepper } from '../components/fields'
 import type { Plan, PlanSelection, RackPlacement } from '../../shared/plan/types'
+import { isFigure } from '../../shared/plan/types'
 import { Field, Segmented, Select, Spinner } from '../components/ui'
 import { PlanEditor, type PlanRackLayer } from './PlanEditor'
 import { PlanPanel } from './PlanPanel'
@@ -35,7 +36,7 @@ const MANY_PALLETS = 1500
 export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLayer?: PlanRackLayer; racks?: PlacedRack[]; summary?: ReactNode; /** Píxeles a la derecha que tapa un panel suelto (el plano se encuadra dejándolos libres). */ reserveRight?: number }) {
   const { view3d: want3d, setView3d, plan, isolate, setIsolate, selection, walk, setWalk, tool, setTool, symbolKind, setSymbolKind, lock3d, setLock3d, allDims, setAllDims, showWeights, setShowWeights, showNotes, setShowNotes, photoMode, setPhotoMode } = usePlan()
   // figuras para ver la escala: se elige cuál y se toca el piso (en el plano o en el 3D) donde va
-  const placing = tool === 'symbol' && (symbolKind === 'persona' || symbolKind === 'autoelevador') ? symbolKind : null
+  const placing = tool === 'symbol' && isFigure(symbolKind) ? symbolKind : null
   // herramienta Arriostre: se prende y se tocan racks (del lado del pasillo) para poner o sacar arriostres
   const braceNote = usePlan((s) => s.braceNote)
   // aviso corto arriba del plano: se va solo a los 6 segundos
@@ -49,7 +50,7 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
   // la herramienta Arriostre vive en el paso Arriostres (ahí arranca prendida)
   const flowStep = usePlan((s) => s.flowStep)
   const bracePick = usePlan((s) => s.bracePick)
-  const place = (kind: 'persona' | 'autoelevador') => { if (placing === kind) setTool('select'); else { setSymbolKind(kind); setTool('symbol'); setWalk(null) } }
+  const place = (kind: 'persona' | 'autoelevador' | 'apilador') => { if (placing === kind) setTool('select'); else { setSymbolKind(kind); setTool('symbol'); setWalk(null) } }
   // vista a pie: arranca en un lugar libre (un pasillo) cerca del centro, mirando a lo largo
   const startWalk = () => {
     if (walk) { setWalk(null); return }
@@ -110,6 +111,7 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
             </button>
           )}
           <button type="button" className={`vp-btn vp-btn--icon${placing === 'autoelevador' ? ' is-active' : ''}`} aria-pressed={placing === 'autoelevador'} onClick={() => place('autoelevador')} title="Poner un autoelevador para ver la escala" aria-label="Poner un autoelevador para ver la escala"><Forklift size={16} aria-hidden /></button>
+          <button type="button" className={`vp-btn vp-btn--icon${placing === 'apilador' ? ' is-active' : ''}`} aria-pressed={placing === 'apilador'} onClick={() => place('apilador')} title="Poner un apilador eléctrico (mástil y horquillas editables)" aria-label="Poner un apilador eléctrico (mástil y horquillas editables)"><StackerIcon /></button>
           </>}
         </>}
         {view3d && !walk && !viewOnly && (
@@ -616,5 +618,16 @@ export function PlanWorkspace() {
       <PlanPanel />
       <PlanStage />
     </div>
+  )
+}
+
+/** Iconito del apilador eléctrico: mástil alto, cuerpo chico y horquillas. */
+function StackerIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M9 3v17" /><path d="M12 3v11" /><path d="M9 3h3" />
+      <rect x="13" y="12" width="7" height="8" rx="1" /><path d="M20 20h1" />
+      <path d="M9 9h-5" /><path d="M9 20H3" /><circle cx="5" cy="21" r="1" /><circle cx="17" cy="21" r="1" />
+    </svg>
   )
 }

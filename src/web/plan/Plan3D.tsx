@@ -19,6 +19,7 @@ import { fitPlacement, freezeRacks, mapRacks, moveRack, moveRackWithin, rackSele
 import { snapRack } from '../../shared/plan/guides'
 import { isPicked, moveItems, toggleItem } from '../../shared/plan/selection'
 import type { Plan, PlanPoint, PlanSelection, RackPlacement } from '../../shared/plan/types'
+import { isFigure } from '../../shared/plan/types'
 import { fmt } from '../lib/format'
 import { BeamDragContext, BraceDragContext, LoadCardsContext, ShowNotesContext, ShowWeightsContext, RackModel, RackPickContext, SupportDragContext, WallTieFramesContext, type PickedPart } from '../three/RackModel'
 import { pieceDrag } from '../three/pieceDrag'
@@ -38,7 +39,7 @@ import { backAt, backDir, spacersOn } from '../../shared/plan/wallTies'
 import { wallTieSpec } from '../../shared/rack/connectors'
 import { bracePlanClick, bracePointClick } from './braceTool'
 import { RackInstances, type InstanceStats } from './RackInstances'
-import { EYE_HEIGHT, Forklift, Person } from './Figures'
+import { EYE_HEIGHT, Forklift, Person , Stacker } from './Figures'
 import { usePlan, type DimKind } from './planStore'
 import { SignPost } from './Signs3D'
 import { flyBridge, isFlying as flyingNow, type FlyKey } from './fly'
@@ -484,7 +485,7 @@ function PasteGhost({ size, others, defaultHeight }: { size: RackModuleSize; oth
 /** ¿Se está poniendo algo con un clic en el piso (pegar racks, un objeto o una figura)? Entonces no se agarra nada. */
 const placingNow = () => {
   const s = usePlan.getState()
-  return s.tool === 'rackpaste' || s.tool === 'text' || (s.tool === 'object' && !!s.placeObject) || (s.tool === 'symbol' && (s.symbolKind === 'persona' || s.symbolKind === 'autoelevador'))
+  return s.tool === 'rackpaste' || s.tool === 'text' || (s.tool === 'object' && !!s.placeObject) || (s.tool === 'symbol' && isFigure(s.symbolKind))
 }
 
 /**
@@ -861,7 +862,7 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
             s.setTool('select')
             usePlan.getState().select({ kind: 'text', id })
           }
-          else if (s.tool === 'symbol' && (s.symbolKind === 'persona' || s.symbolKind === 'autoelevador')) {
+          else if (s.tool === 'symbol' && isFigure(s.symbolKind)) {
             e.stopPropagation()
             s.commit((pl) => ({ ...pl, symbols: [...(pl.symbols ?? []), { id: newId('s'), ...at, kind: s.symbolKind }] }))
             s.setTool('select')
@@ -892,7 +893,7 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
       {!hidden.simbolos && (plan.symbols ?? []).map((f) => (
         <group key={f.id} position={[m(f.x), 0, m(f.y)]} rotation-y={(-(f.rot ?? 0) * Math.PI) / 180}
           {...drag({ kind: 'symbol', id: f.id }, (dx, dy, free) => live((pl) => ({ ...pl, symbols: pl.symbols?.map((q) => (q.id === f.id ? { ...q, x: snapTo(f.x + dx, free), y: snapTo(f.y + dy, free) } : q)) })))}>
-          {f.kind === 'persona' ? <Person selected={isSel('symbol', f.id)} /> : f.kind === 'autoelevador' ? <Forklift selected={isSel('symbol', f.id)} /> : <SignPost kind={f.kind} selected={isSel('symbol', f.id)} />}
+          {f.kind === 'persona' ? <Person selected={isSel('symbol', f.id)} /> : f.kind === 'autoelevador' ? <Forklift selected={isSel('symbol', f.id)} /> : f.kind === 'apilador' ? <Stacker selected={isSel('symbol', f.id)} mast={f.mast} lift={f.lift} /> : <SignPost kind={f.kind} selected={isSel('symbol', f.id)} />}
         </group>
       ))}
 

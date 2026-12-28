@@ -110,7 +110,7 @@ function takeShapes(line: string, shapes: Shape[], name?: string): string {
     (m) => ({ kind: 'object', shape: 'cilindro', w: mm(m[1]), d: mm(m[1]), h: mm(m[2]), at: { x: mm(m[3]), y: mm(m[4]) }, name: cap(name ?? 'cilindro'), color: hex(m[5]) }))
   each(`tabiques?\\s*(?:de|desde)?\\s*${POINT}\\s*(?:a|hasta)\\s*${POINT}`, (m) => ({ kind: 'wall', a: { x: mm(m[1]), y: mm(m[2]) }, b: { x: mm(m[3]), y: mm(m[4]) } }))
   const SYMBOLS: [string, SymbolKind][] = [['matafuegos?', 'matafuego'], ['hidrantes?', 'hidrante'], ['salidas?(?: de emergencia)?', 'salida'], ['botiquin(?:es)?', 'botiquin'], ['banos?', 'banio'],
-    ['tableros?(?: electrico)?', 'tablero'], ['cargador(?:es)?(?: de baterias)?', 'cargador'], ['autoelevador(?:es)?', 'autoelevador'], ['personas?', 'persona'], ['picking', 'picking'], ['anden(?:es)?', 'anden']]
+    ['tableros?(?: electrico)?', 'tablero'], ['cargador(?:es)?(?: de baterias)?', 'cargador'], ['autoelevador(?:es)?', 'autoelevador'], ['apilador(?:es)?(?: electricos?)?', 'apilador'], ['personas?', 'persona'], ['picking', 'picking'], ['anden(?:es)?', 'anden']]
   for (const [word, what] of SYMBOLS) each(`(?:un\\s*|una\\s*)?${word}\\s*en\\s*${POINT}`, (m) => ({ kind: 'symbol', what, at: { x: mm(m[1]), y: mm(m[2]) } }))
   each(`(?:zona libre|zona sin racks|area libre|(oficinas?))\\s*(?:de\\s*)?${SIZE}${WHERE}(?:\\s*\\([^)]*\\))?`, (m) => ({ kind: 'zone', w: mm(m[2]), d: mm(m[3]), at: place(m[4], m[5], m[6]), name: cap(name ?? (m[1] ? 'oficina' : 'zona libre')) }))
   each(`zonas? de racks?\\s*(?:de\\s*)?${SIZE}${WHERE}(?:\\s*(?:con\\s*)?(?:filas\\s*)?(verticales|horizontales))?`, (m) => ({ kind: 'area', w: mm(m[1]), d: mm(m[2]), at: place(m[3], m[4], m[5]), ...(m[6] ? { orientation: m[6] === 'verticales' ? 'y' as const : 'x' as const } : {}) }))
@@ -283,7 +283,7 @@ export function withBeams(elevs: number[], beamAt: NonNullable<Order['beamAt']>,
 
 const SYMBOL_NAME: Record<SymbolKind, string> = {
   matafuego: 'Matafuego', hidrante: 'Hidrante', salida: 'Salida de emergencia', botiquin: 'Botiquín', banio: 'Baño', tablero: 'Tablero eléctrico',
-  cargador: 'Cargador de baterías', autoelevador: 'Autoelevador', picking: 'Picking', anden: 'Andén', persona: 'Persona',
+  cargador: 'Cargador de baterías', autoelevador: 'Autoelevador', apilador: 'Apilador eléctrico', picking: 'Picking', anden: 'Andén', persona: 'Persona',
 }
 const WALL_NAME: Record<Wall, string> = { top: 'de arriba', bottom: 'de abajo', left: 'de la izquierda', right: 'de la derecha' }
 const CORNER_NAME: Record<NonNullable<Place['corner']>, string> = { tl: 'arriba a la izquierda', tr: 'arriba a la derecha', bl: 'abajo a la izquierda', br: 'abajo a la derecha', c: 'en el centro' }

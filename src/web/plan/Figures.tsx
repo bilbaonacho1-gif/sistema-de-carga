@@ -11,6 +11,7 @@
 import { useGLTF } from '@react-three/drei'
 import { Component, Suspense, useMemo, type ReactNode } from 'react'
 import * as THREE from 'three'
+import { STACKER_DEFAULTS } from '../../shared/plan/types'
 import forkliftUrl from './models/autoelevador.glb?url'
 import personUrl from './models/operario.glb?url'
 
@@ -23,6 +24,7 @@ const F = {
   body: new THREE.MeshStandardMaterial({ color: '#ea5b17', roughness: 0.5, metalness: 0.15 }),
   dark: new THREE.MeshStandardMaterial({ color: '#22262b', roughness: 0.7 }),
   steel: new THREE.MeshStandardMaterial({ color: '#8f969d', roughness: 0.5, metalness: 0.6 }),
+  green: new THREE.MeshStandardMaterial({ color: '#1f8a4c', roughness: 0.5, metalness: 0.15 }),
   picked: new THREE.MeshStandardMaterial({ color: '#be1e30', roughness: 0.6, emissive: '#be1e30', emissiveIntensity: 0.25 }),
 }
 
@@ -61,6 +63,43 @@ function SimpleForklift({ selected }: { selected?: boolean }) {
       {[[-0.55, -0.35], [0.55, -0.35], [-0.5, 1.0], [0.5, 1.0]].map(([x, z]) => (
         <mesh key={`w${x}${z}`} material={F.dark} position={[x, 0.3, z]} rotation-z={Math.PI / 2}><cylinderGeometry args={[0.3, 0.3, 0.22, 16]} /></mesh>
       ))}
+    </group>
+  )
+}
+
+/**
+ * APILADOR ELÉCTRICO (de conductor a pie): cuerpo compacto con la batería, timón atrás, dos patas
+ * con rueditas adelante (entre ellas van las horquillas), mástil de dos tramos y horquillas a la
+ * altura elegida. `mast` y `lift` en mm: con el mástil se ve hasta dónde llega en el pasillo.
+ */
+export function Stacker({ selected, mast, lift }: { selected?: boolean; mast?: number; lift?: number }) {
+  const body = selected ? F.picked : F.green
+  const M = Math.max(1.5, (mast ?? STACKER_DEFAULTS.mast) / 1000)
+  const L = Math.max(0.05, Math.min(M - 0.3, (lift ?? STACKER_DEFAULTS.lift) / 1000))
+  // el mástil: el tramo fijo hasta M (o 2 m) y el interior que sube con las horquillas si pasan del fijo
+  const fixed = Math.min(M, Math.max(1.8, M * 0.6))
+  const inner = Math.min(M, Math.max(fixed, L + 0.9))
+  return (
+    <group>
+      {/* cuerpo (batería y motor) y tapa */}
+      <mesh material={body} position={[0, 0.62, 0.55]} castShadow><boxGeometry args={[0.8, 1.15, 0.7]} /></mesh>
+      <mesh material={F.dark} position={[0, 1.22, 0.55]}><boxGeometry args={[0.76, 0.06, 0.66]} /></mesh>
+      {/* timón: el brazo que baja hacia atrás y el manillar */}
+      <mesh material={F.dark} position={[0, 1.0, 1.15]} rotation-x={-0.9} castShadow><boxGeometry args={[0.06, 0.06, 0.9]} /></mesh>
+      <mesh material={F.dark} position={[0, 0.74, 1.5]}><boxGeometry args={[0.42, 0.08, 0.16]} /></mesh>
+      {/* rueda motriz atrás y las dos patas con rueditas adelante */}
+      <mesh material={F.dark} position={[0, 0.13, 0.75]} rotation-z={Math.PI / 2}><cylinderGeometry args={[0.13, 0.13, 0.1, 16]} /></mesh>
+      {[-0.32, 0.32].map((x) => <group key={x}>
+        <mesh material={body} position={[x, 0.07, -0.55]} castShadow><boxGeometry args={[0.12, 0.1, 1.35]} /></mesh>
+        <mesh material={F.dark} position={[x, 0.07, -1.1]} rotation-z={Math.PI / 2}><cylinderGeometry args={[0.06, 0.06, 0.08, 12]} /></mesh>
+      </group>)}
+      {/* mástil fijo (dos perfiles) con el travesaño, y el tramo interior */}
+      {[-0.28, 0.28].map((x) => <mesh key={x} material={F.steel} position={[x, fixed / 2, 0.12]} castShadow><boxGeometry args={[0.08, fixed, 0.1]} /></mesh>)}
+      <mesh material={F.steel} position={[0, fixed - 0.05, 0.12]}><boxGeometry args={[0.64, 0.08, 0.08]} /></mesh>
+      {inner > fixed && [-0.19, 0.19].map((x) => <mesh key={`i${x}`} material={F.steel} position={[x, inner / 2, 0.1]} castShadow><boxGeometry args={[0.06, inner, 0.08]} /></mesh>)}
+      {/* carro portahorquillas y las horquillas a la altura elegida */}
+      <mesh material={F.dark} position={[0, L + 0.3, 0.02]}><boxGeometry args={[0.7, 0.5, 0.05]} /></mesh>
+      {[-0.19, 0.19].map((x) => <mesh key={`f${x}`} material={F.steel} position={[x, L + 0.025, -0.58]} castShadow><boxGeometry args={[0.1, 0.05, 1.15]} /></mesh>)}
     </group>
   )
 }

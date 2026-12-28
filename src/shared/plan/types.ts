@@ -137,7 +137,10 @@ export const TEXT_COLORS: { id: string; name: string; hex: string }[] = [
 ]
 
 /** Símbolos que se pueden poner en el plano (matafuegos, salidas, baños…). */
-export type SymbolKind = 'matafuego' | 'hidrante' | 'salida' | 'botiquin' | 'banio' | 'tablero' | 'cargador' | 'autoelevador' | 'picking' | 'anden' | 'persona'
+export type SymbolKind = 'matafuego' | 'hidrante' | 'salida' | 'botiquin' | 'banio' | 'tablero' | 'cargador' | 'autoelevador' | 'apilador' | 'picking' | 'anden' | 'persona'
+/** Los símbolos que en el 3D son figuras a escala (se giran para que miren hacia donde van). */
+export const FIGURE_KINDS: SymbolKind[] = ['persona', 'autoelevador', 'apilador']
+export const isFigure = (k: SymbolKind | string | undefined): boolean => !!k && (FIGURE_KINDS as string[]).includes(k)
 /** Forma y medidas de un objeto propio: una caja, un cilindro o una escalera, con su nombre y su color. */
 export interface ObjectShape {
   name: string
@@ -168,8 +171,10 @@ export interface PlanObject extends ObjectShape {
   typeId?: string
 }
 
-/** `rot`: hacia dónde mira, en grados (para las personas y los autoelevadores, que son figuras en el 3D). */
-export interface PlanSymbol { id: string; x: number; y: number; kind: SymbolKind; rot?: number }
+/** `rot`: hacia dónde mira, en grados (para las figuras: personas, autoelevadores y apiladores). El apilador lleva la altura del mástil y la de las horquillas (mm). */
+export interface PlanSymbol { id: string; x: number; y: number; kind: SymbolKind; rot?: number; mast?: number; lift?: number }
+/** Mástil y horquillas del apilador si no se eligieron (mm). */
+export const STACKER_DEFAULTS = { mast: 3300, lift: 150 } as const
 
 /** Cota puesta a mano entre dos puntos (como DIM en AutoCAD); `offset` corre la línea hacia un costado. */
 export interface PlanDim { id: string; a: PlanPoint; b: PlanPoint; offset: number }
