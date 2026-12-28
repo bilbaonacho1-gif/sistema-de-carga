@@ -4,7 +4,7 @@
  */
 import { StackerIcon } from './PlanAnnotations'
 import { configFor, moduleList, beamLevelsOf, levelsLabel } from '../../shared/rack/modules'
-import { Camera, PaintRoller, Grid3x3, Ruler, AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Box, Crosshair, Lock, LockOpen, ChevronDown, ChevronRight, Combine, Copy, Focus, Footprints, Forklift, Link2, MessageSquare, PersonStanding, Scissors, Map as MapIcon, Maximize2, Package, RotateCw, Trash2 } from 'lucide-react'
+import { Camera, PaintRoller, Grid3x3, Ruler, AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Box, ChevronsDown, ChevronsUp, Crosshair, Move, Undo2, Redo2, Lock, LockOpen, ChevronDown, ChevronRight, Combine, Copy, Focus, Footprints, Forklift, Link2, MessageSquare, PersonStanding, Scissors, Map as MapIcon, Maximize2, Package, RotateCw, Trash2 } from 'lucide-react'
 import { rackNames } from './PlanNotes'
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { PlacedRack } from '../../shared/plan/depot'
@@ -36,7 +36,7 @@ const Plan3D = lazy(() => import('./Plan3D').then((x) => ({ default: x.Plan3D })
 const MANY_PALLETS = 5000
 
 export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLayer?: PlanRackLayer; racks?: PlacedRack[]; summary?: ReactNode; /** Píxeles a la derecha que tapa un panel suelto (el plano se encuadra dejándolos libres). */ reserveRight?: number }) {
-  const { view3d: want3d, setView3d, plan, isolate, setIsolate, selection, walk, setWalk, tool, setTool, symbolKind, setSymbolKind, lock3d, setLock3d, allDims, setAllDims, showWeights, setShowWeights, showNotes, setShowNotes, photoMode, setPhotoMode } = usePlan()
+  const { view3d: want3d, setView3d, plan, isolate, setIsolate, selection, walk, setWalk, tool, setTool, symbolKind, setSymbolKind, lock3d, setLock3d, flyMode, setFlyMode, allDims, setAllDims, showWeights, setShowWeights, showNotes, setShowNotes, photoMode, setPhotoMode } = usePlan()
   // figuras para ver la escala: se elige cuál y se toca el piso (en el plano o en el 3D) donde va
   const placing = tool === 'symbol' && isFigure(symbolKind) ? symbolKind : null
   // herramienta Arriostre: se prende y se tocan racks (del lado del pasillo) para poner o sacar arriostres
@@ -76,6 +76,8 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
   // con pantalla táctil (celular o tablet) la ayuda habla de los dedos
   const touchScreen = isTouchScreen()
   const fly = usePlan(isFlying)
+  // con el dedo ya están las flechitas y los gestos: la otra manera de volar es para el mouse y el teclado
+  const arrows = fly && !touchScreen && flyMode === 'flechas'
   // con muchos racks el 3D va en lote y las cajas no pesan: se ven siempre; con pocos racks muy largos, sólo si no son demasiadas
   // viendo un rack solo, los pallets se ven siempre (son pocos)
   const isoOn = !!isolate?.length && !!racks?.some((r) => isolate.includes(r.placement.id))
@@ -171,21 +173,28 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
         )}
         {view3d && fly && <>
           {/* con mouse: la cruz del medio marca hacia dónde se va con "Adelante"; con el dedo se gira, se pellizca y se arrastra, sin botones */}
-          {!touchScreen && <span className="fly__aim" aria-hidden />}
-          <div className="fly" role="group" aria-label="Vuelo por el depósito">
-            {!touchScreen && <>
+          {!touchScreen && !arrows && <span className="fly__aim" aria-hidden />}
+          <div className={`fly${arrows ? ' fly--arrows' : ''}`} role="group" aria-label="Vuelo por el depósito">
+            {arrows && <div className="fly__pad">
+              {ARROWS.map(({ k, icon, text, hint, keys }) => <FlyBtn key={k} k={k} label={`${hint} (${keys})`}>{icon}<span>{text}</span></FlyBtn>)}
+            </div>}
+            {!touchScreen && !arrows && <>
               <FlyBtn k="forward" label="Adelante: hacia donde estás mirando"><ArrowUp size={18} aria-hidden /> Adelante</FlyBtn>
               <FlyBtn k="back" label="Atrás"><ArrowDown size={18} aria-hidden /> Atrás</FlyBtn>
             </>}
             {touchScreen && <button type="button" className="fly__aimbtn" onClick={() => flyBridge.aim?.()} title={selIds.length ? 'Ir hasta el rack elegido y mirarlo' : 'Mirar los racks'}><Crosshair size={18} aria-hidden /> Apuntar al rack</button>}
             <button type="button" className="fly__home" onClick={() => flyBridge.home?.()} title="Volver a ver todo el depósito">Ver todo</button>
+            {!touchScreen && <button type="button" className="fly__home" onClick={() => setFlyMode(arrows ? 'mira' : 'flechas')}
+              title={arrows ? 'Volver a la manera de siempre: apuntás con el mouse y "Adelante" va hacia la cruz del medio' : 'Otra manera de moverse: flechas para adelante, atrás, subir y bajar, sin tener que apuntar'}>
+              {arrows ? <><Crosshair size={16} aria-hidden /> Usar la mira</> : <><Move size={16} aria-hidden /> Usar flechas</>}
+            </button>}
           </div>
           {/* con el dedo: flechitas para moverse (más fáciles que los gestos), junto con los gestos */}
           {touchScreen && <TouchPad hold={(k, on) => flyBridge.hold?.(k, on)} label="Moverse por el depósito" />}
           {touchScreen && !isoOn && <TouchCoach id="deposito">Un dedo apunta a dónde mirás · abrí dos dedos para avanzar, cerralos para retroceder · "Apuntar al rack" te lleva hasta él</TouchCoach>}
         </>}
         {placing && <p className="plan-stage__hint plan-stage__hint--place">Tocá el piso donde va {placing === 'persona' ? 'la persona' : placing === 'apilador' ? 'el apilador' : 'el autoelevador'}{view3d ? '' : ' (después miralo en 3D)'} · Esc termina</p>}
-        {tool === 'paint' && !photoOn && <PaintBar in3d={view3d} />}
+        {tool === 'paint' && !photoOn && <PaintBar in3d={view3d} raised={arrows} />}
         {notice && <p className="plan-stage__notice" role="alert"><AlertTriangle size={15} aria-hidden /> {notice}</p>}
         {tool === 'brace' && <p className="plan-stage__hint plan-stage__hint--place">{braceNote ?? (bracePick ? 'Ahora tocá la otra punta: la columna de enfrente, una columna del edificio o la pared · Esc cancela' : 'Tocá una columna (los puntos marcados): de ahí sale el arriostre. Después tocá la otra punta')}</p>}
         {tool === 'text' && view3d && <p className="plan-stage__hint plan-stage__hint--place">Tocá el piso donde va el comentario: después escribís lo que dice en el panel "Editando" · Esc termina</p>}
@@ -194,6 +203,8 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
         {view3d && !isoOn && !walk && !placing && tool !== 'rackpaste' && tool !== 'object' && tool !== 'brace' && tool !== 'text' && tool !== 'paint' && (
           <p className="plan-stage__hint">{touchScreen
             ? 'Un dedo apunta a dónde mirás · abrí dos dedos para avanzar y cerralos para retroceder · las flechas también te mueven · doble toque va hasta ahí'
+            : arrows
+            ? `Mantené apretadas las flechas de abajo · teclado: W y S adelante y atrás, ↑ y ↓ subir y bajar, ← y → girar · arrastrá para mirar${viewOnly || lock3d ? ' · doble clic en un rack para ir hasta él' : ' · tocá algo para elegirlo y arrastralo para moverlo'}`
             : viewOnly || lock3d
             ? 'Arrastrá para apuntar (también para arriba) · Adelante (o W) va hacia la cruz · la rueda avanza hacia el mouse · doble clic en un rack para ir hasta él'
             : 'Tocá algo para elegirlo y arrastralo para moverlo · con el rack elegido, otro toque elige una viga o una columna (Supr la saca) · arrastrá el fondo para apuntar · Adelante (o W) va hacia la cruz'}</p>
@@ -239,7 +250,6 @@ function PhotoBar({ view3d }: { view3d: boolean }) {
   )
 }
 
-/** Un botón del vuelo: mientras se lo mantiene apretado, la cámara se mueve. */
 /**
  * Una flecha de la vista a pie: mientras se la mantiene apretada se camina (move: 1 adelante, -1 atrás)
  * o se gira (turn: 1 a la izquierda, -1 a la derecha), parejo, sin saltos. Un toque corto da un paso.
@@ -271,6 +281,19 @@ function WalkBtn({ move, turn, label, children }: { move: number; turn: number; 
   )
 }
 
+/** Las flechas de la otra manera de volar, en el orden en que van: arriba y abajo, y a la derecha subir y bajar. */
+const ARROWS: { k: FlyKey; icon: ReactNode; text: string; hint: string; keys: string }[] = [
+  { k: 'turnLeft', icon: <Undo2 size={18} aria-hidden />, text: 'Girar', hint: 'Girar a la izquierda', keys: 'tecla ←' },
+  { k: 'forward', icon: <ArrowUp size={20} aria-hidden />, text: 'Adelante', hint: 'Adelante, a la misma altura', keys: 'tecla W' },
+  { k: 'turnRight', icon: <Redo2 size={18} aria-hidden />, text: 'Girar', hint: 'Girar a la derecha', keys: 'tecla →' },
+  { k: 'up', icon: <ChevronsUp size={20} aria-hidden />, text: 'Subir', hint: 'Subir', keys: 'tecla ↑' },
+  { k: 'left', icon: <ArrowLeft size={20} aria-hidden />, text: 'Izquierda', hint: 'Correrse a la izquierda', keys: 'tecla A' },
+  { k: 'back', icon: <ArrowDown size={20} aria-hidden />, text: 'Atrás', hint: 'Atrás, a la misma altura', keys: 'tecla S' },
+  { k: 'right', icon: <ArrowRight size={20} aria-hidden />, text: 'Derecha', hint: 'Correrse a la derecha', keys: 'tecla D' },
+  { k: 'down', icon: <ChevronsDown size={20} aria-hidden />, text: 'Bajar', hint: 'Bajar', keys: 'tecla ↓' },
+]
+
+/** Un botón del vuelo: mientras se lo mantiene apretado, la cámara se mueve. */
 function FlyBtn({ k, label, children }: { k: FlyKey; label: string; children: ReactNode }) {
   const stop = () => flyBridge.hold?.(k, false)
   return (

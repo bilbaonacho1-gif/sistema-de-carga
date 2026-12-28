@@ -47,7 +47,7 @@ import { SignPost } from './Signs3D'
 import { Paint3D, PaintDraft3D } from './Paint3D'
 import { paintStep } from '../../shared/plan/paint'
 import { boxInMeters, useSurfaceMap } from './textures'
-import { flyBridge, isFlying as flyingNow, type FlyKey } from './fly'
+import { flyBridge, isFlying as flyingNow, FLY_KEYS, type FlyKey } from './fly'
 import { photoBridge, photoFrame, photoSpots } from './photos'
 import { attachTouchNav, isTouchScreen } from '../three/touchNav'
 import { useDock } from '../components/dock'
@@ -1381,6 +1381,8 @@ function PickableRack({ rack, showLoads, all, isolated = false }: { rack: Placed
  * rueda avanza hacia donde está el puntero. Una cruz en el medio marca hacia dónde se va. El doble
  * clic lleva hasta lo que se tocó (un rack, un rincón).
  *
+ * El que prefiere no apuntar cambia a FLECHAS: adelante y atrás a la misma altura, girar, y subir y bajar aparte.
+ *
  * Viendo un rack solo, la vista vuelve a girar alrededor de él (para tocar sus piezas): ahí el
  * teclado corre la vista sobre el piso, Q y E giran, R y F suben y bajan.
  */
@@ -1423,11 +1425,12 @@ function FlyControls({ center, span, half, racks }: { center: THREE.Vector3; spa
       camera.position.y = Math.min(span * 5, Math.max(0.8, camera.position.y))
     }
     // volando no hay punto al que se mira: lo que no sale del depósito es la cámara misma
-    const ROOM = 8
     // (la vista general arranca más lejos que eso: desde afuera se puede entrar, pero no irse más lejos)
     const kept = camera.position.clone()
     const keepCamera = () => {
       const p = camera.position
+      // con flechas se puede ir más atrás que la vista general (si no, "Atrás" choca y la cámara se va de costado)
+      const ROOM = usePlan.getState().flyMode === 'flechas' ? Math.max(8, span) : 8
       p.set(Math.min(Math.max(center.x + half.x + ROOM, kept.x), Math.max(Math.min(center.x - half.x - ROOM, kept.x), p.x)),
         Math.min(Math.max(span * 3, kept.y), Math.max(0.4, p.y)),
         Math.min(Math.max(center.z + half.z + ROOM, kept.z), Math.max(Math.min(center.z - half.z - ROOM, kept.z), p.z)))
@@ -1449,6 +1452,22 @@ function FlyControls({ center, span, half, racks }: { center: THREE.Vector3; spa
       last = now
       const view = new THREE.Vector3()
       camera.getWorldDirection(view)
+      if (isFlying() && usePlan.getState().flyMode === 'flechas') {
+        // con flechas: adelante y atrás a la misma altura, sin importar si se mira para arriba o para abajo
+        const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).setY(0).normalize()
+        const fwd = new THREE.Vector3(right.z, 0, -right.x)
+        const on = (a: FlyKey, b: FlyKey) => (held.has(a) ? 1 : 0) - (held.has(b) ? 1 : 0)
+        // más rápido desde lo alto, más despacio cerca del piso
+        const step = Math.min(span * 0.35, Math.max(2.5, camera.position.y * 0.8)) * (fast ? 2.5 : 1) * dt
+        camera.position.addScaledVector(fwd, on('forward', 'back') * step).addScaledVector(right, on('right', 'left') * step)
+        camera.position.y += on('up', 'down') * step * 0.6
+        const turn = on('turnLeft', 'turnRight')
+        if (turn) look(turn * 1.2 * dt * (fast ? 1.8 : 1), 0)
+        keepCamera()
+        invalidate()
+        raf = requestAnimationFrame(tick)
+        return
+      }
       if (isFlying()) {
         // como un dron: derecho hacia donde se mira (si se mira para arriba, sube)
         const step = flySpeed(view) * (fast ? 2.5 : 1) * dt
@@ -1617,17 +1636,20 @@ function FlyControls({ center, span, half, racks }: { center: THREE.Vector3; spa
         },
       },
     })
-    const KEYS: Record<string, FlyKey> = { arrowup: 'forward', w: 'forward', arrowdown: 'back', s: 'back', arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right', q: 'turnLeft', e: 'turnRight', r: 'up', pageup: 'up', f: 'down', pagedown: 'down' }
+    // (viendo un rack solo no se vuela: ahí las teclas son las de siempre)
+    const keyOf = (e: KeyboardEvent) => FLY_KEYS[isFlying() ? usePlan.getState().flyMode : 'mira'][e.key.toLowerCase()]
     const typing = (e: KeyboardEvent) => !!(e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable]')
     const down = (e: KeyboardEvent) => {
-      const k = KEYS[e.key.toLowerCase()]
+      const k = keyOf(e)
       if (!k || e.ctrlKey || e.metaKey || e.altKey || typing(e) || usePlan.getState().walk) return
       e.preventDefault()
       fast = e.shiftKey
       hold(k, true)
     }
-    const up = (e: KeyboardEvent) => { const k = KEYS[e.key.toLowerCase()]; if (k) hold(k, false); fast = e.shiftKey }
+    const up = (e: KeyboardEvent) => { const k = keyOf(e); if (k) hold(k, false); fast = e.shiftKey }
     const blur = () => { held.clear(); dragging = null }
+    // al cambiar de manera de volar se sueltan las teclas apretadas (la misma tecla pasa a ser otra cosa)
+    const offMode = usePlan.subscribe((s, was) => { if (s.flyMode !== was.flyMode) held.clear() })
     flyBridge.hold = hold; flyBridge.home = home; flyBridge.nudge = nudge; flyBridge.aim = aim
     el.addEventListener('dblclick', dbl)
     el.addEventListener('pointerdown', pdown)
@@ -1638,6 +1660,7 @@ function FlyControls({ center, span, half, racks }: { center: THREE.Vector3; spa
     window.addEventListener('keyup', up)
     window.addEventListener('blur', blur)
     return () => {
+      offMode()
       flyBridge.hold = null; flyBridge.home = null; flyBridge.nudge = null; flyBridge.aim = null
       events.removeEventListener('change', onChange)
       cancelAnimationFrame(raf); cancelAnimationFrame(tween)

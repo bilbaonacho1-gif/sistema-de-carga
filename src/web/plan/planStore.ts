@@ -1,6 +1,7 @@
 /** Estado del editor del plano: el plano, la herramienta, la selección y el historial. */
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
+import type { FlyMode } from './fly'
 import { emptyPlan, newId } from '../../shared/plan/edit'
 import { PAINT_DEFAULTS } from '../../shared/plan/paint'
 import { DEFAULT_LAYOUT, type LayoutOptions } from '../../shared/plan/layout'
@@ -166,7 +167,10 @@ interface PlanState {
   /** Camina `move` mm hacia donde mira y gira `turn` radianes. */
   /** Caminar `move` mm hacia donde se mira, girar `turn` rad y dar `side` mm de costado (a la derecha). */
   walkBy(move: number, turn: number, side?: number): void
-  /** En el 3D, edición bloqueada: se puede girar y elegir, pero nada se mueve arrastrando (así no se corre algo sin querer). */
+  /** Cómo se vuela en el 3D: con la mira o con flechas (queda guardado en cada compu). */
+  flyMode: FlyMode
+  setFlyMode(m: FlyMode): void
+  /** En el 3D, edición bloqueada: se puede mover la vista, pero nada se elige ni se mueve (así no se corre algo sin querer). */
   lock3d: boolean
   setLock3d(v: boolean): void
   /** Sólo mirar (el link para el cliente): se puede mover la vista, pero nada se elige, se mueve ni se cambia. */
@@ -283,6 +287,8 @@ export const usePlan = create<PlanState>()(
       setPiece: (piece) => set({ piece }),
       section: 'deposito',
       setSection: (section) => set({ section }),
+      flyMode: 'mira',
+      setFlyMode: (flyMode) => set({ flyMode }),
       lock3d: true,
       setLock3d: (lock3d) => set({ lock3d, notice: null }),
       viewOnly: false,
@@ -354,7 +360,7 @@ export const usePlan = create<PlanState>()(
         return out as PlanState
       },
       storage: createJSONStorage(() => safeStorage),
-      partialize: (s) => ({ plan: s.plan, lock3d: s.lock3d, paintStyle: s.paintStyle, snap: s.snap, snapStep: s.snapStep, osnap: s.osnap, hidden: s.hidden, showCotas: s.showCotas, dimScale: s.dimScale, allDims: s.allDims, dimKinds: s.dimKinds, showWeights: s.showWeights, showNotes: s.showNotes, workspace: s.workspace, view3d: s.view3d, flowStep: s.flowStep, layout: s.layout }),
+      partialize: (s) => ({ plan: s.plan, lock3d: s.lock3d, flyMode: s.flyMode, paintStyle: s.paintStyle, snap: s.snap, snapStep: s.snapStep, osnap: s.osnap, hidden: s.hidden, showCotas: s.showCotas, dimScale: s.dimScale, allDims: s.allDims, dimKinds: s.dimKinds, showWeights: s.showWeights, showNotes: s.showNotes, workspace: s.workspace, view3d: s.view3d, flowStep: s.flowStep, layout: s.layout }),
       // estados guardados antes de la distribución no tienen estas opciones
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<PlanState>

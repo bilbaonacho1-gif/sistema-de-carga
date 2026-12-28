@@ -61,11 +61,11 @@ export function PaintEditor({ id }: { id: string }) {
 }
 
 /** Mientras se dibuja: cuánto va y los botones (en el celular no hay Enter ni Esc). */
-export function PaintBar({ in3d }: { in3d: boolean }) {
+export function PaintBar({ in3d, raised }: { in3d: boolean; /** Con las flechas de vuelo abajo, va más arriba. */ raised?: boolean }) {
   const { draft, setDraft, finishPaint, setTool } = usePlan()
   const n = draft.length
   return (
-    <div className={`plan-editor__hint paint-bar${in3d ? ' paint-bar--3d' : ''}`} role="group" aria-label="Pintura de piso">
+    <div className={`plan-editor__hint paint-bar${in3d ? ' paint-bar--3d' : ''}${raised ? ' paint-bar--up' : ''}`} role="group" aria-label="Pintura de piso">
       <span role="status">{!n ? 'Pintura: tocá el piso donde empieza la línea.' : n === 1 ? 'Ahora tocá el punto que sigue.' : <><strong>{metros(paintLength({ points: draft }))}</strong> · seguí tocando puntos</>}</span>
       {n > 0 && <button type="button" onClick={() => setDraft(draft.slice(0, -1))} title="Sacar el último punto (Ctrl+Z)"><Undo2 size={14} aria-hidden /> Sacar punto</button>}
       {n > 1 && <button type="button" className="is-main" onClick={() => finishPaint()} title="Terminar la línea (Enter o doble clic)"><Check size={14} aria-hidden /> Terminar</button>}
