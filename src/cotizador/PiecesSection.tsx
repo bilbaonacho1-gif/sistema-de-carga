@@ -209,7 +209,7 @@ export function PiecesSection() {
         <Button icon={Plus} onClick={() => addUpright()} block>Nueva columna</Button>
         <h2 className="pieces__h">Mis objetos</h2>
         {!own.objects.length && <p className="muted small">Cajas, mesas, máquinas… lo que quieras poner en el depósito.</p>}
-        <ul>{own.objects.map((o) => item('object', o.id, o.name, `${metros(o.w)}${o.shape === 'caja' ? ` × ${metros(o.d)}` : ''} × ${metros(o.h)}`))}</ul>
+        <ul>{own.objects.map((o) => item('object', o.id, o.name, `${metros(o.w)}${o.shape !== 'cilindro' ? ` × ${metros(o.d)}` : ''} × ${metros(o.h)}`))}</ul>
         <Button icon={Plus} onClick={() => addObj()} block>Nuevo objeto</Button>
         <details className="plan-more pieces__factory">
           <summary>Piezas de fábrica</summary>

@@ -2,6 +2,7 @@
  * ANOTACIONES DEL PLANO: textos sueltos, símbolos (matafuegos, salidas, baños…) y cotas puestas a
  * mano. Se dibujan en el plano (SVG en mm) y se tocan para elegirlas y arrastrarlas.
  */
+import { stairSteps } from '../../shared/plan/edit'
 import { Ambulance, BatteryCharging, Droplets, FireExtinguisher, Forklift, LogOut, PackageSearch, Toilet, Truck, Zap, type LucideIcon, PersonStanding } from 'lucide-react'
 import { fontCss, type PlanDim, type PlanObject, type PlanSymbol, type PlanText, type SymbolKind } from '../../shared/plan/types'
 import { metros } from '../../shared/units'
@@ -93,6 +94,15 @@ export function PlanAnnotations({ texts, symbols, dims, objects = [], px, select
               {o.shape === 'cilindro'
                 ? <circle cx={o.x} cy={o.y} r={o.w / 2} fill={o.color} fillOpacity={0.6} stroke={stroke} strokeWidth={sw} />
                 : <rect x={o.x - o.w / 2} y={o.y - o.d / 2} width={o.w} height={o.d} fill={o.color} fillOpacity={0.6} stroke={stroke} strokeWidth={sw} />}
+              {/* escalera: las líneas de los peldaños y la flecha de subida */}
+              {o.shape === 'escalera' && (() => {
+                const n = stairSteps(o), t = o.w / n
+                return <g stroke={stroke} strokeWidth={px(0.8)} fill="none">
+                  {Array.from({ length: n - 1 }, (_, i) => <line key={i} x1={o.x - o.w / 2 + (i + 1) * t} y1={o.y - o.d / 2} x2={o.x - o.w / 2 + (i + 1) * t} y2={o.y + o.d / 2} />)}
+                  <line x1={o.x - o.w / 2 + t / 2} y1={o.y} x2={o.x + o.w / 2 - t / 2} y2={o.y} strokeWidth={px(1.4)} />
+                  <path d={`M${o.x + o.w / 2 - t / 2 - px(5)} ${o.y - px(4)} L${o.x + o.w / 2 - t / 2} ${o.y} L${o.x + o.w / 2 - t / 2 - px(5)} ${o.y + px(4)}`} strokeWidth={px(1.4)} />
+                </g>
+              })()}
             </g>
             <text x={o.x} y={o.y} fontSize={px(11)} textAnchor="middle" dominantBaseline="middle" fill="#1f2328" stroke="#fff" strokeWidth={px(3.5)}
               style={{ paintOrder: 'stroke', fontFamily: 'var(--f-body)', fontWeight: 700, pointerEvents: 'none' }}>{o.name}</text>

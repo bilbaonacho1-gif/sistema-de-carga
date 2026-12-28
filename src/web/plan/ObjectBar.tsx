@@ -188,7 +188,7 @@ export function ObjectBar({ vb, size, layer, onFit, reserveRight = 0 }: Props & 
       const f = objectFootprint(o)
       box = { x: f.x, y: f.y, w: f.w, h: f.h }
       body = <>
-        <span className="obar__v obar__v--info">{o.name} · {metros(o.w)}{o.shape === 'caja' ? ` × ${metros(o.d)}` : ''} × {metros(o.h)}</span>
+        <span className="obar__v obar__v--info">{o.name} · {metros(o.w)}{o.shape !== 'cilindro' ? ` × ${metros(o.d)}` : ''} × {metros(o.h)}</span>
         <Btn title="Girar 90°" onClick={() => commit((pl) => updateObject(pl, o.id, { rot: o.rot + 90 }))}><RotateCw size={15} aria-hidden /></Btn>
         <Btn title="Duplicar al lado" onClick={() => { let id = ''; commit((pl) => { const r = addObject(pl, o, { x: o.x + f.w + 500, y: o.y }, o.typeId); id = r.id; return updateObject(r.plan, r.id, { rot: o.rot, z: o.z }) }); select({ kind: 'object', id }) }}><Copy size={15} aria-hidden /></Btn>
         <Btn title="Borrar" onClick={() => del((pl) => removeItem(pl, 'object', o.id))}><Trash2 size={15} aria-hidden /></Btn>

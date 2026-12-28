@@ -6,7 +6,7 @@ import { moduleList } from '../../shared/rack/modules'
 import { useDesigner } from '../pages/designer/designerStore'
 import { AlignCenter, AlignLeft, AlignRight, Bold, Italic, Underline, Box, Circle, DoorClosed, DoorOpen, Footprints, Grid3x3, LayoutGrid, Minus as WallIcon, MousePointer2, MoveHorizontal, PenLine, Redo2, RotateCcw, RotateCw, Ruler, Shapes, Square, Trash2, Type, Undo2, type LucideIcon } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { columnGrid, hideDim, itemsOutside, removeItem, removeOutside, removeVertex, rotateAisle, setEdgeHeight, setEdgeLength, setSag, splitEdge, updateObject, updateRect } from '../../shared/plan/edit'
+import { columnGrid, hideDim, itemsOutside, removeItem, removeOutside, removeVertex, rotateAisle, setEdgeHeight, setEdgeLength, setSag, splitEdge, updateObject, updateRect , stairSteps } from '../../shared/plan/edit'
 import { arcOf, edgeHeight, edgeLength, edges, planArea, planPerimeter, rectanglePlan } from '../../shared/plan/geometry'
 import { FLOOR_COLORS, fontCss, TEXT_COLORS, TEXT_FONTS, WALL_COLORS, type ObjectShape, type PickItem, type Plan, type PlanText, type RackPlacement } from '../../shared/plan/types'
 import { describeItems, removeItems, selectionOf } from '../../shared/plan/selection'
@@ -583,25 +583,39 @@ export function MarkTools() {
 
 /** Forma, medidas y color de un objeto propio (se usa acá y en "Mis piezas"). */
 export function ObjectFields({ o, onChange }: { o: ObjectShape; onChange(patch: Partial<ObjectShape>): void }) {
+  const stairs = o.shape === 'escalera'
+  const swatches = (k: 'color' | 'color2', label: string) => {
+    const cur = k === 'color' ? o.color : o.color2 ?? '#30353c'
+    return (
+      <div className="field">
+        <span className="field__label">{label}</span>
+        <div className="swatches" role="radiogroup" aria-label={label}>
+          {OBJECT_COLORS.map((c) => (
+            <button key={c.id} type="button" role="radio" aria-checked={cur === c.hex} className={`swatch swatch--dot${cur === c.hex ? ' is-on' : ''}`} title={c.name} aria-label={c.name} onClick={() => onChange({ [k]: c.hex })}>
+              <i style={{ background: c.hex }} aria-hidden />
+            </button>
+          ))}
+        </div>
+      </div>
+    )
+  }
   return <>
     <Field label="Forma">{() => (
-      <Segmented label="Forma" value={o.shape} onChange={(shape) => onChange({ shape })} options={[{ value: 'caja', label: 'Caja (rectángulo)' }, { value: 'cilindro', label: 'Cilindro' }]} />
+      <Segmented label="Forma" value={o.shape} onChange={(shape) => onChange(shape === 'escalera' ? { shape, w: Math.max(o.w, 1500), d: Math.min(o.d, 1500), h: Math.max(o.h, 1000), color2: o.color2 ?? '#30353c' } : { shape })}
+        options={[{ value: 'caja', label: 'Caja' }, { value: 'cilindro', label: 'Cilindro' }, { value: 'escalera', label: 'Escalera' }]} />
     )}</Field>
     <div className="plan-xy">
-      <NumberStepper label={o.shape === 'cilindro' ? 'Diámetro' : 'Largo'} meters value={o.w} min={50} max={30_000} step={100} typedStep={10} onChange={(w) => onChange({ w })} />
-      {o.shape === 'caja' && <NumberStepper label="Ancho" meters value={o.d} min={50} max={30_000} step={100} typedStep={10} onChange={(d) => onChange({ d })} />}
+      <NumberStepper label={o.shape === 'cilindro' ? 'Diámetro' : stairs ? 'Largo (lo que avanza)' : 'Largo'} meters value={o.w} min={50} max={30_000} step={100} typedStep={10} onChange={(w) => onChange({ w })} />
+      {o.shape !== 'cilindro' && <NumberStepper label="Ancho" meters value={o.d} min={50} max={30_000} step={100} typedStep={10} onChange={(d) => onChange({ d })} />}
     </div>
     <NumberStepper label="Alto" meters value={o.h} min={10} max={20_000} step={100} typedStep={10} onChange={(h) => onChange({ h })} />
-    <div className="field">
-      <span className="field__label">Color</span>
-      <div className="swatches" role="radiogroup" aria-label="Color">
-        {OBJECT_COLORS.map((c) => (
-          <button key={c.id} type="button" role="radio" aria-checked={o.color === c.hex} className={`swatch swatch--dot${o.color === c.hex ? ' is-on' : ''}`} title={c.name} aria-label={c.name} onClick={() => onChange({ color: c.hex })}>
-            <i style={{ background: c.hex }} aria-hidden />
-          </button>
-        ))}
-      </div>
-    </div>
+    {stairs && <>
+      <NumberStepper label="Peldaños" value={stairSteps(o)} min={2} max={80} step={1} onChange={(steps) => onChange({ steps })}
+        hint={`Cada peldaño sube ${Math.round(o.h / stairSteps(o))} mm y avanza ${Math.round(o.w / stairSteps(o))} mm.${o.steps !== undefined ? '' : ' Automático: uno cada 18 cm.'}`} />
+      <Switch label="Vacío abajo" checked={!!o.open} onChange={(open) => onChange({ open })} hint={o.open ? 'Sólo los peldaños sobre las zancas: se ve a través.' : 'Cerrada: un bloque escalonado.'} />
+    </>}
+    {swatches('color', stairs ? 'Color de los peldaños' : 'Color')}
+    {stairs && swatches('color2', 'Color de la estructura (zancas, baranda)')}
   </>
 }
 

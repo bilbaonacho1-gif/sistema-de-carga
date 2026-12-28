@@ -138,16 +138,22 @@ export const TEXT_COLORS: { id: string; name: string; hex: string }[] = [
 
 /** Símbolos que se pueden poner en el plano (matafuegos, salidas, baños…). */
 export type SymbolKind = 'matafuego' | 'hidrante' | 'salida' | 'botiquin' | 'banio' | 'tablero' | 'cargador' | 'autoelevador' | 'picking' | 'anden' | 'persona'
-/** Forma y medidas de un objeto propio: una caja o un cilindro, con su nombre y su color. */
+/** Forma y medidas de un objeto propio: una caja, un cilindro o una escalera, con su nombre y su color. */
 export interface ObjectShape {
   name: string
-  shape: 'caja' | 'cilindro'
-  /** Largo, ancho y alto (mm). En un cilindro, el largo es el diámetro. */
+  shape: 'caja' | 'cilindro' | 'escalera'
+  /** Largo, ancho y alto (mm). En un cilindro, el largo es el diámetro. En una escalera, el largo es lo que avanza. */
   w: number
   d: number
   h: number
-  /** Color (#rrggbb). */
+  /** Color (#rrggbb). En la escalera, el de los peldaños. */
   color: string
+  /** Escalera: cuántos peldaños (sin esto, uno cada 18 cm de alto). */
+  steps?: number
+  /** Escalera: con vacío abajo (sólo peldaños sobre las zancas); sin esto, cerrada (bloque escalonado). */
+  open?: boolean
+  /** Escalera: color de la estructura (zancas, bloque y baranda). */
+  color2?: string
 }
 /** Un objeto propio puesto en el depósito: dónde está su centro, cuánto está girado y a qué altura del piso. */
 export interface PlanObject extends ObjectShape {

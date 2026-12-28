@@ -9,6 +9,7 @@ import { Canvas, invalidate, useFrame, useThree, type ThreeEvent } from '@react-
 import { restoreCamera, saveCamera } from '../three/cameraMemory'
 import { memo, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import * as THREE from 'three'
+import { Stairs } from '../three/Stairs'
 import { edges, edgeLength, rayToPolygon, nearestOnEdge, outlinePolygon, planBounds, pointInPolygon, edgeHeight, outlineSegments } from '../../shared/plan/geometry'
 import { metros } from '../../shared/units'
 import type { PlacedRack } from '../../shared/plan/depot'
@@ -876,7 +877,10 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
         }} />
 
       {/* objetos propios (los de "Mis piezas"): cajas y cilindros con sus medidas, giro y altura */}
-      {(plan.objects ?? []).map((o) => (
+      {(plan.objects ?? []).map((o) => o.shape === 'escalera' ? (
+        <Stairs key={o.id} o={o} selected={isSel('object', o.id)} selectedMaterial={MAT.selected} position={[m(o.x), m(o.z), m(o.y)]} rotation-y={(-o.rot * Math.PI) / 180}
+          {...drag({ kind: 'object', id: o.id }, (dx, dy, free) => live((pl) => ({ ...pl, objects: pl.objects?.map((q) => (q.id === o.id ? { ...q, x: snapTo(o.x + dx, free), y: snapTo(o.y + dy, free) } : q)) })))} />
+      ) : (
         <mesh key={o.id} position={[m(o.x), m(o.z) + m(o.h) / 2, m(o.y)]} rotation-y={(-o.rot * Math.PI) / 180} castShadow
           material={isSel('object', o.id) ? MAT.selected : objectMaterial(o.color)}
           {...drag({ kind: 'object', id: o.id }, (dx, dy, free) => live((pl) => ({ ...pl, objects: pl.objects?.map((q) => (q.id === o.id ? { ...q, x: snapTo(o.x + dx, free), y: snapTo(o.y + dy, free) } : q)) })))}>

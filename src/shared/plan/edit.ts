@@ -309,13 +309,20 @@ const lim = (v: unknown, min: number, max: number, fallback: number) => { const 
 /** Deja la forma de un objeto con medidas válidas (5 cm a 30 m). */
 export function sanitizeObjectShape(o: Partial<ObjectShape> | undefined): ObjectShape {
   const w = lim(o?.w, 50, 30_000, 1000)
+  const hex = (v: unknown) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : undefined)
+  const stairs = o?.shape === 'escalera'
   return {
     name: typeof o?.name === 'string' && o.name.trim() ? o.name.slice(0, 40) : 'Objeto',
-    shape: o?.shape === 'cilindro' ? 'cilindro' : 'caja',
+    shape: o?.shape === 'cilindro' ? 'cilindro' : stairs ? 'escalera' : 'caja',
     w, d: o?.shape === 'cilindro' ? w : lim(o?.d, 50, 30_000, 1000), h: lim(o?.h, 10, 20_000, 1000),
-    color: typeof o?.color === 'string' && /^#[0-9a-f]{6}$/i.test(o.color) ? o.color : '#8f969d',
+    color: hex(o?.color) ?? '#8f969d',
+    ...(stairs && o?.steps !== undefined ? { steps: lim(o.steps, 2, 80, 10) } : {}),
+    ...(stairs && o?.open ? { open: true } : {}),
+    ...(stairs && hex(o?.color2) ? { color2: hex(o?.color2) } : {}),
   }
 }
+/** Cuántos peldaños tiene una escalera: los elegidos, o uno cada 18 cm de alto. */
+export const stairSteps = (o: Pick<ObjectShape, 'h' | 'steps'>) => o.steps ?? Math.max(2, Math.min(80, Math.round(o.h / 180)))
 
 /** Pone un objeto en el depósito, con su centro en `at`. */
 export function addObject(plan: Plan, shape: ObjectShape, at: PlanPoint, typeId?: string): { plan: Plan; id: string } {
