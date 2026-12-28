@@ -36,13 +36,13 @@ export const PRODUCT_TYPES: ProductType[] = [
     asks: ['Todo lo del selectivo', 'Niveles de pasarela (1 a 3)', 'Carga de la pasarela en kg/m²'],
   },
   {
-    id: 'penetrable', group: 'Racks para pallets', name: 'Rack penetrable (drive-in)', available: true,
+    id: 'penetrable', group: 'Racks para pallets', name: 'Rack penetrable (drive-in)', available: false,
     summary: 'Alta densidad: el autoelevador entra al rack. Para mercadería homogénea de baja rotación.',
     published: 'Hasta 3.000 kg por pallet. LIFO con una entrada o FIFO con dos.',
     asks: ['Alto y frente', 'Profundidad en pallets', 'Una o dos entradas', 'Peso por pallet'],
   },
   {
-    id: 'estanteria', group: 'Estanterías', name: 'Estantería metálica', available: true,
+    id: 'estanteria', group: 'Estanterías', name: 'Estantería metálica', available: false,
     summary: 'Carga manual y picking. Chapa laminada en frío, pintura horneada, estantes regulables.',
     published: 'Estantes de altura regulable.',
     asks: ['Alto, frente y fondo', 'Cantidad de estantes', 'Kg por estante'],

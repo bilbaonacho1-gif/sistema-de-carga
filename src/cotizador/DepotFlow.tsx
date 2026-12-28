@@ -61,7 +61,7 @@ const lengthsOf = (bays: number[], len: (depth: number) => number) => [...new Se
 
 const META: Record<FlowStep, { title: string; short: string; help: string }> = {
   deposito: { title: 'Tu depósito', short: 'Depósito', help: 'Dibujá el lugar: contorno, columnas, portones y las zonas donde no van racks. Si ya sabés dónde van los racks y los pasillos, marcalos con "Zona de racks" y "Pasillo". Todo lo demás se calcula a partir de este plano.' },
-  rack: { title: 'Los productos', short: 'Productos', help: 'Acá elegís qué producto armar (rack selectivo, rack penetrable o estanterías) y creás sus módulos (A, B, C…), cada uno con sus medidas, sus vigas, sus pórticos, sus perfiles, su pallet y su carga (cada nivel puede llevar la suya). Quedan guardados en el proyecto. Después, en Distribución, elegís cuál va en cada lugar y los copiás.' },
+  rack: { title: 'Los productos', short: 'Productos', help: 'Acá elegís qué producto armar (por ahora, rack selectivo; los que tienen candado vienen después) y creás sus módulos (A, B, C…), cada uno con sus medidas, sus vigas, sus pórticos, sus perfiles, su pallet y su carga (cada nivel puede llevar la suya). Quedan guardados en el proyecto. Después, en Distribución, elegís cuál va en cada lugar y los copiás.' },
   distribucion: { title: 'Cuántos racks entran', short: 'Distribución', help: 'Primero marcá la zona de racks: los racks sólo se ubican adentro de una. Después armalos desde un módulo inicial (lo ponés, le sumás módulos, lo copiás y pegás) o dejá que el sistema llene la zona solo.' },
   arriostres: { title: 'Arriostres superiores', short: 'Arriostres', help: 'Los arriostres van arriba de todo: una columna de rack acostada, de la columna de un pórtico a la del rack de enfrente (o a una columna del edificio, o a la pared). El programa marca los puntos donde pueden apoyar: tocá uno y después el otro. También se reparten solos, uno cada tantos pórticos, y cada uno se edita desde la lista.' },
   resumen: { title: 'Resumen y materiales', short: 'Resumen', help: 'El depósito completo: racks, posiciones y todas las piezas. Acá se baja la lista de materiales; el plano sale del panel "Exportar".' },
@@ -477,7 +477,7 @@ function ProductPicker() {
           title={pr.id === now ? 'Es el producto que estás armando' : pr.ready ? `Armar ${pr.id === 'estanteria' ? 'estanterías' : `un ${pr.name.toLowerCase()}`}` : 'Todavía no está: viene en una próxima versión'}>
           <span className="prod-pick__mark">{pr.id === now ? <Check size={14} aria-hidden /> : pr.ready ? <Plus size={14} aria-hidden /> : <Lock size={13} aria-hidden />}</span>
           <strong>{pr.name}</strong>
-          <span className="prod-pick__note">{pr.ready ? pr.note : 'Próximamente'}</span>
+          <span className="prod-pick__note">{pr.ready || pr.id === now ? pr.note : 'Próximamente'}</span>
         </button>
       ))}
     </div>

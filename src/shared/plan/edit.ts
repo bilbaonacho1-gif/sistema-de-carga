@@ -322,6 +322,8 @@ export function sanitizeObjectShape(o: Partial<ObjectShape> | undefined): Object
     ...(stairs && hex(o?.color2) ? { color2: hex(o?.color2) } : {}),
   }
 }
+/** La escalera con la que se arranca desde "Herramientas": sube 2 m; después se le cambia todo. */
+export const NEW_STAIRS: ObjectShape = { name: 'Escalera', shape: 'escalera', w: 3000, d: 1000, h: 2000, color: '#8f969d', color2: '#30353c', open: true }
 /** Cuántos peldaños tiene una escalera: los elegidos, o uno cada 18 cm de alto. */
 export const stairSteps = (o: Pick<ObjectShape, 'h' | 'steps'>) => o.steps ?? Math.max(2, Math.min(80, Math.round(o.h / 180)))
 

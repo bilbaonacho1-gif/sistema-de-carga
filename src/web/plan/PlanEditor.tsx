@@ -549,6 +549,8 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
         if (!shape) break
         let id = ''
         commit((pl) => { const r = addObject(pl, shape, p, shape.id); id = r.id; return r.plan })
+        // la escalera de "Herramientas" se pone una sola vez y queda elegida para cambiarla
+        if (!shape.id) usePlan.getState().setPlaceObject(null)
         select({ kind: 'object', id })
         break
       }
@@ -1383,7 +1385,7 @@ const TOOL_HINT: Partial<Record<string, (first: boolean, done: boolean) => strin
   text: () => 'Texto: clic donde va, escribilo y Enter.',
   symbol: () => 'Símbolo: clic donde va cada uno. Elegí cuál en el panel Herramientas.',
   rackdraw: () => 'Módulo inicial: un clic donde va. Arrastrando de punta a punta salen varios módulos de una. Si queda a continuación de otro rack, se une a él. Esc termina.',
-  object: () => 'Objeto: clic donde va (se pueden poner varios). Después se mueve, se gira y se le cambian las medidas. Esc termina.',
+  object: () => (usePlan.getState().placeObject?.id ? 'Objeto: clic donde va (se pueden poner varios). Después se mueve, se gira y se le cambian las medidas. Esc termina.' : 'Escalera: clic donde va. Queda elegida para cambiarle las medidas, los peldaños y los colores. Esc termina.'),
   rackpaste: () => 'Pegar: clic donde va la copia (se puede pegar varias veces). Si queda a continuación de otro rack, se une a él. Esc termina.',
   calibrate: (first) => (first ? 'Ahora clic en el otro punto de esa medida conocida.' : 'Escala del plano de fondo: clic en dos puntos de una medida que conozcas (por ejemplo, una pared).'),
 }

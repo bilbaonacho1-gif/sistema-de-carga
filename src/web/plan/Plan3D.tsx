@@ -928,7 +928,9 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
             e.stopPropagation()
             let id = ''
             s.commit((pl) => { const r = addObject(pl, s.placeObject!, at, s.placeObject!.id); id = r.id; return r.plan })
-            s.select({ kind: 'object', id })
+            // la escalera de "Herramientas" se pone una sola vez y queda elegida para cambiarla
+            if (!s.placeObject.id) s.setPlaceObject(null)
+            usePlan.getState().select({ kind: 'object', id })
           }
           else if (s.tool === 'text') {
             // un comentario donde se tocó el piso: queda elegido para escribirle lo que dice

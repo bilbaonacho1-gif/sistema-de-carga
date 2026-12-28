@@ -6,14 +6,19 @@
  */
 import type { PlanRackArea, PlanZonePart } from './types'
 
-/** Los productos que se arman. (`ready: false` = se ve, pero con candado.) */
-export const PRODUCTS = [
+/**
+ * Los productos que se arman. `ready: false` = se ve, pero con candado. Penetrable y estanterías ya están hechos:
+ * esperan que la fábrica confirme las medidas; con `ready: true` se vuelven a abrir (y `available` en catalog.ts).
+ */
+export const PRODUCTS: { id: 'selectivo' | 'penetrable' | 'estanteria'; name: string; short: string; note: string; ready: boolean }[] = [
   { id: 'selectivo', name: 'Rack selectivo', short: 'Selectivo', note: 'Pallets por nivel, con acceso directo a cada uno', ready: true },
-  { id: 'penetrable', name: 'Rack penetrable', short: 'Penetrable', note: 'El autoelevador entra en las calles: más pallets en el mismo lugar', ready: true },
-  { id: 'estanteria', name: 'Estanterías', short: 'Estanterías', note: 'Estantes de chapa para carga a mano, sin pallets', ready: true },
-] as const satisfies { id: string; name: string; short: string; note: string; ready: boolean }[]
+  { id: 'penetrable', name: 'Rack penetrable', short: 'Penetrable', note: 'El autoelevador entra en las calles: más pallets en el mismo lugar', ready: false },
+  { id: 'estanteria', name: 'Estanterías', short: 'Estanterías', note: 'Estantes de chapa para carga a mano, sin pallets', ready: false },
+]
 
 type Rect = { x: number; y: number; w: number; d: number }
+/** ¿Se puede armar hoy? */
+export const productReady = (id: string): boolean => !!PRODUCTS.find((p) => p.id === id)?.ready
 export const productShort = (id: string) => PRODUCTS.find((p) => p.id === id)?.short ?? id
 
 /** Las partes de una zona. Sin nada elegido (`undefined` en `module`), va el módulo de todo el depósito. */

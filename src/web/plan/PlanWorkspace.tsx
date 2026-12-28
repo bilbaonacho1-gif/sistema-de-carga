@@ -110,8 +110,8 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
             title="Poner un texto o un comentario: tocá donde va. Se ve en el plano y en el 3D.">
             <MessageSquare size={14} aria-hidden /> Texto
           </button>
-          <button type="button" className={`vp-btn vp-btn--icon${tool === 'paint' ? ' is-active' : ''}`} aria-pressed={tool === 'paint'} onClick={() => { setTool(tool === 'paint' ? 'select' : 'paint'); setWalk(null) }}
-            title="Pintura de piso: dibujar líneas en el piso, con su color y su ancho" aria-label="Pintura de piso"><PaintRoller size={16} aria-hidden /></button>
+          <button type="button" className={`vp-btn${tool === 'paint' ? ' is-active' : ''}`} aria-pressed={tool === 'paint'} onClick={() => { setTool(tool === 'paint' ? 'select' : 'paint'); setWalk(null) }}
+            title="Pintura de piso: dibujar líneas en el piso, con su color y su ancho" ><PaintRoller size={14} aria-hidden /> Pintar</button>
           {rackLayer && !!rackLayer.racks.length && flowStep === 'arriostres' && (
             <button type="button" className={`vp-btn${tool === 'brace' ? ' is-active' : ''}`} aria-pressed={tool === 'brace'} onClick={braceTool}
               title="Poner arriostres: tocá una columna (los puntos marcados) y después la otra punta. Apagado, se eligen y se mueven las cosas como siempre.">
@@ -201,7 +201,7 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
         {tool === 'brace' && <p className="plan-stage__hint plan-stage__hint--place">{braceNote ?? (bracePick ? 'Ahora tocá la otra punta: la columna de enfrente, una columna del edificio o la pared · Esc cancela' : 'Tocá una columna (los puntos marcados): de ahí sale el arriostre. Después tocá la otra punta')}</p>}
         {tool === 'text' && view3d && <p className="plan-stage__hint plan-stage__hint--place">Tocá el piso donde va el comentario: después escribís lo que dice en el panel "Editando" · Esc termina</p>}
         {tool === 'rackpaste' && view3d && <p className="plan-stage__hint plan-stage__hint--place">Tocá el piso donde va la copia · Esc termina</p>}
-        {tool === 'object' && view3d && <p className="plan-stage__hint plan-stage__hint--place">Tocá el piso donde va el objeto (podés poner varios) · Esc termina</p>}
+        {tool === 'object' && view3d && <p className="plan-stage__hint plan-stage__hint--place">{usePlan.getState().placeObject?.id ? 'Tocá el piso donde va el objeto (podés poner varios) · Esc termina' : 'Tocá el piso donde va la escalera · Esc termina'}</p>}
         {view3d && !isoOn && !walk && !placing && tool !== 'rackpaste' && tool !== 'object' && tool !== 'brace' && tool !== 'text' && tool !== 'paint' && (
           <p className="plan-stage__hint">{touchScreen
             ? 'Un dedo apunta a dónde mirás · abrí dos dedos para avanzar y cerralos para retroceder · las flechas también te mueven · doble toque va hasta ahí'

@@ -4,7 +4,7 @@
  */
 import { AlignCenter, AlignLeft, AlignRight, Bold, Italic, Underline, Box, Circle, DoorClosed, DoorOpen, Footprints, Grid3x3, LayoutGrid, Minus as WallIcon, MousePointer2, MoveHorizontal, PaintRoller, PenLine, Redo2, RotateCcw, RotateCw, Ruler, Shapes, Square, Trash2, Type, Undo2, type LucideIcon } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { columnGrid, hideDim, itemsOutside, removeItem, removeOutside, removeVertex, rotateAisle, setEdgeHeight, setEdgeLength, setSag, splitEdge, updateObject, updateRect , stairSteps } from '../../shared/plan/edit'
+import { columnGrid, hideDim, itemsOutside, NEW_STAIRS, removeItem, removeOutside, removeVertex, rotateAisle, setEdgeHeight, setEdgeLength, setSag, splitEdge, updateObject, updateRect , stairSteps } from '../../shared/plan/edit'
 import { arcOf, edgeHeight, edgeLength, edges, planArea, planPerimeter, rectanglePlan } from '../../shared/plan/geometry'
 import { FLOOR_COLORS, fontCss, TEXT_COLORS, TEXT_FONTS, WALL_COLORS, type ObjectShape, type PickItem, type Plan, type PlanText, type RackPlacement , isFigure } from '../../shared/plan/types'
 import { STACKER_COLORS, STACKER_DEFAULTS, STACKER_MIN_LIFT, stackerHeights } from '../../shared/plan/stacker'
@@ -37,6 +37,10 @@ export const TOOLS: { id: PlanTool; label: string; icon: LucideIcon; help: strin
   { id: 'aisle', label: 'Pasillo', icon: Footprints, help: 'Arrastrá de punta a punta por donde pasa el pasillo (sale con el ancho de pasillo elegido) o marcá un rectángulo. Un clic solo hace un pasillo de lado a lado. Ahí no van racks: las filas se acomodan a cada lado o se cortan.' },
 ]
 
+function StairsIcon({ size = 18 }: { size?: number | string }) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M3 20h5v-5h5v-5h5V5h3" /></svg>
+}
+
 /** Herramientas para medir y anotar el plano (como en AutoCAD). */
 export const NOTE_TOOLS: { id: PlanTool; label: string; icon: LucideIcon; help: string }[] = [
   { id: 'measure', label: 'Medir', icon: Ruler, help: 'Clic en un punto y clic en el otro: te dice la distancia, y cuánto es en horizontal y en vertical. No queda dibujado. El clic se pega a esquinas, puntas y centros (cuadradito naranja). Con Shift apretado la medida va derecha.' },
@@ -45,6 +49,8 @@ export const NOTE_TOOLS: { id: PlanTool; label: string; icon: LucideIcon; help: 
   { id: 'symbol', label: 'Símbolo', icon: Shapes, help: 'Elegí el símbolo de abajo y hacé clic donde va cada uno: matafuegos, salidas de emergencia, baños, tablero, carga de autoelevadores… Con "Pintura de piso" dibujás líneas en el piso.' },
 ]
 const PAINT = { id: 'paint' as PlanTool, label: 'Pintura de piso', icon: PaintRoller, help: 'Elegí el color, el ancho y si va llena o punteada, y tocá el piso punto por punto, en el plano o en el 3D. Enter, doble clic o "Terminar" la deja lista; tocando el primer punto se cierra. Con Shift va derecha y con Ctrl+Z sacás el último punto.' }
+const STAIRS = { label: 'Escalera', icon: StairsIcon, help: 'Tocá dónde va, en el plano o en el 3D. Queda elegida para cambiarle el largo, el ancho, el alto, los peldaños, si es cerrada o con vacío abajo y los colores. Se mueve arrastrándola.' }
+const OBJECT = { label: 'Objeto', icon: Box, help: 'Tocá dónde va el objeto que elegiste en "Mis piezas". Podés poner varios; Esc termina.' }
 const CALIBRATE = { id: 'calibrate' as PlanTool, label: 'Escala del fondo', icon: Ruler, help: 'Clic en dos puntos de una medida que conozcas del plano de fondo y escribí cuánto mide en la realidad.' }
 
 /** El panel del depósito completo (con su marco). */
@@ -67,9 +73,10 @@ export function PlanTools({ showSelection = true }: { showSelection?: boolean } 
 /** Herramientas de dibujo, su instructivo, deshacer, imán y cotas. */
 export function PlanToolbar({ showSelection = true }: { showSelection?: boolean } = {}) {
   const { tool, setTool, plan, undo, redo, past, future, snap, setSnap, snapStep, setSnapStep, showCotas, setShowCotas, osnap, setOsnap, symbolKind, setSymbolKind } = usePlan()
-  const current = [...TOOLS, ...NOTE_TOOLS, PAINT].find((t) => t.id === tool) ?? CALIBRATE
-  // la pintura de piso se elige entre los símbolos
-  const noteOn = tool === 'paint' ? 'symbol' : tool
+  const placing = usePlan((s) => s.placeObject), setPlaceObject = usePlan((s) => s.setPlaceObject)
+  // la escalera de acá no viene de "Mis piezas" (no tiene id): se pone una y queda elegida
+  const stairsOn = tool === 'object' && !!placing && !placing.id
+  const current = tool === 'object' ? (stairsOn ? STAIRS : OBJECT) : [...TOOLS, ...NOTE_TOOLS, PAINT].find((t) => t.id === tool) ?? CALIBRATE
   return (
     <>
       <div className="plan-tools" role="toolbar" aria-label="Herramientas">
@@ -78,18 +85,24 @@ export function PlanToolbar({ showSelection = true }: { showSelection?: boolean 
             <t.icon size={18} aria-hidden /><span>{t.label}</span>
           </button>
         ))}
+        <button type="button" className={`plan-tool${tool === 'paint' ? ' is-active' : ''}`} aria-pressed={tool === 'paint'} onClick={() => setTool('paint')} title="Pintar líneas en el piso">
+          <PaintRoller size={18} aria-hidden /><span>Pintar piso</span>
+        </button>
+        <button type="button" className={`plan-tool${stairsOn ? ' is-active' : ''}`} aria-pressed={stairsOn} onClick={() => setPlaceObject(NEW_STAIRS)} title="Poner una escalera">
+          <StairsIcon size={18} /><span>Escalera</span>
+        </button>
       </div>
       <span className="plan-tools__k">Medir y anotar</span>
       <div className="plan-tools" role="toolbar" aria-label="Medir y anotar">
         {NOTE_TOOLS.map((t) => (
-          <button key={t.id} type="button" className={`plan-tool${noteOn === t.id ? ' is-active' : ''}`} aria-pressed={noteOn === t.id} onClick={() => setTool(t.id)} title={t.label}>
+          <button key={t.id} type="button" className={`plan-tool${tool === t.id ? ' is-active' : ''}`} aria-pressed={tool === t.id} onClick={() => setTool(t.id)} title={t.label}>
             <t.icon size={18} aria-hidden /><span>{t.label}</span>
           </button>
         ))}
       </div>
-      {(tool === 'symbol' || tool === 'paint') && (
+      {tool === 'symbol' && (
         <div className="symbol-pick" role="radiogroup" aria-label="Qué símbolo poner">
-          <button type="button" role="radio" aria-checked={tool === 'paint'} className={`symbol-pick__b symbol-pick__b--wide${tool === 'paint' ? ' is-active' : ''}`} onClick={() => setTool('paint')} style={{ color: '#a87900' }}>
+          <button type="button" role="radio" aria-checked={false} className="symbol-pick__b symbol-pick__b--wide" onClick={() => setTool('paint')} style={{ color: '#a87900' }}>
             <PaintRoller size={18} aria-hidden /><span>Pintura de piso (líneas a mano)</span>
           </button>
           {SYMBOL_KINDS.map((k) => {

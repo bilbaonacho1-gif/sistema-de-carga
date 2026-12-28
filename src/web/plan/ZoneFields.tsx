@@ -6,7 +6,7 @@ import { ArrowLeftRight, LayoutGrid, Lock, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { updateRect } from '../../shared/plan/edit'
 import type { PlanRackArea, PlanZonePart } from '../../shared/plan/types'
-import { partLabel, partPercents, PRODUCTS, setPercent, togglePart, withParts, zoneParts } from '../../shared/plan/zoneParts'
+import { partLabel, partPercents, productReady, PRODUCTS, setPercent, togglePart, withParts, zoneParts } from '../../shared/plan/zoneParts'
 import { defaultModuleId, moduleColor, moduleList, moduleTitle, productOf } from '../../shared/rack/modules'
 import type { RackConfiguration } from '../../shared/rack/types'
 import { metros, metrosNum } from '../../shared/units'
@@ -53,6 +53,7 @@ export function ZoneProducts({ area }: { area: PlanRackArea }) {
   const at = (w: Pick<PlanZonePart, 'module' | 'product'>) => parts.findIndex((p) => (w.product ? p.product === w.product : !p.product && p.module === w.module))
   const [picking, setPicking] = useState(false)
   const fillable = parts.some((p) => !p.product)
+  const toAdd = [...(productReady('penetrable') && !mods.some((m) => m.spec.driveIn) ? ['un penetrable'] : []), ...(productReady('estanteria') && !mods.some((m) => m.spec.shelving) ? ['estanterías'] : [])]
   return (
     <div className="field zone-prods">
       <span className="field__label">¿Qué va en esta zona? Podés elegir varios</span>
@@ -73,8 +74,8 @@ export function ZoneProducts({ area }: { area: PlanRackArea }) {
           )
         })}
       </ul>
-      {parts.some((p) => p.product) && <p className="muted small">Lo que tiene candado todavía no se arma: por ahora queda el lugar reservado y marcado en el plano, sin racks. Los penetrables y las estanterías ya se arman: creá su módulo en el paso Productos y elegilo acá.</p>}
-      {!(mods.some((m) => m.spec.driveIn) && mods.some((m) => m.spec.shelving)) && !parts.some((p) => p.product) && <p className="muted small">Para sumar {[...(mods.some((m) => m.spec.driveIn) ? [] : ['un penetrable']), ...(mods.some((m) => m.spec.shelving) ? [] : ['estanterías'])].join(' o ')}, creá su módulo en el paso 2 (Productos): después aparece acá.</p>}
+      {parts.some((p) => p.product) && <p className="muted small">Lo que tiene candado todavía no se arma: por ahora queda el lugar reservado y marcado en el plano, sin racks.</p>}
+      {toAdd.length > 0 && !parts.some((p) => p.product) && <p className="muted small">Para sumar {toAdd.join(' o ')}, creá su módulo en el paso 2 (Productos): después aparece acá.</p>}
       {parts.length > 1 && <>
         <Field label="Cómo se reparten la zona">{() => (
           <Segmented label="Cómo se reparten la zona" value={area.split ?? 'x'} onChange={(split) => upd({ split })}
