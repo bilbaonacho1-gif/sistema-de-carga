@@ -5,7 +5,8 @@
 import { rotateParts } from './zoneParts'
 import { planBounds } from './geometry'
 import { placementRect } from './layout'
-import type { Plan, PlanPoint } from './types'
+import { normalizeAngle } from './racks'
+import { isColumnEnd, isFigure, isWallEnd, type BraceFarEnd, type BraceRackEnd, type Plan, type PlanPoint, type RackPlacement } from './types'
 
 export interface Rect { x: number; y: number; w: number; d: number }
 export type Side = 'l' | 'r' | 't' | 'b'
@@ -54,6 +55,22 @@ export function growWall(w: { a: PlanPoint; b: PlanPoint }, delta: number) {
   return { a: { x: Math.round(w.a.x - dx), y: Math.round(w.a.y - dy) }, b: { x: Math.round(w.b.x + dx), y: Math.round(w.b.y + dy) } }
 }
 
+/** Lo propio de cada módulo (o pórtico) con la fila contada desde la otra punta. */
+const reversed = <T,>(o: Record<number, T> | undefined, last: number): Record<number, T> | undefined =>
+  o && Object.fromEntries(Object.entries(o).map(([k, v]) => [last - +k, v]))
+
+/**
+ * Cómo cambia un rack al girar el plano 90°. `flip`: la columna de arriba/izquierda de cada pórtico pasa
+ * a ser la de abajo/derecha; `rev`: el primer pórtico pasa a ser el último. Una fila vertical que pasa a
+ * horizontal arranca de la otra punta; si además importa de qué lado queda la espalda (conector a pared,
+ * columnas distintas adelante y atrás) o ya estaba girada en ángulo, se la da vuelta entera.
+ */
+function rackTurn(r: RackPlacement): { flip: boolean; rev: boolean } {
+  if (r.orientation === 'x') return { flip: true, rev: false }
+  const sided = !r.pair && (r.connectors?.wall || Object.values(r.frameParts ?? {}).some((p) => p.noBaseFront || p.noBaseBack || p.frontHeight || p.backHeight))
+  return r.angle || sided ? { flip: true, rev: false } : { flip: false, rev: true }
+}
+
 /**
  * Gira el depósito entero 90° (en el sentido de las agujas del reloj) sobre su centro: el contorno y
  * todo lo que tiene adentro. Los portones siguen en su pared y los racks cambian de orientación.
@@ -65,6 +82,21 @@ export function rotatePlan(plan: Plan): Plan {
   const rp = (p: PlanPoint): PlanPoint => ({ x: Math.round(cx - (p.y - cy)), y: Math.round(cy + (p.x - cx)) })
   // un rectángulo girado: su esquina de arriba a la izquierda pasa a ser la de arriba a la derecha
   const rr = <T extends Rect>(r: T): T => { const c = rp({ x: r.x, y: r.y + r.d }); return { ...r, x: c.x, y: c.y, w: r.d, d: r.w } }
+  const quarter = (rot = 0) => (rot + 90) % 360
+  const rackOf = new Map((plan.racks ?? []).map((r) => [r.id, r]))
+  const turnEnd = (e: BraceRackEnd): BraceRackEnd => {
+    const r = rackOf.get(e.rack)
+    if (!r) return e
+    const { flip, rev } = rackTurn(r)
+    return { ...e, frame: rev ? r.modules - e.frame : e.frame, ...(e.col !== undefined && flip ? { col: e.col ? 0 as const : 1 as const } : {}) }
+  }
+  // de qué lado del rack `a` está la pared (o la columna) cambia junto con sus columnas
+  const turnFar = (e: BraceFarEnd, a: BraceRackEnd): BraceFarEnd => {
+    const r = rackOf.get(a.rack), flip = !!r && rackTurn(r).flip
+    if (isWallEnd(e)) return flip ? { ...e, wall: e.wall === 1 ? -1 : 1 } : e
+    if (isColumnEnd(e)) return flip && e.side ? { ...e, side: e.side === 1 ? -1 : 1 } : e
+    return turnEnd(e)
+  }
   return {
     ...plan,
     outline: { ...plan.outline, points: plan.outline.points.map(rp) },
@@ -74,13 +106,21 @@ export function rotatePlan(plan: Plan): Plan {
     rackAreas: plan.rackAreas?.map((a) => ({ ...rr(a), orientation: a.orientation ? (a.orientation === 'x' ? 'y' : 'x') : undefined, ...rotateParts(a) })),
     aisles: plan.aisles?.map(rr),
     texts: plan.texts?.map((t) => ({ ...t, ...rp(t) })),
-    symbols: plan.symbols?.map((s) => ({ ...s, ...rp(s) })),
+    // las personas y las máquinas miran para donde miraban; los íconos (matafuego, etc.) quedan derechos
+    symbols: plan.symbols?.map((s) => ({ ...s, ...rp(s), ...(isFigure(s.kind) ? { rot: quarter(s.rot) } : {}) })),
+    objects: plan.objects?.map((o) => ({ ...o, ...rp(o), rot: quarter(o.rot) })),
     dims: plan.dims?.map((d) => ({ ...d, a: rp(d.a), b: rp(d.b) })),
     paints: plan.paints?.map((l) => ({ ...l, points: l.points.map(rp) })),
     racks: plan.racks?.map((r) => {
       const box = placementRect(r)
       const c = rp({ x: box.x, y: box.y + box.h })
-      return { ...r, orientation: r.orientation === 'x' ? 'y' : 'x', x: c.x, y: c.y }
+      const next: RackPlacement = { ...r, orientation: r.orientation === 'x' ? 'y' : 'x', x: c.x, y: c.y }
+      if (r.orientation === 'x') return next
+      const { rev } = rackTurn(r)
+      if (rev) return { ...next, mods: reversed(r.mods, r.modules - 1), frameHeights: reversed(r.frameHeights, r.modules), frameParts: reversed(r.frameParts, r.modules) }
+      const { angle: _old, ...rest } = next, angle = normalizeAngle((r.angle ?? 0) + 180)
+      return angle ? { ...rest, angle } : rest
     }),
+    braces: plan.braces?.map((br) => ({ ...br, a: turnEnd(br.a), b: turnFar(br.b, br.a) })),
   }
 }

@@ -84,6 +84,22 @@ export function useDepot(): { depot: Depot; preview: RackStructure } {
   return { depot, preview }
 }
 
+/** El ancho de la ventana y dónde termina (px desde arriba) la barra del plano: con más botones o menos ancho pasa a dos renglones. */
+function useStageBar(inPlan: boolean): { width: number; bottom: number } {
+  const [bottom, setBottom] = useState(0)
+  const [width, setWidth] = useState(() => (typeof window === 'undefined' ? 1366 : window.innerWidth))
+  useEffect(() => {
+    const bar = document.querySelector('.plan-stage__bar')
+    if (!bar) return
+    const measure = () => { setBottom(Math.round(bar.getBoundingClientRect().bottom)); setWidth(window.innerWidth) }
+    const seen = new ResizeObserver(measure)
+    seen.observe(bar)
+    window.addEventListener('resize', measure)
+    return () => { seen.disconnect(); window.removeEventListener('resize', measure) }
+  }, [inPlan])
+  return { width, bottom }
+}
+
 export function DepotFlow() {
   const { flowStep } = usePlan()
   // al cambiar de paso se vuelven a ver todos los racks
@@ -212,7 +228,9 @@ export function DepotFlow() {
   ]
   // como en Adobe: cada módulo va en la columna de la izquierda, en la de la derecha o suelto
   // "Editando" (lo que se tocó en el plano) arranca suelto a la derecha, arriba del plano: no empuja los paneles ni achica el plano
-  const initial = { editar: { place: 'float' as const, w: 320, x: Math.max(380, (typeof window === 'undefined' ? 1366 : window.innerWidth) - 344), y: 108 } }
+  // …y abajo de la barra del plano: en pantallas chicas la barra ocupa dos renglones y el panel le tapaba los números
+  const bar = useStageBar(!rackView)
+  const initial = { editar: { place: 'float' as const, w: 320, x: Math.max(380, bar.width - 344), y: Math.max(108, bar.bottom + 6) } }
   const place = useDockLayout(defs.map((d) => d.id), initial)
   // mientras "Editando" va suelto a la derecha, el plano se encuadra dejándole ese lugar libre
   const editFloat = useDock((st) => (st.panels.editar?.place ?? 'float') === 'float')

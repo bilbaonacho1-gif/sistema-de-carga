@@ -3,7 +3,7 @@ import { planChecks } from './checks'
 import { planToDxf } from './dxf'
 import { rectanglePlan } from './geometry'
 import { nearestSnap, snapPoints } from './snap'
-import type { RackPlacement } from './types'
+import type { Plan, RackPlacement } from './types'
 
 const rack = (o: Partial<RackPlacement> = {}): RackPlacement => ({ id: 'r1', x: 2000, y: 2000, orientation: 'x', modules: 3, length: 8400, depth: 1100, pair: false, ...o })
 
@@ -125,6 +125,62 @@ describe('girar, agrandar y achicar', () => {
     expect(r.racks![0].orientation).toBe('y')
     // cuatro giros: vuelve a como estaba
     expect(rotatePlan(rotatePlan(rotatePlan(r))).outline.points).toEqual(plan.outline.points)
+  })
+
+  it('girar el depósito: las escaleras, las personas y las máquinas se mudan y giran con él', async () => {
+    const { rotatePlan } = await import('./transform')
+    const obj = { id: 'o', name: 'Escalera', shape: 'escalera' as const, w: 3000, d: 1000, h: 3000, color: '#888888', x: 5000, y: 2000, rot: 0, z: 0 }
+    const plan: Plan = { ...rectanglePlan(40_000, 20_000), objects: [obj], symbols: [{ id: 'p', x: 5000, y: 2000, kind: 'persona', rot: 270 }, { id: 'm', x: 5000, y: 2000, kind: 'matafuego' }] }
+    const r = rotatePlan(plan)
+    // estaba a 5 m de la izquierda y 2 m de arriba: queda a 5 m de arriba y 2 m de la derecha (el centro no se mueve)
+    expect(r.objects![0]).toMatchObject({ x: 28_000, y: -5000, rot: 90 })
+    expect(r.symbols![0]).toMatchObject({ x: 28_000, y: -5000, rot: 0 })
+    expect(r.symbols![1].rot).toBeUndefined()
+    const back = rotatePlan(rotatePlan(rotatePlan(r)))
+    expect(back.objects).toEqual(plan.objects)
+    expect(back.symbols).toEqual(plan.symbols)
+  })
+
+  it('girar el depósito: cada arriostre, módulo distinto y espalda queda donde le toca, en los cuatro giros', async () => {
+    const { rotatePlan } = await import('./transform')
+    const { braceEnds } = await import('./braces')
+    const { fitPlacement, frameCenters } = await import('./racks')
+    const { backAt } = await import('./wallTies')
+    const own = { mods: { 0: { width: 1500 } }, frameHeights: { 0: 9000 } }
+    const size = { width: 2700, depth: 1100, upright: 100, backToBackGap: 200 }
+    const mk = (o: Partial<RackPlacement>) => fitPlacement(rack({ ...own, ...o }), size)
+    for (const orientation of ['x', 'y'] as const) {
+      const far = orientation === 'x' ? { x: 4000, y: 8000 } : { x: 8000, y: 4000 }
+      let plan: Plan = {
+        ...rectanglePlan(40_000, 20_000), columns: [{ id: 'c', x: 12_000, y: 12_000, shape: 'round', w: 300, d: 300 }],
+        racks: [mk({ id: 'a', x: 4000, y: 4000, orientation }), mk({ id: 'b', ...far, orientation }), mk({ id: 'w', x: 11_000, y: 4000, orientation, connectors: { wall: true } }), mk({ id: 'g', x: 30_000, y: 11_000, orientation, angle: 30 })],
+        braces: [
+          { id: '1', a: { rack: 'a', frame: 1, col: 1 }, b: { rack: 'b', frame: 1, col: 0 } },
+          { id: '2', a: { rack: 'a', frame: 0 }, b: { rack: 'b', frame: 0 } },
+          { id: '3', a: { rack: 'a', frame: 0, col: 0 }, b: { wall: -1 } },
+          { id: '4', a: { rack: 'b', frame: 1, col: 1 }, b: { column: 'c' } },
+          { id: '5', a: { rack: 'w', frame: 1, col: 0 }, b: { wall: -1 } },
+          { id: '6', a: { rack: 'g', frame: 1, col: 1 }, b: { wall: 1 } },
+        ],
+      }
+      const start = plan
+      const at = (p: { x: number; y: number }) => ({ x: 20_000 - (p.y - 10_000), y: 10_000 + (p.x - 20_000) })
+      const near = (p: { x: number; y: number }, q: { x: number; y: number }) => expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeLessThan(5)
+      for (let i = 0; i < 4; i++) {
+        const next = rotatePlan(plan)
+        plan.braces!.forEach((br, k) => {
+          const e0 = braceEnds(plan, plan.racks!, br, size)!, e1 = braceEnds(next, next.racks!, next.braces![k], size)!
+          expect(e0, `arriostre ${br.id}`).toBeTruthy()
+          near(e1.a, at(e0.a)); near(e1.b, at(e0.b))
+        })
+        // la espalda del rack con conector a pared
+        const w0 = plan.racks![2], w1 = next.racks![2]
+        near(backAt(w1, frameCenters(w1, size)[1]), at(backAt(w0, frameCenters(w0, size)[1])))
+        plan = next
+      }
+      expect(plan.racks).toEqual(start.racks)
+      expect(plan.braces).toEqual(start.braces)
+    }
   })
 })
 
