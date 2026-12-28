@@ -197,6 +197,47 @@ export interface AccessoryConfig {
   beamColor: PaintColor
   uprightColor: UprightColor
   protectorColor: PaintColor
+  /** Cómo es el cartel de peso pegado en la carga (sin esto, el de siempre). */
+  loadCard?: LoadCardStyle
+}
+
+/** El cartel de peso que va pegado en cada carga: qué dice, de qué tamaño, de qué colores, en qué cara y dónde. */
+export interface LoadCardStyle {
+  /** El título chico arriba del número (sin esto, "PESO POR PALLET"; vacío = sin título). */
+  title?: string
+  /** Tamaño relativo al de siempre (0,5 = la mitad, 2 = el doble). */
+  scale?: number
+  /** En qué caras va: la del frente (pasillo), frente y atrás (lo de siempre), o las cuatro. */
+  faces?: 'front' | 'both' | 'all'
+  /** Dónde queda en la cara, de 0 a 1: `x` 0 = izquierda, 1 = derecha; `y` 0 = abajo, 1 = arriba (sin esto, al medio). */
+  x?: number
+  y?: number
+  /** Colores: el fondo, la franja del costado, el número y el texto chico. */
+  bg?: string
+  band?: string
+  ink?: string
+  text?: string
+  /** Sin el borde oscuro. */
+  noBorder?: boolean
+}
+export const LOAD_CARD_FACES = ['front', 'both', 'all'] as const
+export const DEFAULT_LOAD_CARD = { title: 'PESO POR PALLET', scale: 1, faces: 'both', x: 0.5, y: 0.5, bg: '#ffffff', band: '#be1e30', ink: '#0d0f11', text: '#4b5563' } as const satisfies LoadCardStyle
+/** Sólo lo que se cambió, dentro de lo razonable (o nada). */
+export function sanitizeLoadCard(c: unknown): LoadCardStyle | undefined {
+  if (!c || typeof c !== 'object') return undefined
+  const x = c as Record<string, unknown>
+  const out: LoadCardStyle = {}
+  const hex = (v: unknown) => (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v.toLowerCase() : undefined)
+  const unit = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, Math.round(v * 100) / 100)) : undefined)
+  if (typeof x.title === 'string' && x.title.trim() !== DEFAULT_LOAD_CARD.title) out.title = x.title.trim().slice(0, 40)
+  if (typeof x.scale === 'number' && Number.isFinite(x.scale) && x.scale !== 1) out.scale = Math.min(2.5, Math.max(0.3, Math.round(x.scale * 20) / 20))
+  if (x.faces === 'front' || x.faces === 'all') out.faces = x.faces
+  const px = unit(x.x), py = unit(x.y)
+  if (px !== undefined && px !== 0.5) out.x = px
+  if (py !== undefined && py !== 0.5) out.y = py
+  for (const k of ['bg', 'band', 'ink', 'text'] as const) { const v = hex(x[k]); if (v && v !== DEFAULT_LOAD_CARD[k]) out[k] = v }
+  if (x.noBorder === true) out.noBorder = true
+  return Object.keys(out).length ? out : undefined
 }
 
 export type ProtectorType = 'angulo' | 'u' | 'poste' | 'bajo'

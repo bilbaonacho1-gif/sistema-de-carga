@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { DEFAULT_LOAD_CARD, type LoadCardStyle } from '../../shared/rack/types'
 import { GALVANIZED, PAINT_COLORS } from '../../shared/rack/technicalSpecs'
 
 /** mm → metros (la escena 3D trabaja en metros). */
@@ -138,40 +139,42 @@ const cardCache = new Map<string, { mat: THREE.Material; aspect: number }>()
  * peso bien grande; debajo, el comentario (si tiene). Sin peso (cajas), sólo el comentario.
  * `aspect` = ancho / alto.
  */
-export function loadCard(weight: string, note: string): { mat: THREE.Material; aspect: number } | null {
-  const key = `${weight}|${note}`
+export function loadCard(weight: string, note: string, style?: LoadCardStyle): { mat: THREE.Material; aspect: number } | null {
+  const st = { ...DEFAULT_LOAD_CARD, ...(style ?? {}) }
+  const title = (style?.title ?? DEFAULT_LOAD_CARD.title).trim()
+  const key = `${weight}|${note}|${title}|${st.bg}|${st.band}|${st.ink}|${st.text}|${st.noBorder ? 'nb' : ''}`
   const made = cardCache.get(key)
   if (made) return made
   if (typeof document === 'undefined') return null
   const notes = wrapText(note, 19).slice(0, 3)
-  const W = 500, head = weight ? 200 : 0, body = notes.length ? 28 + notes.length * 56 + 18 : 0
+  const W = 500, head = weight ? (title ? 200 : 160) : 0, body = notes.length ? 28 + notes.length * 56 + 18 : 0
   const H = Math.max(120, head + body)
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H
   const g = cv.getContext('2d')
   if (!g) return null
   const r = 26
-  // la etiqueta: blanca, de puntas redondeadas, con borde oscuro
+  // la etiqueta: de puntas redondeadas, con borde oscuro (salvo que se saque) y los colores elegidos
   g.beginPath(); g.moveTo(r, 0); g.arcTo(W, 0, W, H, r); g.arcTo(W, H, 0, H, r); g.arcTo(0, H, 0, 0, r); g.arcTo(0, 0, W, 0, r); g.closePath()
-  g.fillStyle = '#ffffff'; g.fill()
+  g.fillStyle = st.bg; g.fill()
   g.save(); g.clip()
   // franja de color al costado
-  g.fillStyle = '#be1e30'; g.fillRect(0, 0, 34, H)
-  if (notes.length && weight) { g.fillStyle = '#f3f4f6'; g.fillRect(34, head, W - 34, H - head) }
+  g.fillStyle = st.band; g.fillRect(0, 0, 34, H)
+  if (notes.length && weight) { g.fillStyle = shade(st.bg, -0.05); g.fillRect(34, head, W - 34, H - head) }
   g.restore()
-  g.lineWidth = 8; g.strokeStyle = '#1b1e22'; g.stroke()
+  if (!st.noBorder) { g.lineWidth = 8; g.strokeStyle = '#1b1e22'; g.stroke() }
   g.textAlign = 'left'; g.textBaseline = 'alphabetic'
   if (weight) {
-    g.fillStyle = '#4b5563'; g.font = '700 30px Arial, sans-serif'
-    g.fillText('PESO POR PALLET', 60, 54)
+    if (title) { g.fillStyle = st.text; g.font = '700 30px Arial, sans-serif'; g.fillText(title.toUpperCase(), 60, 54, W - 84) }
     // el número grande y la unidad más chica al lado
     const [num, unit = ''] = weight.split(' ')
-    g.fillStyle = '#0d0f11'; g.font = '900 124px Arial, sans-serif'
-    g.fillText(num, 56, 170, W - 160)
+    const base = title ? 170 : 130
+    g.fillStyle = st.ink; g.font = '900 124px Arial, sans-serif'
+    g.fillText(num, 56, base, W - 160)
     const nw = Math.min(g.measureText(num).width, W - 160)
-    g.fillStyle = '#be1e30'; g.font = '800 60px Arial, sans-serif'
-    g.fillText(unit, 56 + nw + 14, 170)
+    g.fillStyle = st.band; g.font = '800 60px Arial, sans-serif'
+    g.fillText(unit, 56 + nw + 14, base)
   }
-  g.fillStyle = '#2b3036'; g.font = 'italic 600 44px Arial, sans-serif'
+  g.fillStyle = st.text; g.font = 'italic 600 44px Arial, sans-serif'
   notes.forEach((t, i) => g.fillText(t, 60, head + 28 + 44 + i * 56, W - 84))
   const map = new THREE.CanvasTexture(cv)
   map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8
@@ -179,6 +182,12 @@ export function loadCard(weight: string, note: string): { mat: THREE.Material; a
   if (cardCache.size > 200) cardCache.clear()
   cardCache.set(key, out)
   return out
+}
+/** Un color un poco más oscuro (k < 0) o más claro (k > 0). */
+function shade(hex: string, k: number) {
+  const n = parseInt(hex.slice(1), 16)
+  const ch = (v: number) => Math.max(0, Math.min(255, Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k)))
+  return `#${[(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => ch(v).toString(16).padStart(2, '0')).join('')}`
 }
 function wrapText(text: string, max: number): string[] {
   const out: string[] = []

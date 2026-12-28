@@ -23,7 +23,7 @@ import type {
   AccessoryConfig, BeamLayout, BeamProfile, FrameLayout, LevelLayout, ModuleLayout, PaintColor, PalletType, PositionSlot,
   RackConfiguration, RackSection, RackStructure, RackWarning, RowLayout, UprightProfile, ClawKind,
 } from './types'
-import { CLAW_KINDS } from './types'
+import { CLAW_KINDS, sanitizeLoadCard } from './types'
 
 export interface Catalog {
   pallets: PalletType[]
@@ -73,6 +73,7 @@ function sanitizeAccessories(a: Partial<AccessoryConfig> | undefined): Accessory
     ...(sanitizeConnectors(x.connectors) ? { connectors: sanitizeConnectors(x.connectors) } : {}),
     crossBracing: !!x.crossBracing,
     capacitySigns: !!x.capacitySigns,
+    ...(sanitizeLoadCard(x.loadCard) ? { loadCard: sanitizeLoadCard(x.loadCard) } : {}),
     decking: DECK_KINDS.includes(x.decking) ? x.decking : 'none',
     palletSupports: !!x.palletSupports,
     protectorType: ['angulo', 'u', 'poste', 'bajo'].includes(x.protectorType) ? x.protectorType : DEFAULT_ACCESSORIES.protectorType,

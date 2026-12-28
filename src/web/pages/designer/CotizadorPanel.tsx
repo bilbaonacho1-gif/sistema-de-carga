@@ -12,7 +12,7 @@ import { materialsTotal } from '../../../shared/rack/bom'
 import { beamCapacityForSpan } from '../../../shared/rack/rules'
 import { colorName, DEFAULT_CONFIGURATION, DESIGN_RULES, GALVANIZED, OFFICIAL_REFERENCE, PAINT_COLORS, PALLET_TYPES } from '../../../shared/rack/technicalSpecs'
 import type { AccessoryConfig, ComponentCounts, ConnectorSpec, ConnectorsConfig, LevelAccessories, MaterialLine, RackStructure, RowEnd } from '../../../shared/rack/types'
-import { clawTope, clawDouble, clawOf } from '../../../shared/rack/types'
+import { clawTope, clawDouble, clawOf, DEFAULT_LOAD_CARD, sanitizeLoadCard, type LoadCardStyle } from '../../../shared/rack/types'
 import { deckName, levelBackMesh, levelDecking, levelSlats, slatPieceWidth, levelSupportCount, levelSupports, MAX_SLATS, MAX_SUPPORTS } from '../../../shared/rack/levelAccessories'
 
 import { NumberStepper, Switch } from '../../components/fields'
@@ -226,6 +226,7 @@ export function LoadStep({ s }: { s: RackStructure }) {
       <NumberStepper label={config.levelWeights?.some((w) => w) ? 'Carga por estante (los demás)' : 'Carga por estante'} unit="kg" value={config.palletWeight} min={L.palletWeight.min} max={L.palletWeight.max} step={50} typedStep={1} onChange={(palletWeight) => update({ palletWeight })}
         hint={`Lo que carga cada estante (cada nivel de un módulo). El par de vigas se revisa con esa carga · ${plural(s.beamLevels, 'estante', 'estantes')} por módulo.`} />
       <LevelWeights s={s} />
+      <LoadCardEditor />
       <p className="muted small">Los estantes llevan <b>piso de {deckName(s.accessories.decking)}</b>. Se cambia, nivel por nivel si hace falta, en Accesorios → Pisos y niveles.</p>
     </div>
   )
@@ -261,11 +262,76 @@ export function LoadStep({ s }: { s: RackStructure }) {
         hint={config.palletWeight > OFFICIAL_REFERENCE.maxPalletWeight ? <span className="late">Supera la referencia de {kg(OFFICIAL_REFERENCE.maxPalletWeight)}.</span> : `Referencia publicada: hasta ${kg(OFFICIAL_REFERENCE.maxPalletWeight)} por pallet.`} />}
         <LevelWeights s={s} />
       </> : <LevelLoad s={s} plane={scope} />}
+      {scope === null && <LoadCardEditor />}
       {scope === null && !manual && <Field label="Pallets por nivel" hint={`Cuántos pallets van uno al lado del otro en cada nivel del módulo · ${plural(s.palletsPerLevel, 'pallet', 'pallets')} por nivel en todo el rack. Tocá un nivel arriba para que uno lleve menos.`}>{() => (
         <Segmented label="Pallets por nivel" value={String(config.palletsPerModule)} onChange={(v) => update({ palletsPerModule: v === 'auto' ? 'auto' : Number(v) })}
           options={[{ value: 'auto', label: 'Auto' }, ...[1, 2, 3, 4].map((n) => ({ value: String(n), label: String(n) }))]} />
       )}</Field>}
     </div>
+  )
+}
+
+/** Colores a elegir para el cartel de peso (el primero es el de siempre de cada parte). */
+const CARD_COLORS = {
+  bg: [['#ffffff', 'Blanco'], ['#fff3b0', 'Amarillo claro'], ['#ffd166', 'Amarillo'], ['#d1fae5', 'Verde claro'], ['#dbeafe', 'Celeste'], ['#fde2e4', 'Rosa'], ['#1b1e22', 'Negro'], ['#be1e30', 'Rojo']],
+  band: [['#be1e30', 'Rojo'], ['#1b1e22', 'Negro'], ['#f59e0b', 'Naranja'], ['#16a34a', 'Verde'], ['#2563eb', 'Azul'], ['#ffffff', 'Blanco']],
+  ink: [['#0d0f11', 'Negro'], ['#be1e30', 'Rojo'], ['#2563eb', 'Azul'], ['#16a34a', 'Verde'], ['#ffffff', 'Blanco']],
+  text: [['#4b5563', 'Gris'], ['#0d0f11', 'Negro'], ['#be1e30', 'Rojo'], ['#2563eb', 'Azul'], ['#ffffff', 'Blanco']],
+} as const
+
+/**
+ * El cartel de peso pegado en la carga: qué dice arriba, de qué tamaño, de qué colores, en qué caras
+ * y dónde queda en la cara. Es del módulo (va en los accesorios, así se guarda con él).
+ */
+export function LoadCardEditor() {
+  const { config, updateAccessories } = useDesigner()
+  const st = { ...DEFAULT_LOAD_CARD, ...(config.accessories?.loadCard ?? {}) }
+  const set = (patch: Partial<LoadCardStyle>) => updateAccessories({ loadCard: sanitizeLoadCard({ ...(config.accessories?.loadCard ?? {}), ...patch }) })
+  const custom = !!config.accessories?.loadCard
+  const faces = st.faces
+  const swatches = (k: 'bg' | 'band' | 'ink' | 'text', label: string) => (
+    <div className="field">
+      <span className="field__label">{label}</span>
+      <div className="swatches" role="radiogroup" aria-label={label}>
+        {CARD_COLORS[k].map(([hex, name]) => {
+          const on = st[k] === hex
+          return (
+            <button key={hex} type="button" role="radio" aria-checked={on} className={`swatch swatch--dot${on ? ' is-on' : ''}`} title={name} aria-label={name} onClick={() => set({ [k]: hex })}>
+              <i style={{ background: hex, borderColor: hex === '#ffffff' ? '#c8ccd2' : undefined }} aria-hidden />
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+  return (
+    <AccGroup title="Cartel de peso" summary={custom ? 'a medida' : 'el de siempre'} defaultOpen={custom}>
+      <p className="muted small">El cartel que va pegado en cada carga con el peso y el comentario. Se ve con «Pesos» y «Nombres» prendidos en el 3D.</p>
+      <Field label="Qué dice arriba del número" hint="Vacío: sin título.">{(id) => (
+        <input id={id} className="input" type="text" value={st.title} maxLength={40} placeholder="PESO POR PALLET" onChange={(e) => set({ title: e.target.value })} />
+      )}</Field>
+      <NumberStepper label="Tamaño" unit="%" value={Math.round(st.scale * 100)} min={30} max={250} step={10} onChange={(v) => set({ scale: v / 100 })} hint="100 % es el tamaño de siempre. No se pasa de la cara de la carga." />
+      <Field label="En qué caras">{() => (
+        <Segmented label="En qué caras va el cartel" value={faces} onChange={(v) => set({ faces: v })}
+          options={[{ value: 'front', label: 'Frente' }, { value: 'both', label: 'Frente y atrás' }, { value: 'all', label: 'Las cuatro' }]} />
+      )}</Field>
+      <div className="acc__two">
+        <Field label="Ubicación: de izquierda a derecha">{() => (
+          <Segmented label="Ubicación horizontal" value={st.x <= 0.25 ? 'l' : st.x >= 0.75 ? 'r' : 'c'} onChange={(v) => set({ x: v === 'l' ? 0.05 : v === 'r' ? 0.95 : 0.5 })}
+            options={[{ value: 'l', label: 'Izq.' }, { value: 'c', label: 'Centro' }, { value: 'r', label: 'Der.' }]} />
+        )}</Field>
+        <Field label="Ubicación: de abajo a arriba">{() => (
+          <Segmented label="Ubicación vertical" value={st.y <= 0.25 ? 'b' : st.y >= 0.75 ? 't' : 'm'} onChange={(v) => set({ y: v === 'b' ? 0.05 : v === 't' ? 0.95 : 0.5 })}
+            options={[{ value: 'b', label: 'Abajo' }, { value: 'm', label: 'Medio' }, { value: 't', label: 'Arriba' }]} />
+        )}</Field>
+      </div>
+      {swatches('bg', 'Color del cartel')}
+      {swatches('band', 'Franja del costado y unidad')}
+      {swatches('ink', 'Color del número')}
+      {swatches('text', 'Color del título y el comentario')}
+      <Switch label="Sin borde" checked={!!st.noBorder} onChange={(v) => set({ noBorder: v })} />
+      {custom && <Button variant="ghost" onClick={() => updateAccessories({ loadCard: undefined })}>Volver al cartel de siempre</Button>}
+    </AccGroup>
   )
 }
 
