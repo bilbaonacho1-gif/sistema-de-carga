@@ -193,11 +193,12 @@ export function Viewport({ s }: { s: RackStructure }) {
           <button type="button" className={`vp-btn vp-btn--measure${showDimensions ? ' is-active' : ''}`} aria-pressed={showDimensions} onClick={toggleDimensions}>
             <span className="measure-icon" aria-hidden /> Medidas
           </button>
-          <button type="button" className={`vp-btn${loads && boxes ? ' is-active' : ''}`} aria-pressed={loads && boxes} disabled={!loads} onClick={toggleBoxes} title={boxes ? 'Sacar las cajas (quedan los pallets vacíos)' : 'Mostrar las cajas'}>
+          {/* (en una estantería no hay pallets: la carga se ve o no se ve) */}
+          {!s.shelving && <button type="button" className={`vp-btn${loads && boxes ? ' is-active' : ''}`} aria-pressed={loads && boxes} disabled={!loads} onClick={toggleBoxes} title={boxes ? 'Sacar las cajas (quedan los pallets vacíos)' : 'Mostrar las cajas'}>
             Cajas
-          </button>
-          <button type="button" className={`vp-btn${loads ? ' is-active' : ''}`} aria-pressed={loads} onClick={toggleLoads} title={loads ? 'Sacar los pallets de la vista' : 'Mostrar los pallets'}>
-            Pallets
+          </button>}
+          <button type="button" className={`vp-btn${loads ? ' is-active' : ''}`} aria-pressed={loads} onClick={toggleLoads} title={s.shelving ? (loads ? 'Dejar los estantes vacíos en la vista' : 'Mostrar lo que hay en los estantes') : loads ? 'Sacar los pallets de la vista' : 'Mostrar los pallets'}>
+            {s.shelving ? 'Carga' : 'Pallets'}
           </button>
           <button type="button" className={`vp-btn${loads && weights ? ' is-active' : ''}`} aria-pressed={loads && weights} disabled={!loads} onClick={toggleWeights} title={weights ? 'Sacar los carteles de peso de los pallets' : 'Mostrar el peso en cada pallet'}>
             Pesos
@@ -226,7 +227,7 @@ export function Viewport({ s }: { s: RackStructure }) {
           <button type="button" className="photo-bar__exit" onClick={() => setPhoto(false)} title="Volver a la interfaz (también con Esc)">Salir</button>
         </div>
       )}
-      {!isMobile && <p className="vp-hint">{s.driveIn ? 'Tocá un riel, un pallet o una columna para editarlo · arrastrá un riel para subirlo o bajarlo' : 'Tocá una viga, un pallet o una columna para editarlo · arrastrá una viga para subirla o bajarla'} · arrastrá el fondo para apuntar · Adelante (o W) va hacia la cruz · la rueda avanza hacia el mouse · doble clic en una pieza para ir hasta ella</p>}
+      {!isMobile && <p className="vp-hint">{s.shelving ? 'Tocá un estante o lo que tiene arriba para editarlo · arrastrá un estante para subirlo o bajarlo' : s.driveIn ? 'Tocá un riel, un pallet o una columna para editarlo · arrastrá un riel para subirlo o bajarlo' : 'Tocá una viga, un pallet o una columna para editarlo · arrastrá una viga para subirla o bajarla'} · arrastrá el fondo para apuntar · Adelante (o W) va hacia la cruz · la rueda avanza hacia el mouse · doble clic en una pieza para ir hasta ella</p>}
     </section>
   )
 }
@@ -252,12 +253,12 @@ function useStructureDelta(s: RackStructure) {
   useEffect(() => {
     const p = prev.current
     prev.current = s
-    if (!p) return
+    if (!p || !s.shelving !== !p.shelving) return
     const diffs: [number, string, string][] = [
       [s.modules.length - p.modules.length, 'módulo', 'módulos'],
-      [s.counts.frames - p.counts.frames, 'pórtico', 'pórticos'],
-      [s.counts.beams - p.counts.beams, 'viga', 'vigas'],
-      [s.positionsAvailable - p.positionsAvailable, 'posición', 'posiciones'],
+      [s.shelving || p.shelving ? 0 : s.counts.frames - p.counts.frames, 'pórtico', 'pórticos'],
+      [s.shelving || p.shelving ? 0 : s.counts.beams - p.counts.beams, 'viga', 'vigas'],
+      [s.positionsAvailable - p.positionsAvailable, s.shelving ? 'estante' : 'posición', s.shelving ? 'estantes' : 'posiciones'],
     ]
     const items = diffs.filter(([n]) => n).map(([n, one, many]) => ({ text: `${n > 0 ? '+' : '−'}${plural(Math.abs(n), one, many)}`, sign: Math.sign(n) }))
     if (!items.length) return
@@ -275,12 +276,12 @@ export function LoadPlate({ s, compact }: { s: RackStructure; compact?: boolean 
     <div className={`plate${compact ? ' plate--compact' : ''}`}>
       <span className="plate__rivet plate__rivet--tl" aria-hidden /><span className="plate__rivet plate__rivet--tr" aria-hidden />
       <span className="plate__rivet plate__rivet--bl" aria-hidden /><span className="plate__rivet plate__rivet--br" aria-hidden />
-      <div className="plate__band"><span>Tu configuración</span><span className="plate__band-sub">Rack {s.driveIn ? 'penetrable' : 'selectivo'}</span></div>
+      <div className="plate__band"><span>Tu configuración</span><span className="plate__band-sub">{s.shelving ? 'Estantería' : `Rack ${s.driveIn ? 'penetrable' : 'selectivo'}`}</span></div>
       <div className="plate__grid">
-        <div className="plate__figure"><span className="plate__figure-value">{fmt(s.positionsRequested)}</span><span className="plate__figure-label">Posiciones</span></div>
-        <div className="plate__figure"><span className="plate__figure-value">{fmt(s.beamLevels)}</span><span className="plate__figure-label">{s.driveIn ? (s.config.floorStorage ? 'Niveles + piso' : 'Niveles') : s.config.floorStorage ? 'Vigas + piso' : 'Vigas'}</span></div>
-        <div className="plate__figure"><span className="plate__figure-value">{fmt(s.palletsPerLevel)}</span><span className="plate__figure-label">Pallets por nivel</span></div>
-        <div className="plate__figure"><span className="plate__figure-value">{fmt(s.config.palletWeight)}<small> kg</small></span><span className="plate__figure-label">Por pallet</span></div>
+        <div className="plate__figure"><span className="plate__figure-value">{fmt(s.positionsRequested)}</span><span className="plate__figure-label">{s.shelving ? 'Estantes' : 'Posiciones'}</span></div>
+        <div className="plate__figure"><span className="plate__figure-value">{fmt(s.beamLevels)}</span><span className="plate__figure-label">{s.shelving ? 'Estantes por módulo' : s.driveIn ? (s.config.floorStorage ? 'Niveles + piso' : 'Niveles') : s.config.floorStorage ? 'Vigas + piso' : 'Vigas'}</span></div>
+        <div className="plate__figure"><span className="plate__figure-value">{fmt(s.shelving ? s.modules.length : s.palletsPerLevel)}</span><span className="plate__figure-label">{s.shelving ? 'Módulos' : 'Pallets por nivel'}</span></div>
+        <div className="plate__figure"><span className="plate__figure-value">{fmt(s.config.palletWeight)}<small> kg</small></span><span className="plate__figure-label">{s.shelving ? 'Por estante' : 'Por pallet'}</span></div>
       </div>
       <dl className="plate__rows">
         <div className="plate__row"><dt>Altura</dt><dd>{mm(s.config.height)}</dd></div>
@@ -290,11 +291,13 @@ export function LoadPlate({ s, compact }: { s: RackStructure; compact?: boolean 
         <div className="plate__row plate__row--strong"><dt>Capacidad total estimada</dt><dd>{kg(s.totalCapacity)}</dd></div>
       </dl>
       <dl className="plate__rows plate__rows--parts">
-        <div className="plate__row"><dt>Pórticos</dt><dd>{fmt(s.counts.frames)}</dd></div>
+        {s.shelving
+          ? <div className="plate__row"><dt>Columnas</dt><dd>{fmt(s.counts.uprights)}</dd></div>
+          : <><div className="plate__row"><dt>Pórticos</dt><dd>{fmt(s.counts.frames)}</dd></div>
         <div className="plate__row"><dt>Vigas</dt><dd>{fmt(s.counts.beams)}</dd></div>
-        <div className="plate__row"><dt>Posiciones disponibles</dt><dd>{fmt(s.positionsAvailable)}</dd></div>
+        <div className="plate__row"><dt>Posiciones disponibles</dt><dd>{fmt(s.positionsAvailable)}</dd></div></>}
       </dl>
-      <div className="plate__foot">{s.upright.name} · {s.beam.name} · Pallet {s.pallet.name}</div>
+      <div className="plate__foot">{s.shelving ? s.beam.name : `${s.upright.name} · ${s.beam.name} · Pallet ${s.pallet.name}`}</div>
     </div>
   )
 }

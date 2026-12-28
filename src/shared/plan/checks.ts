@@ -13,7 +13,8 @@ export interface PlanCheck { level: CheckLevel; text: string; target?: PlanSelec
 
 export interface CheckInput {
   /** Cada rack con su altura real (la propia o la de todo el depósito). */
-  racks: { placement: RackPlacement; height: number }[]
+  /** `byHand`: una estantería (se anda a pie: los pasillos angostos no molestan). */
+  racks: { placement: RackPlacement; height: number; byHand?: boolean }[]
   issues: Record<string, string>
   /** Ancho de pasillo entre filas elegido. */
   aisle: number
@@ -45,11 +46,12 @@ export function planChecks(plan: Plan, input: CheckInput): PlanCheck[] {
     target: { kind: 'rack', id: tall[0].placement.id },
   })
 
-  if (racks.length && input.aisle < MIN_AISLE)
+  const forklift = !racks.length || racks.some((r) => !r.byHand)
+  if (racks.some((r) => !r.byHand) && input.aisle < MIN_AISLE)
     out.push({ level: 'aviso', text: `Pasillos de ${metros(input.aisle)} entre filas: angostos para un autoelevador común (lo habitual es 3 m).` })
   for (const a of plan.aisles ?? []) {
     const w = Math.min(a.w, a.d)
-    if (w < MIN_AISLE) out.push({ level: 'aviso', text: `Un pasillo marcado mide ${metros(w)} de ancho: angosto para un autoelevador común.`, target: { kind: 'aisle', id: a.id } })
+    if (forklift && w < MIN_AISLE) out.push({ level: 'aviso', text: `Un pasillo marcado mide ${metros(w)} de ancho: angosto para un autoelevador común.`, target: { kind: 'aisle', id: a.id } })
   }
 
   // portones tapados: un rack dentro de los 3 m que hay delante, hacia adentro del depósito

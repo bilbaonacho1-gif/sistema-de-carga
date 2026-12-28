@@ -8,7 +8,7 @@
  * un pasillo, `spreadBraces` busca solo el rack de enfrente y el pórtico que le queda más derecho.
  */
 import { dropBraces } from './edit'
-import { frameCenters } from './racks'
+import { frameCenters, rackDims } from './racks'
 import { wallGap } from './wallTies'
 import type { PlacedRack } from './depot'
 import { placementAngle, placementCenter, rotateAround, type RackModuleSize } from './layout'
@@ -47,7 +47,8 @@ export function rackColumnPoint(r: RackPlacement, size: RackModuleSize, frame: n
 /** Todos los puntos donde puede apoyar un arriostre: las dos columnas de cada pórtico de cada rack, y las columnas del edificio. */
 export function bracePoints(plan: Plan, racks: RackPlacement[], size: RackModuleSize): BracePoint[] {
   const out: BracePoint[] = []
-  for (const r of racks) for (let f = 0; f <= r.modules; f++) for (const col of [0, 1] as const) out.push({ kind: 'rack', rack: r.id, frame: f, col, ...rackColumnPoint(r, size, f, col) })
+  // (una estantería no lleva arriostres: es baja y liviana)
+  for (const r of racks) if (!rackDims(r, size).aisle) for (let f = 0; f <= r.modules; f++) for (const col of [0, 1] as const) out.push({ kind: 'rack', rack: r.id, frame: f, col, ...rackColumnPoint(r, size, f, col) })
   for (const c of plan.columns) out.push({ kind: 'column', column: c.id, x: c.x, y: c.y })
   return out
 }
@@ -73,12 +74,12 @@ export interface BraceTarget { rack: string; frame: number; gap: number; side: -
 export function braceTargets(racks: RackPlacement[], id: string, frame: number, size: RackModuleSize, maxGap = BRACE_MAX_GAP): BraceTarget[] {
   const r = racks.find((x) => x.id === id)
   // un rack girado en ángulo no tiene racks "enfrente" en el mismo eje: sus arriostres se eligen a mano
-  if (!r || frame < 0 || frame > r.modules || placementAngle(r)) return []
+  if (!r || frame < 0 || frame > r.modules || placementAngle(r) || rackDims(r, size).aisle) return []
   const X = alongAt(r, size, frame)
   const lo = acrossOf(r), hi = lo + r.depth
   const best = new Map<number, BraceTarget>()
   for (const o of racks) {
-    if (o.id === id || o.orientation !== r.orientation || placementAngle(o) || X < startOf(o) || X > startOf(o) + o.length) continue
+    if (o.id === id || o.orientation !== r.orientation || placementAngle(o) || rackDims(o, size).aisle || X < startOf(o) || X > startOf(o) + o.length) continue
     const olo = acrossOf(o), ohi = olo + o.depth
     const side = olo >= hi ? 1 : ohi <= lo ? -1 : 0
     if (!side) continue

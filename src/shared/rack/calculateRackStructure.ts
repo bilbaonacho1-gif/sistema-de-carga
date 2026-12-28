@@ -12,6 +12,7 @@ import { loadAt, manualAt, palletKg, palletOff, palletsAt, shapeOf, stackOf, she
 import { DECK_KINDS, levelBackMesh, levelDecking, levelPieces, levelSupportCount, levelSupports, MAX_SLATS, MAX_SUPPORTS, meshByLevel, sanitizeLevels } from './levelAccessories'
 import { buildMaterials } from './bom'
 import { braceLayout, braceNodeHeights, bracingFromNodes } from './bracingPlan'
+import { backOf, crossSpans, pickShelf, sanitizeShelving, shelfLevels, SHELF_POST, SHELVING, sheetsFor, shelvingAccessories, shelvingWarnings, sideOf } from './shelving'
 import { DRIVE_IN, betweenRails, driveInDepth, driveInPallet, driveInPorticos, frameShare, sanitizeDriveIn } from './driveIn'
 import { baysOf, columnsPerLine, depthLimits, loadCenters, loadsDeep, outerShare, sanitizeTriple, stubsOf } from './triple'
 import {
@@ -102,6 +103,10 @@ export function sanitizeConfiguration(c: RackConfiguration): RackConfiguration {
   // estantería de carga manual: sin pallets en el piso y un "lugar" por estante (el piso lo propone el panel al
   // elegir carga manual, pero se puede sacar: «sin» en accesorios vale también ahí)
   // penetrable: siempre con pallets, y sin lo que es sólo del selectivo
+  // estantería: siempre de carga manual y sin nada de los racks
+  const shelving = sanitizeShelving(c.shelving)
+  if (shelving) c = { ...c, driveIn: undefined, triple: undefined, loadKind: 'manual', beamId: 'auto', uprightId: 'auto', levelBeamIds: undefined, levelClaws: undefined, frameHeights: undefined, frameParts: undefined, frameDefault: undefined }
+  const widthRange = shelving ? SHELVING.width : L.width, heightRange = shelving ? SHELVING.height : L.height
   const driveIn = sanitizeDriveIn(c.driveIn)
   if (driveIn) c = { ...c, loadKind: undefined, triple: undefined, levelBeamIds: undefined, levelClaws: undefined, palletsPerModule: 'auto', levelLoads: c.levelLoads?.map((l) => (l?.mode === 'manual' ? null : l)) }
   const manual = c.loadKind === 'manual'
@@ -114,13 +119,13 @@ export function sanitizeConfiguration(c: RackConfiguration): RackConfiguration {
   const all = profilesOf({ customProfiles })
   const sections: RackSection[] = (Array.isArray(c.sections) ? c.sections : []).slice(0, L.sectionModules.max).map((s) => ({
     modules: range(s?.modules, L.sectionModules, 1),
-    width: range(s?.width, L.width),
-    height: range(s?.height, L.height),
+    width: range(s?.width, widthRange),
+    height: range(s?.height, heightRange),
     // un tramo puede no usar el piso (paso para el autoelevador): ahí alcanza con un nivel
     levels: range(s?.levels, typeof s?.floorStorage === 'boolean' && !s.floorStorage ? { min: 1, max: L.levels.max } : levelRange, minLevels),
     ...(typeof s?.floorStorage === 'boolean' ? { floorStorage: s.floorStorage } : {}),
     ...(Array.isArray(s?.beamElevations) ? { beamElevations: s.beamElevations } : {}),
-    ...(s?.beamId && all.beams.some((b) => b.id === s.beamId) ? { beamId: s.beamId } : {}),
+    ...(!shelving && s?.beamId && all.beams.some((b) => b.id === s.beamId) ? { beamId: s.beamId } : {}),
     ...(s?.spec && typeof s.spec === 'object' ? { spec: s.spec, ...(typeof s.kind === 'string' ? { kind: s.kind } : {}) } : {}),
   }))
   const cp = c.customPallet
@@ -128,14 +133,14 @@ export function sanitizeConfiguration(c: RackConfiguration): RackConfiguration {
   const levelBeamIds = Array.isArray(c.levelBeamIds) && c.levelBeamIds.some((id) => typeof id === 'string' && all.beams.some((b) => b.id === id))
     ? c.levelBeamIds.slice(0, L.levels.max).map((id) => (typeof id === 'string' && all.beams.some((b) => b.id === id) ? id : null))
     : undefined
-  const depth = range(c.depth, depthLimits(c.triple))
+  const depth = range(c.depth, shelving ? SHELVING.depth : depthLimits(c.triple))
   const out: RackConfiguration = {
     ...c,
-    width: range(c.width, L.width),
+    width: range(c.width, widthRange),
     depth,
     // (en el medio no va una viga Z: su ala para arriba cortaría el piso, que pasa de punta a punta)
     triple: sanitizeTriple(c.triple, depth, (id) => all.beams.some((b) => b.id === id && b.kind !== 'zeta')),
-    height: range(c.height, L.height),
+    height: range(c.height, heightRange),
     levels: range(c.levels, levelRange, minLevels),
     positions: range(c.positions, L.positions, 1),
     palletWeight: clamp(Math.round(num(c.palletWeight)) || 0, L.palletWeight.min, L.palletWeight.max),
@@ -170,6 +175,7 @@ export function sanitizeConfiguration(c: RackConfiguration): RackConfiguration {
     ...(customProfiles.uprights.length || customProfiles.beams.length || customProfiles.objects?.length ? { customProfiles } : { customProfiles: undefined }),
     accessories: sanitizeAccessories(c.accessories),
     driveIn,
+    shelving,
     loadKind: manual ? 'manual' : undefined,
     // carga propia de algunos niveles: sólo las que traen algo
     levelLoads: !manual && Array.isArray(c.levelLoads) && c.levelLoads.some((l) => l && typeof l === 'object') ? c.levelLoads.slice(0, L.levels.max).map((l) => (l && typeof l === 'object' ? l : null)) : undefined,
@@ -319,9 +325,9 @@ export function calculateRackStructure(
   const warn = (w: RackWarning) => { if (!warnings.some((x) => x.code === w.code)) warnings.push(w) }
   const R = DESIGN_RULES
   const { layout } = config
-  const driveIn = config.driveIn
+  const driveIn = config.driveIn, shelving = config.shelving
   /** Lo que en un penetrable no va: nada que cruce la calle ni pisos en los niveles. */
-  const onlyFor = (a: AccessoryConfig): AccessoryConfig => (driveIn ? {
+  const onlyFor = (a: AccessoryConfig): AccessoryConfig => (shelving ? shelvingAccessories(a) : driveIn ? {
     ...a, decking: 'none', palletSupports: false, backMesh: false, levels: undefined, slatAngle: undefined, deckSlats: undefined, supportCount: undefined,
     guardrails: false, topTies: false, capacitySigns: false, rowSigns: false, crossBracing: a.crossBracing && !driveIn.through,
   } : a)
@@ -329,7 +335,7 @@ export function calculateRackStructure(
   const manual = config.loadKind === 'manual'
   // carga manual: no hay pallet; lo que se apoya en cada estante ocupa casi todo el estante
   const palletOf = (cfg: RackConfiguration): PalletType => (cfg.loadKind === 'manual'
-    ? { id: 'manual', name: 'Carga manual', front: Math.max(300, cfg.width - 150), deep: Math.max(300, cfg.depth - 60), height: 0 }
+    ? { id: 'manual', name: 'Carga manual', ...shelfArea(cfg.depth, cfg.width, cfg.width, !!cfg.shelving), height: 0 }
     : cfg.driveIn ? driveInPallet(resolvePallet(cfg, catalog), cfg.driveIn) : resolvePallet(cfg, catalog))
   const pallet: PalletType = palletOf(config)
   // un tramo armado con otro módulo del proyecto: su configuración (con el fondo y la columna de la fila) y su pallet
@@ -338,7 +344,7 @@ export function calculateRackStructure(
     if (!sec.spec) return null
     let o = ownBySpec.get(sec.spec)
     if (!o) {
-      const cfg = sanitizeConfiguration({ ...config, ...sec.spec, depth: config.depth, triple: config.triple, driveIn: config.driveIn, sections: [] })
+      const cfg = sanitizeConfiguration({ ...config, ...sec.spec, depth: config.depth, triple: config.triple, driveIn: config.driveIn, shelving: config.shelving, sections: [] })
       cfg.accessories = onlyFor(cfg.accessories as AccessoryConfig)
       o = { cfg, pallet: palletOf(cfg) }
       ownBySpec.set(sec.spec, o)
@@ -386,7 +392,7 @@ export function calculateRackStructure(
       // estante de carga manual con cajas o rollos: tan alto como lo que se apila
       const shape = shapeOf(load, true)
       if (shape === 'block') return undefined
-      const h = stackOf(shelfArea(cfg.depth, pallet.front, cfg.loadKind === 'manual' ? undefined : secWidth), load, shape)?.height ?? 0
+      const h = stackOf(shelfArea(cfg.depth, pallet.front, cfg.loadKind === 'manual' ? undefined : secWidth, !!cfg.shelving), load, shape)?.height ?? 0
       return h > 0 ? h : undefined
     }
     const shape = shapeOf(load, false)
@@ -421,7 +427,11 @@ export function calculateRackStructure(
     const outerLoad = Math.round(levelLoad * share)
     const carries = config.triple ? 'a las vigas de los costados les tocan' : 'el nivel lleva'
     let beam: BeamProfile, beamCapacity: number, beamOk: boolean
-    if (config.driveIn) {
+    if (shelving) {
+      // el estante de la tabla que alcanza para el más cargado (todos los del cuerpo, iguales)
+      const pick = pickShelf(sec.width, config.depth, levelLoad)
+      beam = pick.beam; beamCapacity = pick.capacity; beamOk = pick.ok
+    } else if (config.driveIn) {
       // las vigas del penetrable atan las columnas arriba (y atrás): no llevan pallets
       beam = forcedBeam ?? catalog.beams.find((b) => !b.noAuto) ?? catalog.beams[0]
       beamCapacity = beamCapacityForSpan(beam, sec.width)
@@ -452,7 +462,7 @@ export function calculateRackStructure(
     const ownBeams = !sec.beamId && config.levelBeamIds
       ? config.levelBeamIds.map((id) => (id ? catalog.beams.find((b) => b.id === id) : undefined))
       : undefined
-    const { levels, tight } = computeLevels(sec.height, sec.levels, floor, pallet, config.driveIn ? DRIVE_IN.drop : beam.height, sec.beamElevations ?? config.beamElevations, ownBeams, config.levelClaws, (k) => manualAt(config, k), wantedAt, midBeam?.height, config.driveIn ? sec.height - beam.height - DRIVE_IN.topGap : undefined)
+    const { levels, tight } = shelving ? { levels: shelfLevels(sec.height, sec.levels, sec.beamElevations ?? config.beamElevations, wantedAt), tight: false } : computeLevels(sec.height, sec.levels, floor, pallet, config.driveIn ? DRIVE_IN.drop : beam.height, sec.beamElevations ?? config.beamElevations, ownBeams, config.levelClaws, (k) => manualAt(config, k), wantedAt, midBeam?.height, config.driveIn ? sec.height - beam.height - DRIVE_IN.topGap : undefined)
     // cada plano con perfil propio también tiene que aguantar la carga del nivel
     // (se nombran como en la pantalla: Viga 1 es la más baja)
     levels.filter((lv) => lv.hasBeam).forEach((lv, k) => {
@@ -465,12 +475,12 @@ export function calculateRackStructure(
       })
     })
     // la mercadería que no entra no se saca: se avisa (y en el 3D se ve en rojo, atravesando la viga)
-    levels.filter((lv) => lv.over).forEach((lv) => warn({
+    if (!shelving) levels.filter((lv) => lv.over).forEach((lv) => warn({
       code: `load-over-${index}-${lv.index}`, level: 'warning',
       message: `${label(index)}la mercadería ${lv.hasBeam ? `del nivel ${config.driveIn ? 'del riel' : 'de la viga'} a ${metros(lv.elevation)}` : 'de los pallets del piso'} mide ${metros(lv.loadHeight)} y hay ${metros(Math.max(0, lv.clearHeight - pallet.height))} desde el pallet hasta ${config.driveIn ? 'lo que tiene arriba: lo toca (se ve en rojo). Subí el riel de arriba' : 'la viga de arriba: toca la viga (se ve en rojo). Subí la viga de arriba'} o bajá la mercadería.`,
     }))
     if (tight) warn({ code: 'clearance', level: 'warning', message: `${label(index)}la altura libre entre niveles es insuficiente para el pallet y la carga. Reducí la cantidad de niveles o aumentá la altura.` })
-    if (!beamOk) {
+    if (!beamOk && !shelving) {
       warn({
         code: `beam-${index}`, level: 'validation',
         message: forcedBeam
@@ -493,7 +503,10 @@ export function calculateRackStructure(
     .map((id) => catalog.uprights.find((u) => u.id === id)).filter((u): u is UprightProfile => !!u)
     .sort((a, b) => b.maxFrameLoad - a.maxFrameLoad)[0]
   let upright: UprightProfile, uprightOk: boolean
-  if (forcedUpright) {
+  if (shelving) {
+    upright = SHELF_POST
+    uprightOk = true
+  } else if (forcedUpright) {
     upright = forcedUpright
     uprightOk = forcedUpright.maxFrameLoad >= maxFrameLoad
   } else {
@@ -511,7 +524,7 @@ export function calculateRackStructure(
     return top ? top.elevation + (top.beam ?? c!.beam).height + R.holePitch : 0
   }))
   // las columnas se hacen de alturas cada 75 (ranuras del plano «PATAS»): la que pide el módulo, redondeada para arriba
-  const step = (h: number) => Math.min(R.limits.height.max, Math.ceil(h / R.columnStep) * R.columnStep)
+  const step = (h: number) => shelving ? h : Math.min(R.limits.height.max, Math.ceil(h / R.columnStep) * R.columnStep)
   const frameHeight = (i: number) => {
     const own = config.frameHeights?.[i]
     return step(own ? clamp(Math.round(own), Math.max(minFrameHeight(i), R.limits.height.min), R.limits.height.max) : autoFrameHeight(i))
@@ -555,14 +568,14 @@ export function calculateRackStructure(
       // riendas ubicadas a mano: las cantidades salen de los nudos
       const nodes = Array.isArray(own?.braceNodes) && own!.braceNodes!.filter((v) => Number.isFinite(v)).length >= 2 ? braceNodeHeights(low, 0, own!.braceNodes) : undefined
       const byNodes = nodes ? bracingFromNodes(low, nodes) : undefined
-      const diagonals = byNodes ? byNodes.diagonals.length : count(own?.diagonals, rules.diagonalsPerFrame(low), 60)
-      const horizontals = byNodes ? byNodes.horizontals.length : count(own?.horizontals, rules.horizontalsPerFrame(low), 20)
+      const diagonals = shelving ? 0 : byNodes ? byNodes.diagonals.length : count(own?.diagonals, rules.diagonalsPerFrame(low), 60)
+      const horizontals = shelving ? 0 : byNodes ? byNodes.horizontals.length : count(own?.horizontals, rules.horizontalsPerFrame(low), 20)
       return {
         id: `r${r}-f${i}`, row: r, index: i, key, x, height: low, columns, diagonals, horizontals,
         // pórtico triple: la columna del medio, con sus micro tramos (las riendas son iguales en los dos tramos)
         ...(midCol ? { mid: { height: midCol, base: !own?.noBaseMid, stubs: stubsOf(braceLayout(low, diagonals, horizontals, nodes), config.triple?.middle) } } : {}),
         ...(nodes ? { braceNodes: nodes } : {}),
-        bases: [!own?.noBaseFront, !own?.noBaseBack] as [boolean, boolean],
+        bases: [!shelving && !own?.noBaseFront, !shelving && !own?.noBaseBack] as [boolean, boolean],
       }
     })
     const modules: ModuleLayout[] = order.map((c, m) => {
@@ -582,7 +595,7 @@ export function calculateRackStructure(
   for (const row of rows)
     for (const mod of row.modules)
       for (const lv of mod.levels)
-        if (lv.hasBeam && !driveIn)
+        if (lv.hasBeam && !driveIn && !shelving)
           for (const side of config.triple ? (['front', 'mid', 'back'] as const) : (['front', 'back'] as const))
             beams.push({ id: `${mod.id}-l${lv.index}-${side}`, row: row.index, module: mod.index, level: lv.index, side, length: mod.width, elevation: lv.elevation })
 
@@ -637,7 +650,7 @@ export function calculateRackStructure(
   // penetrable: vigas arriba (una por pórtico y la de la última columna) y, si tiene una sola entrada, atrás en cada nivel de riel
   const topBeams = driveIn ? [...porticos.map((p) => p.at), config.depth] : []
   const railLevels = (mod: ModuleLayout | undefined) => mod?.levels.filter((l) => l.hasBeam) ?? []
-  const beamCount = driveIn ? allModules.reduce((n, mod) => n + topBeams.length + (driveIn.through ? 0 : railLevels(mod).length), 0) : allModules.reduce((n, mod) => n + mod.levels.filter((l) => l.hasBeam).length * (rules.beamsPerLevel() + (mod.midBeam ? 1 : 0)), 0)
+  const beamCount = shelving ? 0 : driveIn ? allModules.reduce((n, mod) => n + topBeams.length + (driveIn.through ? 0 : railLevels(mod).length), 0) : allModules.reduce((n, mod) => n + mod.levels.filter((l) => l.hasBeam).length * (rules.beamsPerLevel() + (mod.midBeam ? 1 : 0)), 0)
   // lo de cada nivel de vigas: cuántas posiciones llevan cada piso y travesaños, y cuántas mallas de un nivel
   const byLevel = { wood: 0, mesh: 0, steel: 0, slat150: 0, slat200: 0, ranurada: 0, supports: 0, meshPanels: 0, angles: 0 }
   const rowAcc = acc
@@ -672,6 +685,21 @@ export function calculateRackStructure(
     armsDouble += both * cols
     armsSingle += (left.size + right.size - 2 * both) * cols
   }
+  // estantería: estantes, cruces y chapas de los costados (por línea de columnas) y del fondo (por cuerpo)
+  const shelves = shelving ? allModules.reduce((n, mod) => n + mod.levels.length, 0) : 0
+  const closing = { sideCrosses: 0, sideSheets: 0, backCrosses: 0, backSheets: 0 }
+  if (shelving) for (const row of rows) {
+    for (const f of row.frames) {
+      const kind = sideOf(shelving, f.index === 0 || f.index === row.frames.length - 1), mod = row.modules[f.index] ?? row.modules[f.index - 1]
+      if (kind === 'sheet') closing.sideSheets += sheetsFor(f.height)
+      else if (kind === 'cross' && mod) closing.sideCrosses += crossSpans(mod.levels, mod.height).length
+    }
+    for (const mod of row.modules) {
+      const kind = backOf(shelving, mod.key)
+      if (kind === 'sheet') closing.backSheets += sheetsFor(mod.height)
+      else if (kind === 'cross') closing.backCrosses += crossSpans(mod.levels, mod.height).length
+    }
+  }
   const counts = {
     frames: allFrames.length * porticosPerLine,
     uprights: allFrames.length * columnsPerLine(config),
@@ -686,7 +714,7 @@ export function calculateRackStructure(
     // (en un penetrable, en la boca de cada calle: de los dos lados si se entra por los dos)
     protectors: layout.rows * protectorsPerRow * (driveIn?.through ? 2 : 1),
     // conectores entre racks: los de cada pórtico del par (a las alturas elegidas, o dos por pórtico)
-    spacers: pairs * rules.spacersPerPair(framesPerRow, allFrames.length ? Math.max(...allFrames.map((f) => f.height)) : 0, acc),
+    spacers: shelving ? 0 : pairs * rules.spacersPerPair(framesPerRow, allFrames.length ? Math.max(...allFrames.map((f) => f.height)) : 0, acc),
     guardrails: acc.guardrails ? rowBlocks * 2 : 0,
     topTies: acc.topTies ? tiedJoins * framesPerRow : 0,
     // la fila que da a la pared: la última (o la que queda sola en un depósito de pares espalda con espalda)
@@ -708,6 +736,7 @@ export function calculateRackStructure(
     // (en un penetrable, las dos guías de cada calle)
     floorGuides: acc.floorGuide ? (driveIn ? allModules.length * 2 : layout.rows) : 0,
     armsDouble, armsSingle,
+    shelves, shelfBolts: shelves * SHELVING.boltsPerShelf, ...closing,
     rails: driveIn ? allModules.reduce((n, mod) => n + railLevels(mod).length * 2, 0) : 0,
   }
 
@@ -720,7 +749,7 @@ export function calculateRackStructure(
     warn({ code: 'pallet-weight', level: 'validation', message: `Peso por pallet de ${fmt(heaviest)} kg: supera la referencia publicada de ${fmt(maxPallet)} kg. ${VALIDATION}` })
   // (la referencia publicada es de un pórtico simple: con triple, se compara lo que lleva cada tramo)
   const outerLoad = Math.max(...calcs.map((c) => c.outerLoad))
-  if (!driveIn && outerLoad > OFFICIAL_REFERENCE.maxLevelLoad)
+  if (!driveIn && !shelving && outerLoad > OFFICIAL_REFERENCE.maxLevelLoad)
     warn({ code: 'level-load', level: 'validation', message: `Carga por plano${config.triple ? ' en cada tramo' : ''} de ${fmt(outerLoad)} kg: supera la referencia publicada de ${fmt(OFFICIAL_REFERENCE.maxLevelLoad)} kg por plano. ${VALIDATION}` })
   if (config.height > OFFICIAL_REFERENCE.maxHeight)
     warn({ code: 'height', level: 'validation', message: `Altura de ${metros(config.height)}: supera la altura máxima publicada de ${metros(OFFICIAL_REFERENCE.maxHeight)}. ${VALIDATION}` })
@@ -734,7 +763,8 @@ export function calculateRackStructure(
 
   const overhang = (pallet.deep - config.depth) / 2
   const beamDepth = Math.max(...calcs.flatMap((c) => [c.beam.depth, ...c.levels.map((l) => l.beam?.depth ?? 0)]))
-  if (manual) { /* sin pallet no hay voladizo que revisar */ }
+  if (shelving) shelvingWarnings(config, [...new Set(calcs.flatMap((c) => c.levels.filter((l) => l.over).map((l) => l.index)))], calcs.map((c) => pickShelf(c.sec.width, config.depth, c.levelLoad))).forEach(warn)
+  else if (manual) { /* sin pallet no hay voladizo que revisar */ }
   else if (driveIn) {
     const free = Math.min(...allModules.map((mod) => betweenRails(mod.width, mod.own?.pallet.front ?? pallet.front)))
     warn({ code: 'drive-truck', level: 'info', message: `Entre los rieles de cada calle quedan ${metros(free)}: el autoelevador tiene que ser más angosto que eso.` })
@@ -785,6 +815,7 @@ export function calculateRackStructure(
   const structure: RackStructure = {
     config, pallet, upright, beam: first.beam, sections, accessories: acc,
     ...(driveIn ? { driveIn: { deep: driveIn.deep, through: !!driveIn.through, porticos, topBeams } } : {}),
+    ...(shelving ? { shelving } : {}),
     rows, frames: allFrames, modules: allModules, beams, levels: first.levels, positions, pallets,
     modulesPerRow: totalModules,
     palletsPerModule: first.ppm * first.deep, palletsAcross: first.ppm,

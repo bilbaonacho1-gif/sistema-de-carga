@@ -12,7 +12,7 @@ import { BraceEditor } from '../web/plan/BraceEditor'
 import { loadTopOf } from '../shared/plan/braces'
 import { AlertTriangle, BookmarkPlus, Check, Eye, LayoutGrid, Lock, Printer, Save, ChevronLeft, ClipboardPaste, ChevronRight, Download, Lightbulb, Mail, Phone, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { buildDepot, depotProducts, moduleSize, type Depot } from '../shared/plan/depot'
+import { buildDepot, depotProducts, moduleSize, placeCounts, placeRows, rowsTitle, type Depot } from '../shared/plan/depot'
 import { planArea } from '../shared/plan/geometry'
 import { placementRect } from '../shared/plan/layout'
 import { addRack, freezeRacks, rackSelection, moduleTypeAt } from '../shared/plan/racks'
@@ -21,7 +21,8 @@ import { beamCapacityForSpan } from '../shared/rack/rules'
 import { diagonalLength, horizontalLength } from '../shared/rack/bracingPlan'
 import { CONTACT, DEFAULT_CONFIGURATION, DESIGN_RULES, OFFICIAL_REFERENCE } from '../shared/rack/technicalSpecs'
 import { moduleKits } from '../shared/rack/kits'
-import { activeModuleId, addModule, addProduct, asProduct, productOf, type RackProduct, addSavedModule, defaultModuleId, MAX_MODULES, moduleColor, moduleList, packModule, readSavedModule, removeModule, renameModule, selectModule, beamLevelsOf, levelsLabel } from '../shared/rack/modules'
+import { activeModuleId, addModule, addProduct, asProduct, productOf, type RackProduct, addSavedModule, defaultModuleId, MAX_MODULES, moduleColor, moduleList, packModule, readSavedModule, removeModule, renameModule, selectModule, beamLevelsOf, levelsLabel, productName } from '../shared/rack/modules'
+import { SHELVING, shelfAisle } from '../shared/rack/shelving'
 import { typeOf } from '../shared/plan/racks'
 import { beamName, PIECE_LIMITS as P, profilesOf, uprightName, isAutoUprightName } from '../shared/rack/profiles'
 import type { BeamProfile, FrameParts, RackStructure, UprightProfile } from '../shared/rack/types'
@@ -60,7 +61,7 @@ const lengthsOf = (bays: number[], len: (depth: number) => number) => [...new Se
 
 const META: Record<FlowStep, { title: string; short: string; help: string }> = {
   deposito: { title: 'Tu depósito', short: 'Depósito', help: 'Dibujá el lugar: contorno, columnas, portones y las zonas donde no van racks. Si ya sabés dónde van los racks y los pasillos, marcalos con "Zona de racks" y "Pasillo". Todo lo demás se calcula a partir de este plano.' },
-  rack: { title: 'Los productos', short: 'Productos', help: 'Acá elegís qué producto armar (rack selectivo o penetrable; las estanterías vienen después) y creás sus módulos (A, B, C…), cada uno con sus medidas, sus vigas, sus pórticos, sus perfiles, su pallet y su carga (cada nivel puede llevar la suya). Quedan guardados en el proyecto. Después, en Distribución, elegís cuál va en cada lugar y los copiás.' },
+  rack: { title: 'Los productos', short: 'Productos', help: 'Acá elegís qué producto armar (rack selectivo, rack penetrable o estanterías) y creás sus módulos (A, B, C…), cada uno con sus medidas, sus vigas, sus pórticos, sus perfiles, su pallet y su carga (cada nivel puede llevar la suya). Quedan guardados en el proyecto. Después, en Distribución, elegís cuál va en cada lugar y los copiás.' },
   distribucion: { title: 'Cuántos racks entran', short: 'Distribución', help: 'Primero marcá la zona de racks: los racks sólo se ubican adentro de una. Después armalos desde un módulo inicial (lo ponés, le sumás módulos, lo copiás y pegás) o dejá que el sistema llene la zona solo.' },
   arriostres: { title: 'Arriostres superiores', short: 'Arriostres', help: 'Los arriostres van arriba de todo: una columna de rack acostada, de la columna de un pórtico a la del rack de enfrente (o a una columna del edificio, o a la pared). El programa marca los puntos donde pueden apoyar: tocá uno y después el otro. También se reparten solos, uno cada tantos pórticos, y cada uno se edita desde la lista.' },
   resumen: { title: 'Resumen y materiales', short: 'Resumen', help: 'El depósito completo: racks, posiciones y todas las piezas. Acá se baja la lista de materiales; el plano sale del panel "Exportar".' },
@@ -127,7 +128,7 @@ export function DepotFlow() {
   // revisión del plano (sólo con racks a la vista se revisan los racks)
   const layoutOpts = usePlan((s) => s.layout)
   const checks = useMemo(() => planChecks(plan, {
-    racks: showRacks ? depot.racks.map((r) => ({ placement: r.placement, height: r.structure.config.height })) : [],
+    racks: showRacks ? depot.racks.map((r) => ({ placement: r.placement, height: r.structure.config.height, byHand: !!r.structure.shelving })) : [],
     issues: showRacks ? depot.issues : {},
     aisle: layoutOpts.aisle,
   }), [plan, depot, showRacks, layoutOpts.aisle])
@@ -137,10 +138,10 @@ export function DepotFlow() {
     rows: [
       ['Fecha', new Date().toLocaleDateString('es-AR')],
       ['Superficie', `${fmt(Math.round(area))} m²`],
-      ['Posiciones de pallet', fmt(depot.positions)],
-      ['Filas de rack', fmt(depot.layout.rows)],
+      ...placeRows(depot.racks).map(([k, n]) => [k, fmt(n)]),
+      [rowsTitle(depot.racks), fmt(depot.layout.rows)],
       ['Módulos', fmt(depot.layout.modules)],
-      ['Rack', `${metrosNum(depot.sample.config.width)} × ${metrosNum(depot.sample.config.depth)} × ${metros(depot.sample.config.height)}`],
+      [depot.sample.shelving ? 'Estantería' : 'Rack', `${metrosNum(depot.sample.config.width)} × ${metrosNum(depot.sample.config.depth)} × ${metros(depot.sample.config.height)}`],
       ['Capacidad estimada', kg(depot.capacity)],
       ['Pasillos', metros(layoutOpts.aisle)],
     ] as [string, string][],
@@ -321,6 +322,9 @@ function StepBody({ step, depot, preview, rackLayer }: { step: FlowStep; depot: 
   }
 }
 
+/** El producto adelante de las medidas de un módulo (el selectivo, que es lo común, no se aclara). */
+const productTag = (m: Parameters<typeof productOf>[0]) => (productOf(m) === 'selectivo' ? '' : `${productName(m)} `)
+
 /* ------------------------------ 2. Rack ------------------------------ */
 
 function RackStep({ s }: { s: RackStructure }) {
@@ -365,6 +369,18 @@ function RackStep({ s }: { s: RackStructure }) {
   const lane = config.driveIn
   const planes = lane ? plural(s.beamLevels, 'nivel de riel', 'niveles de riel') : plural(s.beamLevels, 'viga', 'vigas')
   const toPieces = () => usePlan.getState().setSection('piezas')
+  if (config.shelving) return (
+    <div className="cot-fields">
+      <ProductPicker />
+      <ModuleTabs />
+      <FrameKindFields s={s} />
+      <NumberStepper label="Altura" meters value={config.height} min={SHELVING.height.min} max={SHELVING.height.max} step={100} typedStep={25} slider onChange={(height) => update({ height })} />
+      <NumberStepper label="Cantidad de estantes" value={config.levels} min={SHELVING.levels.min} max={SHELVING.levels.max} step={1} slider onChange={(levels) => update({ levels })}
+        hint="En cada módulo, contando el de abajo y el de arriba." />
+      <BeamHeights s={s} />
+      <Kits />
+    </div>
+  )
   return (
     <div className="cot-fields">
       <ProductPicker />
@@ -453,13 +469,13 @@ function ProductPicker() {
     if (!there && used && moduleList(config).length >= MAX_MODULES) { toast.error(`Ya hay ${MAX_MODULES} módulos: borrá uno para sumar otro.`); return }
     const next = there ? selectModule(config, there.id) : used ? addProduct(config, product) : asProduct(config, product)
     useDesigner.setState({ config: next })
-    if (!there && used) toast.ok(`Se creó el módulo ${moduleList(next).find((m) => m.id === activeModuleId(next))?.name}: ${product}. Los racks que ya pusiste quedan como estaban.`)
+    if (!there && used) toast.ok(`Se creó el módulo ${moduleList(next).find((m) => m.id === activeModuleId(next))?.name}: ${product === 'estanteria' ? 'estantería' : product}. Los racks que ya pusiste quedan como estaban.`)
   }
   return (
     <div className="prod-pick" role="radiogroup" aria-label="Qué producto armar">
       {PRODUCTS.map((pr) => (
         <button key={pr.id} type="button" role="radio" aria-checked={pr.id === now} className={`prod-pick__item${pr.id === now ? ' is-on' : pr.ready ? '' : ' is-locked'}`} disabled={!pr.ready} onClick={() => choose(pr.id as RackProduct)}
-          title={pr.id === now ? 'Es el producto que estás armando' : pr.ready ? `Armar un ${pr.name.toLowerCase()}` : 'Todavía no está: viene en una próxima versión'}>
+          title={pr.id === now ? 'Es el producto que estás armando' : pr.ready ? `Armar ${pr.id === 'estanteria' ? 'estanterías' : `un ${pr.name.toLowerCase()}`}` : 'Todavía no está: viene en una próxima versión'}>
           <span className="prod-pick__mark">{pr.id === now ? <Check size={14} aria-hidden /> : pr.ready ? <Plus size={14} aria-hidden /> : <Lock size={13} aria-hidden />}</span>
           <strong>{pr.name}</strong>
           <span className="prod-pick__note">{pr.ready ? pr.note : 'Próximamente'}</span>
@@ -501,10 +517,10 @@ function ModuleTabs() {
       <div className="mods__row" role="tablist" aria-label="Módulos del proyecto">
         {list.map((m, i) => (
           <button key={m.id} type="button" role="tab" aria-selected={m.id === active} className={`mods__tab${m.id === active ? ' is-on' : ''}`} onClick={() => setConfig(selectModule(config, m.id))}
-            title={`Módulo ${m.name} (${productOf(m.spec)}): ${m.spec.driveIn ? 'calle' : 'viga'} de ${mm(m.spec.width)}, ${mm(m.spec.depth)} de fondo, ${mm(m.spec.height)} de alto, ${levelsLabel(m.spec.levels, m.spec.floorStorage, m.spec.driveIn)}`}>
+            title={`Módulo ${m.name} (${productName(m.spec).toLowerCase()}): ${m.spec.shelving ? 'estante' : m.spec.driveIn ? 'calle' : 'viga'} de ${mm(m.spec.width)}, ${mm(m.spec.depth)} de fondo, ${mm(m.spec.height)} de alto, ${levelsLabel(m.spec.levels, m.spec.floorStorage, m.spec.driveIn, m.spec.shelving)}`}>
             <i style={{ background: moduleColor(i).fill, borderColor: moduleColor(i).stroke }} aria-hidden />
             <strong>{m.name}</strong>
-            <span>{m.spec.driveIn ? 'Penetrable ' : ''}{metrosNum(m.spec.width)} × {metrosNum(m.spec.depth)} × {mm(m.spec.height)}</span>
+            <span>{productTag(m.spec)}{metrosNum(m.spec.width)} × {metrosNum(m.spec.depth)} × {mm(m.spec.height)}</span>
           </button>
         ))}
         <button type="button" className="mods__add" disabled={list.length >= MAX_MODULES} onClick={() => setConfig(addModule(config))} title="Crea un módulo nuevo, copia del que estás viendo">
@@ -560,7 +576,7 @@ function SavedModules({ name, full }: { name: string; full: boolean }) {
     if (!window.confirm(`¿Borrar "${m.name}" de tus módulos guardados? Los proyectos que ya lo usan no cambian.`)) return
     try { await deleteModule(m.id); await load() } catch (e) { fail(e) }
   }
-  const sizeOf = (m: SavedModuleInfo) => { const s = readSavedModule(m.data)?.spec; return s ? `${metrosNum(s.width)} × ${metrosNum(s.depth)} × ${mm(s.height)} · ${levelsLabel(s.levels, s.floorStorage)}` : '' }
+  const sizeOf = (m: SavedModuleInfo) => { const s = readSavedModule(m.data)?.spec; return s ? `${productTag(s)}${metrosNum(s.width)} × ${metrosNum(s.depth)} × ${mm(s.height)} · ${levelsLabel(s.levels, s.floorStorage, s.driveIn, s.shelving)}` : '' }
   return (
     <div className="mods__saved">
       {canEdit(user) && <Button icon={BookmarkPlus} size="sm" onClick={save} disabled={busy} block>Guardar este módulo en mi cuenta</Button>}
@@ -613,7 +629,7 @@ function Kits() {
   const count = (lines: { qty: number }[]) => lines.reduce((n, l) => n + l.qty, 0)
   return (
     <AccGroup title="Qué lleva cada módulo" summary={`inicial ${fmt(count(kits.initial))} piezas · adicional ${fmt(count(kits.extra))}`}>
-      <p className="muted small">Cada fila arranca con un <b>módulo inicial</b> ({config.driveIn ? 'una calle entre dos líneas de pórticos' : 'dos pórticos y sus vigas'}: se sostiene solo) y sigue con <b>módulos adicionales</b> ({config.driveIn ? 'otra calle: suma una sola línea de pórticos' : 'un pórtico y sus vigas: se enganchan al anterior'}).</p>
+      <p className="muted small">Cada fila arranca con un <b>módulo inicial</b> ({config.shelving ? 'cuatro columnas y sus estantes' : config.driveIn ? 'una calle entre dos líneas de pórticos' : 'dos pórticos y sus vigas'}: se sostiene solo) y sigue con <b>módulos adicionales</b> ({config.shelving ? 'dos columnas y sus estantes: comparte las del anterior' : config.driveIn ? 'otra calle: suma una sola línea de pórticos' : 'un pórtico y sus vigas: se enganchan al anterior'}).</p>
       <h4 className="kit__t">Módulo inicial</h4>
       <MaterialsList lines={kits.initial} bare />
       <h4 className="kit__t">Cada módulo adicional suma</h4>
@@ -704,6 +720,8 @@ function LayoutStep({ depot }: { depot: Depot }) {
   // los módulos del proyecto y cuál está elegido para poner
   const mods = useMemo(() => moduleList(config), [config])
   const { rackType, setRackType } = usePlan()
+  const shelves = mods.filter((m) => m.spec.shelving), found = placeCounts(depot.racks)
+  const places = !found.shelves ? 'posiciones' : found.pallets ? 'lugares' : 'estantes'
   const [picking, setPicking] = useState(false)
   const pick = rackType && mods.some((m) => m.id === rackType) ? rackType : mods[0].id
   const add = () => {
@@ -715,9 +733,9 @@ function LayoutStep({ depot }: { depot: Depot }) {
   const results = (
     <>
       <KeyValue items={[
-        ['Filas de rack', fmt(depot.layout.rows)],
+        [rowsTitle(depot.racks), fmt(depot.layout.rows)],
         ['Módulos', fmt(depot.layout.modules)],
-        ['Posiciones de pallet', fmt(depot.positions)],
+        ...placeRows(depot.racks).map(([k, n]): [string, string] => [k, fmt(n)]),
         ['Capacidad estimada', kg(depot.capacity)],
         ['Piso ocupado por racks', area ? `${fmt(Math.round((used / area) * 100))} %` : '—'],
       ]} />
@@ -768,7 +786,7 @@ function LayoutStep({ depot }: { depot: Depot }) {
               {mods.map((m, i) => (
                 <button key={m.id} type="button" role="radio" aria-checked={m.id === pick} className={`mods__tab${m.id === pick ? ' is-on' : ''}`} onClick={() => setRackType(m.id)}>
                   <i style={{ background: moduleColor(i).fill, borderColor: moduleColor(i).stroke }} aria-hidden /><strong>{m.name}</strong>
-                  <span>{m.spec.driveIn ? 'Penetrable ' : ''}{metrosNum(m.spec.width)} × {metrosNum(m.spec.depth)} × {mm(m.spec.height)}</span>
+                  <span>{productTag(m.spec)}{metrosNum(m.spec.width)} × {metrosNum(m.spec.depth)} × {mm(m.spec.height)}</span>
                 </button>
               ))}
             </div>
@@ -816,7 +834,7 @@ function LayoutStep({ depot }: { depot: Depot }) {
                 <button key={m.id} type="button" role="radio" aria-checked={m.id === picked.id} className={`mods__tab${m.id === picked.id ? ' is-on' : ''}`}
                   onClick={() => { setRackType(m.id); if (marking) markArea(m.id) }}>
                   <i style={{ background: moduleColor(i).fill, borderColor: moduleColor(i).stroke }} aria-hidden /><strong>{m.name}</strong>
-                  <span>{m.spec.driveIn ? 'Penetrable ' : ''}{metrosNum(m.spec.width)} × {metrosNum(m.spec.depth)} × {mm(m.spec.height)}</span>
+                  <span>{productTag(m.spec)}{metrosNum(m.spec.width)} × {metrosNum(m.spec.depth)} × {mm(m.spec.height)}</span>
                 </button>
               ))}
             </div>
@@ -842,10 +860,11 @@ function LayoutStep({ depot }: { depot: Depot }) {
       )}</Field>
       {other.positions > depot.positions && (
         <button type="button" className="note note--blue depot-tip" onClick={() => setLayout({ orientation: layout.orientation === 'x' ? 'y' : 'x' })}>
-          Con filas {layout.orientation === 'x' ? 'verticales' : 'horizontales'} entran <strong>{fmt(other.positions)} posiciones</strong> ({fmt(other.positions - depot.positions)} más). Tocá para cambiar.
+          Con filas {layout.orientation === 'x' ? 'verticales' : 'horizontales'} entran <strong>{fmt(other.positions)} {places}</strong> ({fmt(other.positions - depot.positions)} más). Tocá para cambiar.
         </button>
       )}
-      <NumberStepper label="Ancho de pasillo" meters value={layout.aisle} min={1200} max={6000} step={500} typedStep={10} onChange={(aisle) => setLayout({ aisle })}
+      {shelves.length > 0 && <p className="muted small">Entre las estanterías queda su propio pasillo ({[...new Set(shelves.map((m) => metros(shelfAisle(m.spec.shelving!))))].join(' o ')}): se cambia en Productos.</p>}
+      <NumberStepper label={shelves.length ? 'Ancho de pasillo (racks)' : 'Ancho de pasillo'} meters value={layout.aisle} min={1200} max={6000} step={500} typedStep={10} onChange={(aisle) => setLayout({ aisle })}
         hint={layout.aisle === 3000 ? 'Lo habitual: 3 m.' : <>Lo habitual es 3 m. <button type="button" className="link-btn" onClick={() => setLayout({ aisle: 3000 })}>Volver a 3 m</button></>} />
       <Switch label="Filas espalda con espalda" checked={layout.backToBack} onChange={(backToBack) => setLayout({ backToBack })}
         hint="Dos filas unidas por la espalda comparten un pasillo: entran más racks." />
@@ -881,7 +900,7 @@ function SummaryStep({ depot }: { depot: Depot }) {
       mods += n * k
       if (n) rows += k
     }
-    return [`Módulo ${m.name}`, `${fmt(mods)} en ${plural(rows, 'fila', 'filas')} · ${kg(m.spec.palletWeight ?? config.palletWeight)} por ${m.spec.loadKind === 'manual' ? 'estante (carga manual)' : 'pallet'}`]
+    return [`Módulo ${m.name}`, `${fmt(mods)} en ${plural(rows, 'fila', 'filas')} · ${kg(m.spec.palletWeight ?? config.palletWeight)} por ${m.spec.shelving ? 'estante' : m.spec.loadKind === 'manual' ? 'estante (carga manual)' : 'pallet'}`]
   }) : []
   // el desglose de la obra entera: pórticos con sus columnas, bases y riendas, vigas, etc.
   const b = useMemo(() => depotBreakdown(depot.racks, (r) => {
@@ -897,21 +916,22 @@ function SummaryStep({ depot }: { depot: Depot }) {
     <div className="cot-fields">
       <h3 className="desglose__title">Desglose de la obra</h3>
       <KeyValue items={[
-        ['Filas de rack', fmt(b.rows)],
+        [rowsTitle(depot.racks), fmt(b.rows)],
         ['Módulos', `${fmt(b.modules)} (${fmt(b.initial)} iniciales + ${fmt(b.extra)} adicionales)`],
         ...byModule,
-        ['Pórticos', b.frameGroups.length > 1 ? `${fmt(b.frames)} en ${b.frameGroups.length} medidas` : fmt(b.frames)],
+        ...((b.frames || !b.shelves ? [['Pórticos', b.frameGroups.length > 1 ? `${fmt(b.frames)} en ${b.frameGroups.length} medidas` : fmt(b.frames)],
         ['Columnas', fmt(b.columns)],
         ['Bases', fmt(b.bases)],
         ['Riendas diagonales', fmt(b.diagonals)],
-        ['Riendas horizontales', fmt(b.horizontals)],
+        ['Riendas horizontales', fmt(b.horizontals)]] : []) as [string, string][]),
         ...(b.stubs ? [['Micro tramos de columna', fmt(b.stubs)] as [string, string]] : []),
         ...(b.arms ? [['Ménsulas de penetrable', fmt(b.arms)], ['Rieles de penetrable', fmt(b.rails)]] as [string, string][] : []),
-        ['Vigas', b.beamGroups.length > 1 ? `${fmt(b.beams)} en ${b.beamGroups.length} largos` : fmt(b.beams)],
-        ['Pasadores de seguridad', fmt(b.safetyPins)],
+        ...((b.beams || !b.shelves ? [['Vigas', b.beamGroups.length > 1 ? `${fmt(b.beams)} en ${b.beamGroups.length} largos` : fmt(b.beams)],
+        ['Pasadores de seguridad', fmt(b.safetyPins)]] : []) as [string, string][]),
+        ...((b.shelves ? [['Estantes', fmt(b.shelves)], ['Columnas de estantería', fmt(b.shelfColumns)], ['Cruces de estantería', fmt(b.crosses)]] : []) as [string, string][]),
         ['Anclajes al piso', fmt(b.anchorBolts)],
         ...(depot.braces.length ? [['Arriostres sobre el pasillo', `${fmt(depot.braces.length)} (${metrosNum(depot.braces.reduce((a, x) => a + x, 0))} m en total)`] as [string, string]] : []),
-        ['Posiciones', fmt(depot.positions)],
+        ...placeRows(depot.racks).filter(([k]) => k !== 'Estantes').map(([k, n]): [string, string] => [k, fmt(n)]),
         ['Capacidad estimada', kg(depot.capacity)],
       ]} />
       {/* cada medida de pórtico y cada largo de viga en su línea: con racks de distinto fondo, alto o largo de viga, se ve cuántos van de cada una */}
@@ -926,6 +946,12 @@ function SummaryStep({ depot }: { depot: Depot }) {
               </li>
             ))}
           </ul>
+        </div>
+      )}
+      {b.shelfGroups.length > 0 && (
+        <div className="desglose">
+          <span className="field__label">Estantes por medida</span>
+          <ul>{b.shelfGroups.map((g) => <li key={g.name}><strong>{fmt(g.shelves)}</strong><span>{g.name}</span></li>)}</ul>
         </div>
       )}
       {b.beamGroups.length > 0 && (
@@ -999,7 +1025,7 @@ function SaveAtEnd() {
 export function DepotStrip({ depot, area }: { depot: Depot; area: number }) {
   return (
     <dl className="depot-strip">
-      <div><dt>Posiciones</dt><dd>{fmt(depot.positions)}</dd></div>
+      {placeRows(depot.racks, 'Posiciones').map(([k, n]) => <div key={k}><dt>{k}</dt><dd>{fmt(n)}</dd></div>)}
       <div><dt>Filas</dt><dd>{fmt(depot.layout.rows)}</dd></div>
       <div><dt>Módulos</dt><dd>{fmt(depot.layout.modules)}</dd></div>
       <div><dt>Superficie</dt><dd>{fmt(Math.round(area))} m²</dd></div>
@@ -1009,7 +1035,7 @@ export function DepotStrip({ depot, area }: { depot: Depot; area: number }) {
 }
 
 export function DepotPlate({ depot, area, compact }: { depot: Depot; area: number; compact?: boolean }) {
-  const s = depot.sample
+  const s = depot.sample, hasShelves = depot.racks.some((r) => r.structure.shelving)
   // cada módulo puede llevar otra carga: si los racks puestos no pesan todos igual, se dice de cuánto a cuánto
   const weights = depot.racks.flatMap((r) => [r.structure.config.palletWeight, ...(r.structure.config.levelWeights ?? []).filter((w): w is number => !!w)])
   const low = weights.length ? Math.min(...weights) : s.config.palletWeight, high = weights.length ? Math.max(...weights) : s.config.palletWeight
@@ -1017,20 +1043,20 @@ export function DepotPlate({ depot, area, compact }: { depot: Depot; area: numbe
     <div className={`plate${compact ? ' plate--compact' : ''}`}>
       <span className="plate__rivet plate__rivet--tl" aria-hidden /><span className="plate__rivet plate__rivet--tr" aria-hidden />
       <span className="plate__rivet plate__rivet--bl" aria-hidden /><span className="plate__rivet plate__rivet--br" aria-hidden />
-      <div className="plate__band"><span>Tu depósito</span><span className="plate__band-sub">{depotProducts(depot).replace('rack', 'Rack')}</span></div>
+      <div className="plate__band"><span>Tu depósito</span><span className="plate__band-sub">{depotProducts(depot).replace(/^./, (c) => c.toUpperCase())}</span></div>
       <div className="plate__grid">
-        <div className="plate__figure"><span className="plate__figure-value">{fmt(depot.positions)}</span><span className="plate__figure-label">Posiciones</span></div>
-        <div className="plate__figure"><span className="plate__figure-value">{fmt(depot.layout.rows)}</span><span className="plate__figure-label">Filas de rack</span></div>
+        {placeRows(depot.racks, 'Posiciones').map(([k, n]) => <div key={k} className="plate__figure"><span className="plate__figure-value">{fmt(n)}</span><span className="plate__figure-label">{k}</span></div>)}
+        <div className="plate__figure"><span className="plate__figure-value">{fmt(depot.layout.rows)}</span><span className="plate__figure-label">{rowsTitle(depot.racks)}</span></div>
         <div className="plate__figure"><span className="plate__figure-value">{fmt(depot.layout.modules)}</span><span className="plate__figure-label">Módulos</span></div>
-        <div className="plate__figure"><span className="plate__figure-value">{fmt(s.beamLevels)}</span><span className="plate__figure-label">{s.driveIn ? (s.config.floorStorage ? 'Niveles + piso' : 'Niveles') : s.config.floorStorage ? 'Vigas + piso' : 'Vigas'}</span></div>
+        {placeRows(depot.racks).length < 2 && <div className="plate__figure"><span className="plate__figure-value">{fmt(s.beamLevels)}</span><span className="plate__figure-label">{s.shelving ? 'Estantes por módulo' : s.driveIn ? (s.config.floorStorage ? 'Niveles + piso' : 'Niveles') : s.config.floorStorage ? 'Vigas + piso' : 'Vigas'}</span></div>}
       </div>
       <dl className="plate__rows">
         <div className="plate__row"><dt>Superficie</dt><dd>{fmt(Math.round(area))} m²</dd></div>
-        <div className="plate__row"><dt>Rack</dt><dd>{metrosNum(s.config.width)} × {metrosNum(s.config.depth)} × {metros(s.config.height)}</dd></div>
-        <div className="plate__row"><dt>Carga por pallet</dt><dd>{low === high ? kg(low) : `${fmt(low)} a ${kg(high)}`}</dd></div>
+        <div className="plate__row"><dt>{s.shelving ? 'Estantería' : 'Rack'}</dt><dd>{metrosNum(s.config.width)} × {metrosNum(s.config.depth)} × {metros(s.config.height)}</dd></div>
+        <div className="plate__row"><dt>Carga por {!hasShelves ? 'pallet' : depot.racks.every((r) => r.structure.shelving) ? 'estante' : 'pallet o estante'}</dt><dd>{low === high ? kg(low) : `${fmt(low)} a ${kg(high)}`}</dd></div>
         <div className="plate__row plate__row--strong"><dt>Capacidad total estimada</dt><dd>{kg(depot.capacity)}</dd></div>
       </dl>
-      <div className="plate__foot">{s.upright.name} · {s.beam.name} · Pallet {s.pallet.name}</div>
+      <div className="plate__foot">{s.shelving ? s.beam.name : `${s.upright.name} · ${s.beam.name} · Pallet ${s.pallet.name}`}</div>
     </div>
   )
 }

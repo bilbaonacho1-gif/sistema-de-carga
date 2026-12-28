@@ -6,6 +6,7 @@ import { middleAt, withDepth } from '../rack/triple'
 import { activeModuleId, configFor, defaultModuleId, moduleList, specOf } from '../rack/modules'
 import { calculateRackStructure, sanitizeConfiguration } from '../rack/calculateRackStructure'
 import { backToBackGapOf } from '../rack/connectors'
+import { shelfAisle } from '../rack/shelving'
 import type { ComponentCounts, MaterialLine, RackConfiguration, RackSection, RackStructure, RowEnd } from '../rack/types'
 import { planArea } from './geometry'
 import { spacerQty, wallBehind, wallTieEnds, wallTieFrames, wallTieQty, type WallHit } from './wallTies'
@@ -77,19 +78,19 @@ export function moduleSize(config: RackConfiguration): { size: RackModuleSize; s
   const list = moduleList(config)
   const types = list.length > 1 || config.moduleTypes?.length ? Object.fromEntries(list.map((m) => {
     // cada módulo con su pallet: cuántos entran y de qué medida (para dibujarlos en el plano)
-    const of = (cc: RackConfiguration, s: RackStructure) => ({ width: cc.width, depth: cc.depth, ...(cc.triple ? { mid: middleAt(cc) / cc.depth } : {}), ...laneOf(s), upright: s.upright.faceWidth, name: m.name, pallets: cc.loadKind === 'manual' ? 0 : s.palletsAcross, palletFront: s.pallet.front, palletDeep: s.pallet.deep, slats: slatsOf(s) })
+    const of = (cc: RackConfiguration, s: RackStructure) => ({ width: cc.width, depth: cc.depth, ...(cc.triple ? { mid: middleAt(cc) / cc.depth } : {}), ...laneOf(s), upright: s.upright.faceWidth, backToBackGap: backToBackGapOf(s.accessories), name: m.name, pallets: cc.loadKind === 'manual' ? 0 : s.palletsAcross, palletFront: s.pallet.front, palletDeep: s.pallet.deep, slats: slatsOf(s) })
     if (m.id === activeModuleId(config)) return [m.id, of(c, sample)]
     const mc = sanitizeConfiguration({ ...configFor(config, m.id), sections: [], layout: c.layout })
     return [m.id, of(mc, calculateRackStructure({ ...mc, positions: 1 }))]
   })) : undefined
-  return { sample, size: { width: c.width, depth: c.depth, ...(c.triple ? { mid: middleAt(c) / c.depth } : {}), ...laneOf(sample), upright: sample.upright.faceWidth, backToBackGap: backToBackGapOf(c.accessories),
+  return { sample, size: { width: c.width, depth: c.depth, ...(c.triple ? { mid: middleAt(c) / c.depth } : {}), ...laneOf(sample), upright: sample.upright.faceWidth, backToBackGap: backToBackGapOf(sample.accessories),
     uprightWidths: Object.fromEntries(profilesOf(c).uprights.map((u) => [u.id, u.faceWidth])),
     ...(types ? { types, defaultType: defaultModuleId(config) } : {}),
     pallets: c.loadKind === 'manual' ? 0 : sample.palletsAcross, palletFront: sample.pallet.front, palletDeep: sample.pallet.deep, slats: slatsOf(sample) } }
 }
 
-/** Lo que hace falta de un penetrable para ubicarlo y dibujarlo en el plano. */
-const laneOf = (s: RackStructure) => (s.driveIn ? { lane: { deep: s.driveIn.deep, through: s.driveIn.through, porticos: s.driveIn.porticos } } : {})
+/** Lo que hace falta de un penetrable o de una estantería para ubicarlos y dibujarlos en el plano. */
+const laneOf = (s: RackStructure) => (s.shelving ? { aisle: shelfAisle(s.shelving) } : s.driveIn ? { lane: { deep: s.driveIn.deep, through: s.driveIn.through, porticos: s.driveIn.porticos } } : {})
 
 /** Las tablillas del piso de arriba de un módulo (lo que se ve en el plano, mirando de arriba). */
 const slatsOf = (s: RackStructure) => topSlats(s.accessories, s.modules[0]?.levels.filter((l) => l.hasBeam).length ?? 0)
@@ -250,11 +251,33 @@ export function buildDepot(plan: Plan, config: RackConfiguration, options: Layou
 
 const n = (v: number) => v.toLocaleString('es-AR')
 
-/** Qué productos hay puestos: "rack selectivo", "rack penetrable" o "rack selectivo y penetrable". */
+/** Qué productos hay puestos: "rack selectivo", "rack selectivo y penetrable", "rack selectivo y estantería"… */
 export function depotProducts(depot: Pick<Depot, 'racks' | 'sample'>): string {
   const list = depot.racks.length ? depot.racks.map((r) => r.structure) : [depot.sample]
-  const lane = list.some((s) => s.driveIn), sel = list.some((s) => !s.driveIn)
-  return `rack ${[...(sel ? ['selectivo'] : []), ...(lane ? ['penetrable'] : [])].join(' y ')}`
+  const lane = list.some((s) => s.driveIn), sel = list.some((s) => !s.driveIn && !s.shelving), shelf = list.some((s) => s.shelving)
+  const racks = [...(sel ? ['selectivo'] : []), ...(lane ? ['penetrable'] : [])].join(' y ')
+  return [...(racks ? [`rack ${racks}`] : []), ...(shelf ? ['estantería'] : [])].join(' y ')
+}
+
+/** Cuánto entra: posiciones de pallet, estantes de estantería, o las dos cosas. */
+export function placeCounts(racks: Pick<PlacedRack, 'structure'>[]): { pallets: number; shelves: number } {
+  let pallets = 0, shelves = 0
+  for (const r of racks) if (r.structure.shelving) shelves += r.structure.positionsAvailable; else pallets += r.structure.positionsAvailable
+  return { pallets, shelves }
+}
+/** Lo mismo en renglones («Posiciones de pallet», «Estantes»), sólo con lo que hay. */
+export function placeRows(racks: Pick<PlacedRack, 'structure'>[], pallets = 'Posiciones de pallet'): [string, number][] {
+  const c = placeCounts(racks)
+  return [...(c.pallets || !c.shelves ? [[pallets, c.pallets] as [string, number]] : []), ...(c.shelves ? [['Estantes', c.shelves] as [string, number]] : [])]
+}
+/** «Filas de rack», «Filas de estanterías» o, con de todo, «Filas». */
+export function rowsTitle(racks: Pick<PlacedRack, 'structure'>[]): string {
+  const shelf = racks.filter((r) => r.structure.shelving).length
+  return !shelf ? 'Filas de rack' : shelf === racks.length ? 'Filas de estanterías' : 'Filas'
+}
+function depotPlaces(depot: Pick<Depot, 'racks'>): string {
+  const { pallets, shelves } = placeCounts(depot.racks)
+  return [...(pallets || !shelves ? [`${n(pallets)} posiciones de pallet`] : []), ...(shelves ? [`${n(shelves)} estantes de estantería`] : [])].join(' · ')
 }
 
 /** Texto del depósito completo para el pedido de presupuesto. */
@@ -269,10 +292,10 @@ export function depotSummaryText(plan: Plan, depot: Depot, options: LayoutOption
     `${n(depot.layout.rows)} filas de ${depotProducts(depot)}${options.backToBack ? ' (dobles espalda con espalda)' : ''} · ${n(depot.layout.modules)} módulos (${n(Math.min(depot.layout.rows, depot.layout.modules))} iniciales + ${n(Math.max(0, depot.layout.modules - depot.layout.rows))} adicionales)`,
     depot.manual ? 'Racks ubicados a mano sobre el plano' : `Pasillos de ${metros(options.aisle)} · filas ${options.orientation === 'x' ? 'a lo largo' : 'a lo ancho'} del depósito`,
     ...(Object.keys(depot.issues).length ? [`ATENCIÓN: ${n(Object.keys(depot.issues).length)} racks con interferencias (se pisan, chocan con columnas o quedan fuera)`] : []),
-    `${n(depot.positions)} posiciones de pallet · capacidad estimada ${n(depot.capacity)} kg`,
+    `${depotPlaces(depot)} · capacidad estimada ${n(depot.capacity)} kg`,
     '',
-    'RACK',
-    `Largo de viga ${metros(c.width)} · profundidad ${metros(c.depth)} · altura ${metros(c.height)} · ${n(c.levels)} niveles`,
+    s.shelving ? 'ESTANTERÍA' : 'RACK',
+    `${s.shelving ? 'Frente' : 'Largo de viga'} ${metros(c.width)} · profundidad ${metros(c.depth)} · altura ${metros(c.height)} · ${n(c.levels)} ${s.shelving ? 'estantes' : 'niveles'}`,
     `${c.loadKind === 'manual' ? `Carga manual · ${n(c.palletWeight)} kg por estante` : `Pallet ${s.pallet.name} · ${n(c.palletWeight)} kg`} · ${s.upright.name} · ${s.beam.name}`,
     '',
     'LISTA DE MATERIALES (todo el depósito)',

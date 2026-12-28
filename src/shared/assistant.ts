@@ -12,6 +12,7 @@ import type { Plan, SymbolKind } from './plan/types'
 import { BEAM_PROFILES, CAJON_HEIGHTS, DESIGN_RULES, OBJECT_COLORS } from './rack/technicalSpecs'
 import type { AccessoryConfig, FrameParts, RackConfiguration } from './rack/types'
 import { deckName } from './rack/levelAccessories'
+import { SHELVING } from './rack/shelving'
 import { depthLimits } from './rack/triple'
 import { metros } from './units'
 
@@ -177,7 +178,7 @@ export function parseOrder(text: string): Order {
   const roof = first(t, [`techo\\s*(?:de|a|en)?\\s*${NUM}`, `${NUM}${UNIT}\\s*de\\s*techo`])
   if (roof) o.wallHeight = Math.min(30_000, Math.max(2500, mm(roof)))
 
-  const levels = first(t, ['(\\d+)\\s*niveles', 'niveles?\\s*(\\d+)'])
+  const levels = first(t, ['(\\d+)\\s*(?:niveles|estantes)', 'niveles?\\s*(\\d+)'])
   if (levels) o.levels = clamp(parseInt(levels, 10), L.levels)
 
   const height = first(t, [
@@ -187,7 +188,7 @@ export function parseOrder(text: string): Order {
   if (height) o.height = clamp(mm(height), L.height)
 
   const width = first(t, [`(?:vigas?|largo de viga|modulos?)\\s*(?:de\\s*)?${NUM}`, `${NUM}${UNIT}\\s*de\\s*viga`])
-  if (width) o.width = clamp(mm(width), L.width)
+  if (width) o.width = clamp(mm(width), { min: SHELVING.width.min, max: L.width.max })
 
   const depth = first(t, [`(?:profundidad|fondo)\\s*(?:de\\s*)?${NUM}`, `${NUM}${UNIT}\\s*de\\s*(?:fondo|profundidad)`])
   // con tres columnas el fondo es el total de los dos tramos: el tope es otro
@@ -447,8 +448,10 @@ export const FAQS: Faq[] = [
     steps: ['Un rack se pone rojo cuando está mal ubicado: pisa una zona libre o un pasillo, choca con una columna o un tabique, se pisa con otro rack o queda fuera del depósito.', 'En 3D, arriba de cada rack rojo hay un cartel con el motivo.', 'Se arregla moviendo el rack, o cambiando la zona si la marcaste de más.', 'Pedime "Revisar mi depósito" y te los muestro uno por uno.'] },
   { id: 'zonas', q: '¿Cómo marco dónde van los racks, los pasillos y las zonas libres?', keys: ['zona', 'pasillo', 'marcar', 'marco', 'libre', 'oficina', 'donde van'],
     steps: ['Zona de racks (azul) y Pasillo (amarillo): paso 4 (Distribución), panel "Dónde van los racks". Elegís la herramienta y arrastrás un rectángulo en el plano.', 'Zona libre (roja, donde NO van racks): panel "Herramientas", botón "Zona libre", y clic en el plano.', 'Si no marcás ninguna zona de racks, se usa todo el depósito.'] },
-  { id: 'zona-productos', q: '¿Cómo combino varios productos en una zona?', keys: ['combinar', 'combino', 'productos en', 'que va en la zona', 'estanteria', 'varios productos', 'varios modulos'],
-    steps: ['En el paso Distribución marcá la zona de racks y tocá su nombre (en la lista o en el plano).', 'En "¿Qué va en esta zona?" tildá uno o varios: tus módulos de rack selectivo, los de penetrable o estanterías.', 'Con más de uno, elegís cuánto ocupa cada uno (%) y si van uno al lado del otro o uno arriba del otro. Queda un pasillo entre medio.', 'Si los racks se llenan solos, cambia al instante. Si los armás vos, tocá "Llenar esta zona: ver opciones" y elegí una: los racks de afuera no se tocan.', 'Las estanterías (con candado) todavía no se arman: por ahora queda el lugar reservado y marcado en el plano y en el 3D.'] },
+  { id: 'zona-productos', q: '¿Cómo combino varios productos en una zona?', keys: ['combinar', 'combino', 'productos en', 'que va en la zona', 'varios productos', 'varios modulos'],
+    steps: ['En el paso Distribución marcá la zona de racks y tocá su nombre (en la lista o en el plano).', 'En "¿Qué va en esta zona?" tildá uno o varios: tus módulos de rack selectivo, los de penetrable o estanterías.', 'Con más de uno, elegís cuánto ocupa cada uno (%) y si van uno al lado del otro o uno arriba del otro. Queda un pasillo entre medio.', 'Si los racks se llenan solos, cambia al instante. Si los armás vos, tocá "Llenar esta zona: ver opciones" y elegí una: los racks de afuera no se tocan.', 'Cada producto usa su pasillo: los racks, el del autoelevador; las estanterías, uno angosto para pasar caminando.'] },
+  { id: 'estanteria', q: '¿Cómo armo una estantería?', keys: ['estanteria', 'estanterias', 'estante', 'estantes', 'picking', 'repuestos', 'carga manual', 'carga a mano', 'gondola'],
+    steps: ['En el paso 2 (Productos) tocá "Estanterías". Si ya tenés racks puestos, se crea un módulo nuevo y los que están no cambian.', 'Elegí el fondo (0,30, 0,42, 0,60 o 0,90 m), los kilos por estante, el alto y la cantidad de estantes. El estante de la tabla se elige solo.', 'Los costados y la parte de atrás pueden ir con cruz, con chapa o abiertos.', 'Para subir o bajar un estante, arrastralo en el 3D o escribí su altura en "Altura de cada estante".', 'En Distribución se pone, se mueve, se copia, se llena sola y se combina con racks en una zona.'] },
   { id: 'penetrable', q: '¿Cómo armo un rack penetrable?', keys: ['penetrable', 'penetrables', 'drive in', 'drive-in', 'calle', 'calles', 'lifo', 'fifo', 'mensula', 'mensulas', 'riel', 'rieles', 'pallets de fondo'],
     steps: ['En el paso 2 (Productos) tocá "Rack penetrable". Si ya tenés racks puestos, se crea un módulo nuevo y los que están no cambian.', 'Elegí cuántos pallets van al fondo de la calle, una entrada (sale primero el último que entró) o dos (se carga por un lado y se saca por el otro), el ancho de la calle y los niveles.', 'Cada módulo es una calle. El fondo del rack sale solo de los pallets que entran.', 'En Distribución se pone, se mueve, se copia y se llena solo como cualquier rack. Con una entrada, la boca de la calle queda para el lado del pasillo: con "Entrada del otro lado" la das vuelta.'] },
   { id: 'texturas', q: '¿Cómo cambio el color o la textura de las paredes y el piso?', keys: ['textura', 'color de la pared', 'color de las paredes', 'color del piso', 'piso', 'pared', 'paredes', 'ladrillo', 'subir imagen', 'foto de fondo', 'hormigon', 'chapa'],
@@ -535,6 +538,9 @@ export function suggestions(plan: Plan, config: RackConfiguration, layout: Layou
   const out: Suggestion[] = []
   if (plan.outline.points.length < 3) return [{ text: 'Todavía no hay depósito. Creá uno en el paso 1 o escribime, por ejemplo, "depósito de 30 por 20".' }]
   const racks = depot.layout.placements.length
+  // las estanterías se cuentan por estante y no llevan lo de los racks (protectores, defensas, carteles de carga)
+  const shelves = depot.racks.filter((r) => r.structure.shelving).length, onlyShelves = shelves > 0 && shelves === depot.racks.length
+  const places = onlyShelves ? 'estantes' : shelves ? 'lugares' : 'posiciones'
 
   if (!racks) out.push({ text: 'Todavía no hay racks en el depósito. Los puedo acomodar solos para ver cuántos entran.', label: 'Llenarlo solo', action: { kind: 'fill' } })
 
@@ -543,23 +549,23 @@ export function suggestions(plan: Plan, config: RackConfiguration, layout: Layou
   const tryLayout = (patch: Partial<LayoutOptions>) => buildDepot(auto, config, { ...layout, ...patch }).positions
   if (racks && !depot.manual) {
     const turned = tryLayout({ orientation: layout.orientation === 'x' ? 'y' : 'x' })
-    if (turned > depot.positions) out.push({ text: `Girando las filas entran ${n(turned - depot.positions)} posiciones más (${n(turned)} en total).`, label: 'Girar las filas', action: { kind: 'layout', patch: { orientation: layout.orientation === 'x' ? 'y' : 'x' } } })
+    if (turned > depot.positions) out.push({ text: `Girando las filas entran ${n(turned - depot.positions)} ${places} más (${n(turned)} en total).`, label: 'Girar las filas', action: { kind: 'layout', patch: { orientation: layout.orientation === 'x' ? 'y' : 'x' } } })
     if (!layout.backToBack) {
       const pair = tryLayout({ backToBack: true })
-      if (pair > depot.positions) out.push({ text: `Con filas dobles (espalda con espalda) entran ${n(pair - depot.positions)} posiciones más.`, label: 'Poner filas dobles', action: { kind: 'layout', patch: { backToBack: true } } })
+      if (pair > depot.positions) out.push({ text: `Con filas dobles (espalda con espalda) entran ${n(pair - depot.positions)} ${places} más.`, label: 'Poner filas dobles', action: { kind: 'layout', patch: { backToBack: true } } })
     }
-    if (layout.aisle > 3200) {
+    if (layout.aisle > 3200 && !onlyShelves) {
       const tight = tryLayout({ aisle: 3000 })
-      if (tight > depot.positions) out.push({ text: `Los pasillos son de ${metros(layout.aisle)}. Con 3 m (lo habitual) entran ${n(tight - depot.positions)} posiciones más.`, label: 'Pasillos de 3 m', action: { kind: 'layout', patch: { aisle: 3000 } } })
+      if (tight > depot.positions) out.push({ text: `Los pasillos son de ${metros(layout.aisle)}. Con 3 m (lo habitual) entran ${n(tight - depot.positions)} ${places} más.`, label: 'Pasillos de 3 m', action: { kind: 'layout', patch: { aisle: 3000 } } })
     }
   } else if (racks) {
     const best = Math.max(tryLayout({}), tryLayout({ orientation: layout.orientation === 'x' ? 'y' : 'x' }))
-    if (best > depot.positions * 1.1) out.push({ text: `Armándolo a mano tenés ${n(depot.positions)} posiciones. Si lo acomoda el sistema entran hasta ${n(best)}. Podés probarlo en el paso 4 con "Se llena solo" (Ctrl+Z vuelve atrás).` })
+    if (best > depot.positions * 1.1) out.push({ text: `Armándolo a mano tenés ${n(depot.positions)} ${places}. Si lo acomoda el sistema entran hasta ${n(best)}. Podés probarlo en el paso 4 con "Se llena solo" (Ctrl+Z vuelve atrás).` })
   }
 
   // lugar que sobra para arriba
   const room = plan.wallHeight - ROOF_CLEARANCE - config.height
-  if (racks && room >= 1500 && config.levels < L.levels.max && config.height < L.height.max) {
+  if (racks && !config.shelving && room >= 1500 && config.levels < L.levels.max && config.height < L.height.max) {
     const height = Math.min(L.height.max, Math.floor((plan.wallHeight - ROOF_CLEARANCE) / 100) * 100)
     out.push({
       text: `El techo está a ${metros(plan.wallHeight)} y los racks miden ${metros(config.height)}: sobran ${metros(room)}. Subiéndolos a ${metros(height)} entra un nivel más.`,
@@ -568,6 +574,7 @@ export function suggestions(plan: Plan, config: RackConfiguration, layout: Layou
   }
 
   const a = depot.sample.accessories
+  if (depot.sample.shelving) return out
   if (racks && a.protectors === 'none') out.push({ text: 'Los racks no tienen protectores de columna. Donde circulan autoelevadores conviene ponerlos, al menos en los extremos.', label: 'Poner protectores en los extremos', action: { kind: 'accessories', patch: { protectors: 'ends' } } })
   if (racks && !a.capacitySigns) out.push({ text: 'Faltan los carteles de capacidad: dicen cuánto peso aguanta cada nivel.', label: 'Agregar carteles de capacidad', action: { kind: 'accessories', patch: { capacitySigns: true } } })
   if (racks && !a.guardrails && depot.layout.rows >= 4) out.push({ text: 'Las cabeceras de las filas no tienen defensas. Son las que más golpes reciben.', label: 'Agregar defensas de cabecera', action: { kind: 'accessories', patch: { guardrails: true } } })

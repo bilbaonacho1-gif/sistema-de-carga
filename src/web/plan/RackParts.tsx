@@ -2,7 +2,7 @@
  * PIEZAS DE UN RACK. En el 3D, con el rack visto solo, se toca una viga o una columna y acá se
  * cambia SÓLO esa pieza (marcada en amarillo en los dos lados):
  *  - una viga: su altura (sólo esa viga), y el largo y el perfil de las vigas de su módulo (el
- *    hueco entre dos parantes: las vigas de un mismo hueco miden lo mismo);
+ *    hueco entre dos columnas: las vigas de un mismo hueco miden lo mismo);
  *  - una columna: su alto (nunca más bajo que las vigas que sostiene).
  * Más abajo, plegado, lo que vale para todo el rack (largo, perfiles, alturas, alto y fondo).
  */
@@ -13,10 +13,11 @@ import { placementStructure } from '../../shared/plan/depot'
 import { wallTieStatus } from '../../shared/plan/wallTies'
 import { dropBraces } from '../../shared/plan/edit'
 import { freezeRacks, guarded, mapRacks, moduleTypeAt, rackSelection, removeRackModule, setModuleType, typeOf } from '../../shared/plan/racks'
-import { moduleColor, moduleList } from '../../shared/rack/modules'
+import { levelWord, moduleColor, moduleList } from '../../shared/rack/modules'
 import { isColumnEnd, isRackEnd, isWallEnd, type BraceFarEnd, type ModulePieces, type RackPlacement } from '../../shared/plan/types'
 import { profilesOf } from '../../shared/rack/profiles'
 import { DESIGN_RULES } from '../../shared/rack/technicalSpecs'
+import { levelMoves, SHELVING } from '../../shared/rack/shelving'
 import { BRACE, braceLayout } from '../../shared/rack/bracingPlan'
 import type { FrameParts, LevelLayout, RackConfiguration, RackStructure } from '../../shared/rack/types'
 import { metros } from '../../shared/units'
@@ -29,13 +30,12 @@ import { BeamSelect } from '../pages/designer/BeamOptions'
 
 const L = DESIGN_RULES.limits
 const OWN: (keyof RackPlacement)[] = ['beamLength', 'frameDepth', 'beamElevations', 'uprightId', 'beamId', 'height', 'mods', 'frameHeights', 'frameParts']
-const GAP = 200
 
 /** Alturas de viga con una cambiada: sin pasar el tope de la columna y sin pisar a las vecinas. */
-function withBeamAt(elevs: number[], i: number, v: number, height: number): number[] {
+function withBeamAt(elevs: number[], i: number, v: number, height: number, shelving?: unknown): number[] {
   const arr = [...elevs]
-  const top = height - DESIGN_RULES.topMargin
-  arr[i] = Math.max(DESIGN_RULES.holePitch + i * GAP, Math.min(v, top - (arr.length - 1 - i) * GAP))
+  const { gap: GAP, min, top } = levelMoves(shelving, height)
+  arr[i] = Math.max(min + i * GAP, Math.min(v, top - (arr.length - 1 - i) * GAP))
   for (let k = i + 1; k < arr.length; k++) arr[k] = Math.max(arr[k], arr[k - 1] + GAP)
   for (let k = i - 1; k >= 0; k--) arr[k] = Math.min(arr[k], arr[k + 1] - GAP)
   return arr
@@ -51,7 +51,8 @@ function cleanMods(mods: Record<number, ModulePieces>): Record<number, ModulePie
   return Object.keys(out).length ? out : undefined
 }
 
-const freeHint = (lv: LevelLayout | undefined) => !lv || !Number.isFinite(lv.clearHeight) ? undefined
+const freeHint = (lv: LevelLayout | undefined, shelving?: unknown) => !lv || !Number.isFinite(lv.clearHeight) ? undefined
+  : shelving ? `Libre hasta el de arriba: ${metros(lv.clearHeight)}`
   : lv.loadHeight < DESIGN_RULES.minLoadHeight ? `⚠ Libre hasta la de arriba: ${metros(lv.clearHeight)}: no entra un pallet`
   : `Libre hasta la de arriba: ${metros(lv.clearHeight)}`
 
@@ -68,7 +69,7 @@ export function removePickedPiece(piece: RackPiece, rackLayer: PlanRackLayer, s:
   if (piece.plane >= 0) {
     const mod = s.rows[0]?.modules.find((x) => x.key === piece.module)
     const elevs = mod?.levels.filter((l) => l.hasBeam).map((l) => l.elevation) ?? []
-    if (elevs.length <= 1) return false
+    if (elevs.length <= (s.shelving ? SHELVING.levels.min : 1)) return false
     const mods = cleanMods({ ...r.mods, [piece.module]: { ...r.mods?.[piece.module], beamElevations: elevs.filter((_, k) => k !== piece.plane) } })
     st.commit(() => mapRacks(base, [r.id], (q) => ({ ...q, mods })))
     st.setPiece({ ...piece, plane: -1 })
@@ -142,9 +143,11 @@ export function RackParts({ r, rackLayer, config, project = config }: { r: RackP
   const kinds = moduleList(project)
   const size = rackLayer.size
   // penetrable: sus "vigas" son niveles de riel, y el fondo sale de los pallets
-  const lane = config.driveIn, Viga = lane ? 'Nivel' : 'Viga'
+  const shelf = config.shelving, lane = config.driveIn, w = levelWord(config), mv = levelMoves(shelf, config.height), least = shelf ? SHELVING.levels.min : 1
+  const long = shelf ? SHELVING.width : L.width, tall = shelf ? SHELVING.height : L.height, deepLimits = shelf ? SHELVING.depth : depthLimits(config.triple)
   // sólo se mezclan los que pueden compartir pórticos: selectivos entre sí, o penetrables del mismo fondo
-  const mixable = kinds.filter((k) => JSON.stringify(size.types?.[k.id]?.lane ?? null) === JSON.stringify(size.types?.[typeOf(r, size) ?? '']?.lane ?? null))
+  const family = (id: string) => JSON.stringify([size.types?.[id]?.lane ?? null, size.types?.[id]?.aisle ?? null])
+  const mixable = kinds.filter((k) => family(k.id) === family(typeOf(r, size) ?? ''))
   const kindAt = (m: number) => moduleTypeAt(r, m, size) ?? kinds[0].id
   const mine = piece?.rack === r.id ? piece : null
   const all = profilesOf(config)
@@ -216,15 +219,15 @@ export function RackParts({ r, rackLayer, config, project = config }: { r: RackP
               <p className="muted small">Comparte los pórticos con los módulos de al lado (no se duplican). El fondo y la columna son los de la fila.</p>
             </div>
           )}
-          <p className="rack-part__sub">{lane ? 'Sus niveles' : 'Sus vigas'}, de abajo hacia arriba</p>
+          <p className="rack-part__sub">Sus {w.many}, de abajo hacia arriba</p>
           {mbeams.map((b, i) => (
             <div key={b.index} className={`rack-part__row rack-part__beam${mine.plane === i ? ' is-picked' : ''}`}
               onFocusCapture={() => { if (mine.plane !== i) setPiece({ rack: r.id, kind: 'beam', module: m, plane: i }) }}>
-              <NumberStepper label={`${Viga} ${i + 1}${i === mbeams.length - 1 ? (lane ? ' (el de arriba)' : ' (la de arriba)') : ''}`} meters value={b.elevation} min={75} max={mod.height} step={75} typedStep={75}
-                onChange={(v) => setMod(m, { beamElevations: withBeamAt(elevs, i, v, mod.height) })} hint={freeHint(mod.levels[b.index])} />
+              <NumberStepper label={`${w.One} ${i + 1}${i === mbeams.length - 1 ? ` (${w.el} de arriba)` : ''}`} meters value={b.elevation} min={mv.min} max={mod.height} step={mv.step} typedStep={mv.step}
+                onChange={(v) => setMod(m, { beamElevations: withBeamAt(elevs, i, v, mod.height, shelf) })} hint={freeHint(mod.levels[b.index], shelf)} />
               {/* sacar sólo esta viga (por ejemplo, la de abajo para que pase el autoelevador) */}
-              <button type="button" className="rack-part__x" disabled={mbeams.length <= 1} aria-label={lane ? `Sacar el nivel ${i + 1} de esta calle` : `Sacar la viga ${i + 1} de este módulo`}
-                title={mbeams.length <= 1 ? lane ? 'Es el último nivel de esta calle' : 'Es la última viga de este módulo: para dejar el hueco entero, partí el rack' : lane ? 'Sacar este nivel (y sus pallets)' : 'Sacar esta viga (y los pallets que apoyan en ella)'}
+              <button type="button" className="rack-part__x" disabled={mbeams.length <= least} aria-label={lane ? `Sacar el nivel ${i + 1} de esta calle` : `Sacar ${w.el} ${w.one} ${i + 1} de este módulo`}
+                title={mbeams.length <= least ? shelf ? `Lleva por lo menos ${least} estantes` : lane ? 'Es el último nivel de esta calle' : 'Es la última viga de este módulo: para dejar el hueco entero, partí el rack' : shelf ? 'Sacar este estante' : lane ? 'Sacar este nivel (y sus pallets)' : 'Sacar esta viga (y los pallets que apoyan en ella)'}
                 onClick={() => { setMod(m, { beamElevations: elevs.filter((_, k) => k !== i) }); setPiece({ rack: r.id, kind: 'beam', module: m, plane: -1 }) }}>
                 <Trash2 size={15} aria-hidden />
               </button>
@@ -234,10 +237,10 @@ export function RackParts({ r, rackLayer, config, project = config }: { r: RackP
             <Switch label="Paso libre abajo" checked={!!o?.noFloor} onChange={(v) => setMod(m, { noFloor: v || undefined })}
               hint="Sin pallets en el piso de este módulo, para que pase el autoelevador." />
           )}
-          <NumberStepper label={lane ? 'Ancho de esta calle' : 'Largo de las vigas de este módulo'} meters value={mod.width} min={L.width.min} max={L.width.max} step={100} typedStep={10}
+          <NumberStepper label={shelf ? 'Frente de este módulo' : lane ? 'Ancho de esta calle' : 'Largo de las vigas de este módulo'} meters value={mod.width} min={long.min} max={long.max} step={100} typedStep={10}
             onChange={(v) => setMod(m, { width: v === baseWidth ? undefined : v })}
             hint={o?.width ? 'Propio de este módulo' : o?.type ? `El de su módulo (${metros(baseWidth)})` : `Como el resto (${metros(width)})`} />
-          {!lane && <Field label="Perfil de las vigas de este módulo" hint={o?.beamId ? 'Propio de este módulo' : `Como el resto · ahora ${mod.beam.name}`}>{(id) => (
+          {!lane && !shelf && <Field label="Perfil de las vigas de este módulo" hint={o?.beamId ? 'Propio de este módulo' : `Como el resto · ahora ${mod.beam.name}`}>{(id) => (
             <BeamSelect id={id} value={o?.beamId ?? ''} onChange={(v) => setMod(m, { beamId: v || undefined })} beams={all.beams} text={(b) => b.name}>
               <option value="">Como el resto</option>
             </BeamSelect>
@@ -292,7 +295,7 @@ export function RackParts({ r, rackLayer, config, project = config }: { r: RackP
     <div className="rack-parts">
       <h3 className="rack-list__t">Piezas de este rack</h3>
       {inIso
-        ? !pickedCard && <p className="muted small">Tocá una viga o una columna en el 3D: se marca en amarillo y acá cambiás sólo esa pieza. Con Suprimir se saca sólo lo elegido (la viga o el módulo), no el rack entero.</p>
+        ? !pickedCard && <p className="muted small">Tocá {shelf ? 'un estante' : lane ? 'un riel o una columna' : 'una viga o una columna'} en el 3D: se marca en amarillo y acá cambiás sólo esa pieza. Con Suprimir se saca sólo lo elegido ({w.el} {w.one} o el módulo), no {shelf ? 'la fila entera' : 'el rack entero'}.</p>
         : <button type="button" className="vp-btn rack-parts__go" onClick={() => { setIsolate([r.id]); setView3d(true) }}>
             <Focus size={14} aria-hidden /> Verlo solo en 3D y tocar sus piezas
           </button>}
@@ -310,7 +313,7 @@ export function RackParts({ r, rackLayer, config, project = config }: { r: RackP
         })}
       </div>
       {/* elegir un pórtico (dos columnas con sus bases y sus riendas) */}
-      <div className="mod-chips" role="group" aria-label="Pórticos de este rack">
+      {!shelf && <div className="mod-chips" role="group" aria-label="Pórticos de este rack">
         <span>Pórtico</span>
         {Array.from({ length: r.modules + 1 }, (_, f) => {
           const on = mine?.kind === 'upright' && mine.frame === f
@@ -321,49 +324,49 @@ export function RackParts({ r, rackLayer, config, project = config }: { r: RackP
               onClick={() => setPiece(on ? null : { rack: r.id, kind: 'upright', frame: f })}>{f + 1}</button>
           )
         })}
-      </div>
-      {!pickedCard && <p className="muted small">Elegí un módulo para cambiarle o sacarle {lane ? 'niveles' : 'vigas'}{mixable.length > 1 ? ', o para armarlo con otro módulo del proyecto (A, B, C…)' : ''}, o un pórtico para cambiarle las riendas o las bases.</p>}
+      </div>}
+      {!pickedCard && <p className="muted small">Elegí un módulo para cambiarle o sacarle {w.many}{mixable.length > 1 ? ', o para armarlo con otro módulo del proyecto (A, B, C…)' : ''}{shelf ? '' : ', o un pórtico para cambiarle las riendas o las bases'}.</p>}
       {pickedCard}
       {note && <p className="rack-editor__issue"><AlertTriangle size={14} aria-hidden /> {note}</p>}
       {changed > 0 && <p className="muted small">{changed === 1 ? 'Una pieza tiene' : `${changed} piezas tienen`} medidas propias.</p>}
 
       <details className="plan-more rack-parts__all">
-        <summary>Todo este rack</summary>
+        <summary>{shelf ? 'Toda esta estantería' : 'Todo este rack'}</summary>
         <section className="rack-part" aria-label="Vigas de todo el rack">
-          <h4>{lane ? 'Calles y niveles (todos)' : 'Vigas (todas)'}</h4>
-          <NumberStepper label={lane ? 'Ancho de calle' : 'Largo de viga'} meters value={width} min={L.width.min} max={L.width.max} step={100} typedStep={10}
+          <h4>{shelf ? 'Estantes (todos)' : lane ? 'Calles y niveles (todos)' : 'Vigas (todas)'}</h4>
+          <NumberStepper label={shelf ? 'Frente del estante' : lane ? 'Ancho de calle' : 'Largo de viga'} meters value={width} min={long.min} max={long.max} step={100} typedStep={10}
             onChange={(v) => set({ beamLength: v === config.width ? undefined : v })}
             hint={r.beamLength === undefined ? `Como el resto del depósito (${metros(config.width)})` : `Propio · el depósito tiene ${metros(config.width)}`} />
-          {!lane && <Field label="Perfil de viga" hint={profileHint(r.beamId, s.beam.name)}>{(id) => (
+          {!lane && !shelf && <Field label="Perfil de viga" hint={profileHint(r.beamId, s.beam.name)}>{(id) => (
             <BeamSelect id={id} value={r.beamId ?? ''} onChange={(v) => set({ beamId: v || undefined })} beams={all.beams} text={(b) => b.name}>
               <option value="">Como el resto</option>
               <option value="auto">Automática (la más liviana que alcanza)</option>
             </BeamSelect>
           )}</Field>}
-          <p className="rack-part__sub">{lane ? 'Altura de cada nivel (desde el piso, donde apoya el pallet)' : 'Altura de cada viga (desde el piso)'}</p>
+          <p className="rack-part__sub">{lane ? 'Altura de cada nivel (desde el piso, donde apoya el pallet)' : `Altura de cada ${w.one} (desde el piso)`}</p>
           {beams.map((b, i) => (
-            <NumberStepper key={b.index} label={`${Viga} ${i + 1}${i === beams.length - 1 ? (lane ? ' (el de arriba)' : ' (la de arriba)') : ''}`} meters value={b.elevation} min={75} max={height} step={75} typedStep={75}
-              onChange={(v) => set({ beamElevations: withBeamAt(beams.map((x) => x.elevation), i, v, height) })} hint={freeHint(levels[b.index])} />
+            <NumberStepper key={b.index} label={`${w.One} ${i + 1}${i === beams.length - 1 ? ` (${w.el} de arriba)` : ''}`} meters value={b.elevation} min={mv.min} max={height} step={mv.step} typedStep={mv.step}
+              onChange={(v) => set({ beamElevations: withBeamAt(beams.map((x) => x.elevation), i, v, height, shelf) })} hint={freeHint(levels[b.index], shelf)} />
           ))}
-          {ownElev && <button type="button" className="link-btn" onClick={() => set({ beamElevations: undefined })}>{lane ? 'Repartir los niveles parejos' : 'Repartir las vigas parejas'}</button>}
+          {ownElev && <button type="button" className="link-btn" onClick={() => set({ beamElevations: undefined })}>{lane || shelf ? `Repartir los ${w.many} parejos` : 'Repartir las vigas parejas'}</button>}
         </section>
         <section className="rack-part" aria-label="Columnas de todo el rack">
           <h4>Columnas (todas)</h4>
-          <NumberStepper label="Alto de las columnas" meters value={height} min={L.height.min} max={L.height.max} step={500} typedStep={10}
+          <NumberStepper label="Alto de las columnas" meters value={height} min={tall.min} max={tall.max} step={500} typedStep={10}
             onChange={(v) => set({ height: v === config.height ? undefined : v })}
             hint={r.height === undefined ? `Como el resto (${metros(config.height)})` : `Propio · el resto tiene ${metros(config.height)}`} />
-          {lane ? <p className="muted small">El fondo sale de los pallets de cada calle: {metros(config.depth)}. Se cambia en el paso Productos.</p> : <NumberStepper label={config.triple ? 'Fondo total del pórtico (triple)' : 'Fondo del pórtico'} meters value={depth} min={depthLimits(config.triple).min} max={depthLimits(config.triple).max} step={50} typedStep={10}
+          {lane ? <p className="muted small">El fondo sale de los pallets de cada calle: {metros(config.depth)}. Se cambia en el paso Productos.</p> : <NumberStepper label={shelf ? 'Fondo del estante' : config.triple ? 'Fondo total del pórtico (triple)' : 'Fondo del pórtico'} meters value={depth} min={deepLimits.min} max={deepLimits.max} step={50} typedStep={10}
             onChange={(v) => set({ frameDepth: v === config.depth ? undefined : v })}
             hint={r.frameDepth === undefined ? `Como el resto (${metros(config.depth)})` : `Propio · el resto tiene ${metros(config.depth)}`} />}
-          <Field label="Perfil de la columna" hint={profileHint(r.uprightId, s.upright.name)}>{(id) => (
+          {!shelf && <Field label="Perfil de la columna" hint={profileHint(r.uprightId, s.upright.name)}>{(id) => (
             <Select id={id} value={r.uprightId ?? ''} onChange={(e) => set({ uprightId: e.target.value || undefined })}>
               <option value="">Como el resto</option>
               <option value="auto">Automática (la más liviana que alcanza)</option>
               {all.uprights.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
             </Select>
-          )}</Field>
+          )}</Field>}
         </section>
-        <button type="button" className="link-btn" onClick={() => usePlan.getState().setSection('piezas')}>Crear mis propias piezas…</button>
+        {!shelf && <button type="button" className="link-btn" onClick={() => usePlan.getState().setSection('piezas')}>Crear mis propias piezas…</button>}
       </details>
 
       {own && <button type="button" className="link-btn rack-editor__reset"

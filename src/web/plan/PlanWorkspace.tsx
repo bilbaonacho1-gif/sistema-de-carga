@@ -3,7 +3,8 @@
  * se arrastra), con los racks ubicados si los hay. Lo seleccionado tiene su barra de acciones.
  */
 import { StackerIcon } from './PlanAnnotations'
-import { configFor, moduleList, beamLevelsOf, levelsLabel, productOf } from '../../shared/rack/modules'
+import { configFor, moduleList, beamLevelsOf, levelsLabel, levelWord, productName } from '../../shared/rack/modules'
+import { SHELVING } from '../../shared/rack/shelving'
 import { Camera, PaintRoller, Grid3x3, Ruler, AlertTriangle, ArrowDown, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, Box, ChevronsDown, ChevronsUp, Crosshair, Move, Undo2, Redo2, Lock, LockOpen, ChevronDown, ChevronRight, Combine, Copy, Focus, Footprints, Forklift, Link2, MessageSquare, PersonStanding, Scissors, Map as MapIcon, Maximize2, Package, RotateCw, Trash2 } from 'lucide-react'
 import { rackNames } from './PlanNotes'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -128,7 +129,7 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
           </button>
         )}
         {view3d && !!racks?.length && (<>
-          <label className="plan-snap plan-stage__loads"><input type="checkbox" checked={showLoads} onChange={(e) => setLoads(e.target.checked)} /> <Package size={14} aria-hidden /> Ver pallets</label>
+          <label className="plan-snap plan-stage__loads"><input type="checkbox" checked={showLoads} onChange={(e) => setLoads(e.target.checked)} /> <Package size={14} aria-hidden /> {racks?.length && racks.every((r) => r.structure.shelving) ? 'Ver carga' : 'Ver pallets'}</label>
           {showLoads && <label className="plan-snap plan-stage__loads" title="El cartel con el peso en cada pallet"><input type="checkbox" checked={showWeights} onChange={(e) => setShowWeights(e.target.checked)} /> Ver pesos</label>}
           {showLoads && <label className="plan-snap plan-stage__loads" title="El nombre de cada pallet"><input type="checkbox" checked={showNotes} onChange={(e) => setShowNotes(e.target.checked)} /> Ver nombres</label>}
         </>)}
@@ -456,15 +457,16 @@ export function RackEditor({ rackLayer, defaults: all }: { rackLayer: PlanRackLa
   const mine = typeOf(r, size) ?? mods[0]?.id
   const defaults = forModule(all, r.type)
   const lane = rackDims(r, size).lane
+  const what = defaults.config ? productName(defaults.config) : ''
   return (
     <div className="plan-sel rack-editor">
-      <h2 className="section-label">{lane ? 'Penetrable' : 'Rack'} {r.pair ? 'doble (espalda con espalda)' : 'simple'}</h2>
+      <h2 className="section-label">{what && what !== 'Selectivo' ? what : 'Rack'} {r.pair ? 'doble (espalda con espalda)' : 'simple'}</h2>
       <span className="muted small">{metros(fitPlacement(r, size).length)} × {metros(fitPlacement(r, size).depth)}</span>
       {issue && <p className="rack-editor__issue"><AlertTriangle size={14} aria-hidden /> {issue}</p>}
       {mods.length > 1 && (
         <Field label="Módulo" hint="Con qué módulo del proyecto está armado este rack.">{(id) => (
           <Select id={id} value={mine} onChange={(e) => { const next = tryEdit((p) => mapRacks(p, [r.id], (q) => fitPlacement({ ...q, type: e.target.value }, size))); if (next) { commit(() => next); setRejected(null) } else setRejected({ n: (rejected?.n ?? 0) + 1, why: 'Con ese módulo el rack no entra donde está.' }) }}>
-            {mods.map((m) => <option key={m.id} value={m.id}>Módulo {m.name}{mods.some((x) => x.spec.driveIn) ? ` · ${productOf(m.spec)}` : ''}</option>)}
+            {mods.map((m) => <option key={m.id} value={m.id}>Módulo {m.name}{mods.some((x) => x.spec.driveIn || x.spec.shelving) ? ` · ${productName(m.spec).toLowerCase()}` : ''}</option>)}
           </Select>
         )}</Field>
       )}
@@ -545,14 +547,15 @@ function RackOverrides({ racks, defaults, onChange, onlyLevels }: { racks: RackP
   const levels = same('levels'), height = same('height')
   const own = racks.some((r) => r.levels !== undefined || r.height !== undefined)
   // los niveles son los planos de vigas: el piso no cuenta (se dice "piso + 2 niveles")
+  const shelf = !!defaults.config?.shelving
   const floor = defaults.config?.floorStorage ?? false, f = floor ? 1 : 0
-  const say = (n: number) => levelsLabel(n, floor, defaults.config?.driveIn)
+  const say = (n: number) => levelsLabel(n, floor, defaults.config?.driveIn, defaults.config?.shelving)
   return (
     <div className="rack-editor__fields">
-      <NumberStepper label={`${defaults.config?.driveIn ? 'Niveles' : 'Vigas'} ${racks.length > 1 ? '(todos los elegidos)' : 'de este rack'}`} value={beamLevelsOf(levels ?? defaults.levels, floor)} min={1} max={10 - f} step={1}
+      <NumberStepper label={`${defaults.config ? levelWord(defaults.config).Many : 'Vigas'} ${racks.length > 1 ? '(todos los elegidos)' : 'de este rack'}`} value={beamLevelsOf(levels ?? defaults.levels, floor)} min={shelf ? SHELVING.levels.min : 1} max={10 - f} step={1}
         onChange={(v) => onChange({ levels: v + f === defaults.levels ? undefined : v + f })}
         hint={levels === undefined ? `Como el resto (${say(defaults.levels)})` : `Propio (${say(levels)}) · el resto tiene ${say(defaults.levels)}`} />
-      {!onlyLevels && <NumberStepper label={racks.length > 1 ? 'Altura (todos los elegidos)' : 'Altura de este rack'} meters value={height ?? defaults.height} min={2000} max={16_000} step={500} typedStep={10}
+      {!onlyLevels && <NumberStepper label={racks.length > 1 ? 'Altura (todos los elegidos)' : 'Altura de este rack'} meters value={height ?? defaults.height} min={shelf ? SHELVING.height.min : 2000} max={16_000} step={shelf ? 100 : 500} typedStep={10}
         onChange={(v) => onChange({ height: v === defaults.height ? undefined : v })}
         hint={height === undefined ? `Como el resto (${metros(defaults.height)})` : `Propia · el resto tiene ${metros(defaults.height)}`} />}
       {own && !onlyLevels && <button type="button" className="link-btn rack-editor__reset" onClick={() => onChange({ levels: undefined, height: undefined })}>Volver a las medidas de todos</button>}

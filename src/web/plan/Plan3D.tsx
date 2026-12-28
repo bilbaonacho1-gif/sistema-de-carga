@@ -24,6 +24,7 @@ import { fmt } from '../lib/format'
 import { BeamDragContext, BraceDragContext, LoadCardsContext, ShowNotesContext, ShowWeightsContext, RackModel, RackPickContext, SupportDragContext, WallTieFramesContext, type PickedPart } from '../three/RackModel'
 import { pieceDrag } from '../three/pieceDrag'
 import { useDesigner } from '../pages/designer/designerStore'
+import { levelMoves } from '../../shared/rack/shelving'
 import { withSupportPositions } from '../../shared/rack/levelAccessories'
 import { defaultModuleId, patchModuleAccessories } from '../../shared/rack/modules'
 import { LightModel } from '../three/Animated'
@@ -1356,10 +1357,11 @@ function PickableRack({ rack, showLoads, all, isolated = false }: { rack: Placed
       if (!mod) return
       const arr = mod.levels.filter((l) => l.hasBeam).map((l) => l.elevation)
       if (plane < 0 || plane >= arr.length) return
+      const { gap, min } = levelMoves(rack.structure.shelving, rack.structure.config.height)
       arr[plane] = elevation
-      for (let k = plane + 1; k < arr.length; k++) arr[k] = Math.max(arr[k], arr[k - 1] + 200)
-      for (let k = plane - 1; k >= 0; k--) arr[k] = Math.min(arr[k], arr[k + 1] - 200)
-      if (arr[0] < 75) return
+      for (let k = plane + 1; k < arr.length; k++) arr[k] = Math.max(arr[k], arr[k - 1] + gap)
+      for (let k = plane - 1; k >= 0; k--) arr[k] = Math.min(arr[k], arr[k + 1] - gap)
+      if (arr[0] < min) return
       const st = usePlan.getState()
       const base = freezeRacks(st.plan, all.map((r) => r.placement))
       st.commit(() => mapRacks(base, [id], (q) => ({ ...q, mods: { ...q.mods, [module]: { ...q.mods?.[module], beamElevations: arr } } })))

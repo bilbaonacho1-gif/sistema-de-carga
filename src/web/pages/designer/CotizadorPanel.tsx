@@ -5,7 +5,8 @@
  * Cada cambio rearma la estructura y el 3D al instante.
  */
 import { DRIVE_IN } from '../../../shared/rack/driveIn'
-import { beamLevelsOf, levelsLabel } from '../../../shared/rack/modules'
+import { levelMoves, SHELVING } from '../../../shared/rack/shelving'
+import { beamLevelsOf, levelsLabel, levelWord } from '../../../shared/rack/modules'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Calculator, ChevronLeft, ChevronRight, Copy, Download, Lightbulb, Plus, Trash2, Warehouse } from 'lucide-react'
 import { PRODUCT_TYPES, type ProductGroup } from '../../../shared/catalog'
@@ -13,7 +14,7 @@ import { materialsTotal } from '../../../shared/rack/bom'
 import { beamCapacityForSpan } from '../../../shared/rack/rules'
 import { colorName, DEFAULT_CONFIGURATION, DESIGN_RULES, GALVANIZED, OFFICIAL_REFERENCE, PAINT_COLORS, PALLET_TYPES } from '../../../shared/rack/technicalSpecs'
 import type { AccessoryConfig, ComponentCounts, ConnectorSpec, ConnectorsConfig, LevelAccessories, MaterialLine, RackStructure, RowEnd, UprightColor } from '../../../shared/rack/types'
-import { clawTope, clawDouble, clawOf, DEFAULT_LOAD_CARD, sanitizeLoadCard, type LoadCardStyle } from '../../../shared/rack/types'
+import { clawTope, clawDouble, clawOf, cardTitle, DEFAULT_LOAD_CARD, sanitizeLoadCard, type LoadCardStyle } from '../../../shared/rack/types'
 import { deckName, levelBackMesh, levelDecking, levelSlats, slatPieceWidth, levelSupportCount, levelSupports, MAX_SLATS, MAX_SUPPORTS } from '../../../shared/rack/levelAccessories'
 
 import { Colors, SurfaceColor, type ColorOption } from '../../components/Colors'
@@ -133,7 +134,7 @@ function ProductStep() {
 
 function DimensionsStep({ s }: { s: RackStructure }) {
   const { config, update, setSections } = useDesigner()
-  const multi = (config.sections?.length ?? 0) > 0
+  const multi = (config.sections?.length ?? 0) > 0, shelf = !!config.shelving
   const minLevels = config.floorStorage ? 2 : 1
   const toggleSections = (on: boolean) => {
     if (on) setSections([{ modules: s.modulesPerRow, width: s.config.width, height: s.config.height, levels: s.config.levels }])
@@ -143,24 +144,24 @@ function DimensionsStep({ s }: { s: RackStructure }) {
   return (
     <div className="cot-fields">
       <FrameKindFields s={s} />
-      <Switch label="Tramos con medidas distintas" checked={multi} onChange={toggleSections}
-        hint="Partes del rack con otra altura, otro largo de viga u otra cantidad de niveles." />
+      {!shelf && <Switch label="Tramos con medidas distintas" checked={multi} onChange={toggleSections}
+        hint="Partes del rack con otra altura, otro largo de viga u otra cantidad de niveles." />}
       {multi ? <Sections s={s} /> : <>
-        <NumberStepper label="Largo de viga (ancho del módulo)" meters value={config.width} min={L.width.min} max={L.width.max} step={50} typedStep={10} slider onChange={(width) => update({ width })} />
-        <NumberStepper label="Altura" meters value={config.height} min={L.height.min} max={L.height.max} step={100} typedStep={10} slider onChange={(height) => update({ height })}
-          hint={config.height > OFFICIAL_REFERENCE.maxHeight ? <span className="late">Supera los {mm(OFFICIAL_REFERENCE.maxHeight)} publicados.</span> : undefined} />
-        <NumberStepper label="Cantidad de posiciones" value={config.positions} min={L.positions.min} max={L.positions.max} step={1} slider onChange={(positions) => update({ positions })}
-          hint={`${plural(s.palletsPerModule * s.storageLevels, 'posición', 'posiciones')} por módulo · crece hacia la derecha`} />
-        <NumberStepper label="Niveles por módulo" value={beamLevelsOf(config.levels, config.floorStorage)} min={Math.max(1, beamLevelsOf(minLevels, config.floorStorage))} max={L.levels.max - (config.floorStorage ? 1 : 0)} step={1} slider
-          onChange={(v) => update({ levels: v + (config.floorStorage ? 1 : 0) })} hint={<>Este módulo: <strong>{levelsLabel(config.levels, config.floorStorage)}</strong>. El piso no cuenta.</>} />
+        {!shelf && <NumberStepper label="Largo de viga (ancho del módulo)" meters value={config.width} min={L.width.min} max={L.width.max} step={50} typedStep={10} slider onChange={(width) => update({ width })} />}
+        <NumberStepper label="Altura" meters value={config.height} min={shelf ? SHELVING.height.min : L.height.min} max={L.height.max} step={100} typedStep={10} slider onChange={(height) => update({ height })}
+          hint={!shelf && config.height > OFFICIAL_REFERENCE.maxHeight ? <span className="late">Supera los {mm(OFFICIAL_REFERENCE.maxHeight)} publicados.</span> : undefined} />
+        <NumberStepper label={shelf ? 'Cantidad de estantes en total' : 'Cantidad de posiciones'} value={config.positions} min={L.positions.min} max={L.positions.max} step={1} slider onChange={(positions) => update({ positions })}
+          hint={`${shelf ? plural(s.storageLevels, 'estante', 'estantes') : plural(s.palletsPerModule * s.storageLevels, 'posición', 'posiciones')} por módulo · crece hacia la derecha`} />
+        <NumberStepper label={shelf ? 'Estantes por módulo' : 'Niveles por módulo'} value={beamLevelsOf(config.levels, config.floorStorage)} min={shelf ? SHELVING.levels.min : Math.max(1, beamLevelsOf(minLevels, config.floorStorage))} max={L.levels.max - (config.floorStorage ? 1 : 0)} step={1} slider
+          onChange={(v) => update({ levels: v + (config.floorStorage ? 1 : 0) })} hint={shelf ? undefined : <>Este módulo: <strong>{levelsLabel(config.levels, config.floorStorage, config.driveIn)}</strong>. El piso no cuenta.</>} />
       </>}
-      <Switch label="Usar el piso como primer nivel" checked={config.floorStorage}
+      {!shelf && <Switch label="Usar el piso como primer nivel" checked={config.floorStorage}
         onChange={(floorStorage) => update({
           floorStorage,
           levels: Math.max(config.levels, floorStorage ? 2 : 1),
           sections: (config.sections ?? []).map((x) => ({ ...x, levels: Math.max(x.levels, floorStorage ? 2 : 1) })),
         })}
-        hint={`${plural(s.beamLevels, 'plano', 'planos')} de vigas`} />
+        hint={`${plural(s.beamLevels, 'plano', 'planos')} de vigas`} />}
     </div>
   )
 }
@@ -218,20 +219,20 @@ export function LoadStep({ s }: { s: RackStructure }) {
   const planes = s.modules[0]?.levels.filter((l) => l.hasBeam) ?? []
   const scope = loadLevel !== null && loadLevel < planes.length ? loadLevel : null
   const kind = (
-    <Field label="¿Qué guarda este módulo?" hint={manual ? 'Estantería: cada nivel es un estante de tablillas sobre viga Z y se carga a mano. No lleva pallets. Si la carga por estante es mucha para la Z, pasa a viga de rack.' : 'Rack selectivo: los pallets apoyan sobre las vigas.'}>{() => (
+    <Field label="¿Qué guarda este módulo?" hint={manual ? 'Carga manual: cada nivel es un estante de tablillas sobre viga Z y se carga a mano. No lleva pallets. Si la carga por estante es mucha para la Z, pasa a viga de rack.' : 'Rack selectivo: los pallets apoyan sobre las vigas.'}>{() => (
       <Segmented label="Qué guarda este módulo" value={manual ? 'manual' : 'pallet'} onChange={setKind}
         options={[{ value: 'pallet', label: 'Pallets' }, { value: 'manual', label: 'Carga manual (estantes)' }]} />
     )}</Field>
   )
   if (manual) return (
     <div className="cot-fields">
-      {kind}
+      {!config.shelving && kind}
       <LoadEditor s={s} plane={null} manual />
-      {shapeOf(loadOf(config), true) === 'block' && <NumberStepper label={config.levelWeights?.some((w) => w) ? 'Carga por estante (los demás)' : 'Carga por estante'} unit="kg" value={config.palletWeight} min={L.palletWeight.min} max={L.palletWeight.max} step={50} typedStep={1} onChange={(palletWeight) => update({ palletWeight })}
-        hint={`Lo que carga cada estante (cada nivel de un módulo). El par de vigas se revisa con esa carga · ${plural(s.beamLevels, 'estante', 'estantes')} por módulo.`} />}
+      {shapeOf(loadOf(config), true) === 'block' && <NumberStepper label={config.levelWeights?.some((w) => w) ? 'Carga por estante (los demás)' : 'Carga por estante'} unit="kg" value={config.palletWeight} min={L.palletWeight.min} max={L.palletWeight.max} step={config.shelving ? 10 : 50} typedStep={1} onChange={(palletWeight) => update({ palletWeight })}
+        hint={config.shelving ? `Repartidos en cada estante · ${plural(s.beamLevels, 'estante', 'estantes')} por módulo.` : `Lo que carga cada estante (cada nivel de un módulo). El par de vigas se revisa con esa carga · ${plural(s.beamLevels, 'estante', 'estantes')} por módulo.`} />}
       <LevelWeights s={s} />
       <LoadCardEditor />
-      <p className="muted small">Los estantes llevan <b>piso de {deckName(s.accessories.decking)}</b>. Se cambia, nivel por nivel si hace falta, en Accesorios → Pisos y niveles.</p>
+      {!config.shelving && <p className="muted small">Los estantes llevan <b>piso de {deckName(s.accessories.decking)}</b>. Se cambia, nivel por nivel si hace falta, en Accesorios → Pisos y niveles.</p>}
     </div>
   )
   // en un penetrable van siempre pallets, uno por nivel a lo ancho de la calle
@@ -292,7 +293,7 @@ const CARD_COLORS = {
  */
 export function LoadCardEditor() {
   const { config, updateAccessories } = useDesigner()
-  const st = { ...DEFAULT_LOAD_CARD, ...(config.accessories?.loadCard ?? {}) }
+  const st = { ...DEFAULT_LOAD_CARD, title: cardTitle(config.shelving), ...(config.accessories?.loadCard ?? {}) }
   const set = (patch: Partial<LoadCardStyle>) => updateAccessories({ loadCard: sanitizeLoadCard({ ...(config.accessories?.loadCard ?? {}), ...patch }) })
   const custom = !!config.accessories?.loadCard
   const faces = st.faces
@@ -301,7 +302,7 @@ export function LoadCardEditor() {
     <AccGroup title="Cartel de peso" summary={custom ? 'a medida' : 'el de siempre'} defaultOpen={custom}>
       <p className="muted small">El cartel que va pegado en cada carga con el peso y el comentario. Se ve con «Pesos» y «Nombres» prendidos en el 3D.</p>
       <Field label="Qué dice arriba del número" hint="Vacío: sin título.">{(id) => (
-        <input id={id} className="input" type="text" value={st.title} maxLength={40} placeholder="PESO POR PALLET" onChange={(e) => set({ title: e.target.value })} />
+        <input id={id} className="input" type="text" value={st.title} maxLength={40} placeholder={cardTitle(config.shelving)} onChange={(e) => set({ title: e.target.value })} />
       )}</Field>
       <NumberStepper label="Tamaño" unit="%" value={Math.round(st.scale * 100)} min={30} max={250} step={10} onChange={(v) => set({ scale: v / 100 })} hint="100 % es el tamaño de siempre. No se pasa de la cara de la carga." />
       <Field label="En qué caras">{() => (
@@ -346,20 +347,20 @@ function LevelWeights({ s }: { s: RackStructure }) {
   const ppm = s.palletsPerModule
   return (
     <details className="plan-more level-weights" open={mixed}>
-      <summary>Carga distinta en cada nivel{mixed ? ' (elegida)' : ''}</summary>
-      <p className="muted small">Cada nivel puede llevar su peso por {config.loadKind === 'manual' ? 'estante' : 'pallet'}. Las vigas de cada nivel se revisan con su carga y los pórticos con la suma de todos.</p>
+      <summary>Carga distinta en cada {config.shelving ? 'estante' : 'nivel'}{mixed ? ' (elegida)' : ''}</summary>
+      {config.shelving ? <p className="muted small">Cada estante puede llevar su peso: se elige solo el que aguanta.</p> : <p className="muted small">Cada nivel puede llevar su peso por {config.loadKind === 'manual' ? 'estante' : 'pallet'}. Las vigas de cada nivel se revisan con su carga y los pórticos con la suma de todos.</p>}
       {[...planes].map((lv, k) => ({ lv, k })).reverse().map(({ lv, k }) => {
         const w = own[k] ?? config.palletWeight
         return (
           <div key={k} className={`level-weights__row${own[k] ? ' is-own' : ''}`}>
-            <NumberStepper label={`Nivel ${k + 1}${k === planes.length - 1 ? ' (arriba)' : ''} · ${metros(lv.elevation)}`} unit="kg" value={w}
-              min={L.palletWeight.min} max={L.palletWeight.max} step={50} onChange={(v) => set(k, v)}
-              hint={`${own[k] ? 'Propia de este nivel' : 'Como los demás'} · el par de vigas lleva ${kg(w * ppm)}`} />
+            <NumberStepper label={`${config.shelving ? 'Estante' : 'Nivel'} ${k + 1}${k === planes.length - 1 ? ' (arriba)' : ''} · ${metros(lv.elevation)}`} unit="kg" value={w}
+              min={L.palletWeight.min} max={L.palletWeight.max} step={config.shelving ? 10 : 50} onChange={(v) => set(k, v)}
+              hint={config.shelving ? `${own[k] ? 'Propia de este estante' : 'Como los demás'} · ${(lv.beam ?? s.beam).name}` : `${own[k] ? 'Propia de este nivel' : 'Como los demás'} · el par de vigas lleva ${kg(w * ppm)}`} />
           </div>
         )
       })}
       {config.floorStorage && <p className="muted small">En el piso: {kg(config.palletWeight)} por pallet (la carga de siempre).</p>}
-      {mixed && <Button size="sm" variant="ghost" onClick={() => update({ levelWeights: undefined })}>Todos los niveles con la misma carga</Button>}
+      {mixed && <Button size="sm" variant="ghost" onClick={() => update({ levelWeights: undefined })}>Todos los {config.shelving ? 'estantes' : 'niveles'} con la misma carga</Button>}
     </details>
   )
 }
@@ -412,7 +413,7 @@ export function BeamHeights({ s }: { s: RackStructure }) {
   // garra de cada viga: normal (sin valor) o tope
   const claws = config.levelClaws ?? []
   // penetrable: cada "viga" es un nivel de riel, sin perfil ni garra para elegir
-  const lane = !!config.driveIn, one = lane ? 'nivel' : 'viga', el = lane ? 'el' : 'la'
+  const shelf = !!config.shelving, lane = !!config.driveIn || shelf, w = levelWord(config), { one, el } = w, mv = levelMoves(shelf, s.config.height), least = shelf ? SHELVING.levels.min : 1
   const setClawAt = (i: number, patch: { tope?: boolean; double?: boolean }) => {
     const arr = beams.map((_, k) => claws[k] ?? null)
     arr[i] = clawOf(patch.tope ?? clawTope(claws[i]), patch.double ?? clawDouble(claws[i]))
@@ -422,13 +423,13 @@ export function BeamHeights({ s }: { s: RackStructure }) {
     const arr = beams.map((b) => b.elevation)
     arr[i] = v
     // las de arriba no pueden quedar por debajo: se corren lo justo
-    for (let k = i + 1; k < arr.length; k++) arr[k] = Math.max(arr[k], arr[k - 1] + 200)
+    for (let k = i + 1; k < arr.length; k++) arr[k] = Math.max(arr[k], arr[k - 1] + mv.gap)
     update({ beamElevations: arr })
   }
   return (
     <details className="plan-more beam-heights" open={pickedBeam !== null || custom}>
-      <summary>{lane ? 'Altura de cada nivel de riel' : 'Cada viga: altura, perfil y garra'}{custom ? ' (a mano)' : ''}</summary>
-      <p className="muted small beam-stack__intro">Como se ve el rack de frente: {el} {one} de arriba primero y el piso abajo. También podés tocar {lane ? 'un riel' : 'una viga'} en el 3D.</p>
+      <summary>{shelf ? 'Altura de cada estante' : lane ? 'Altura de cada nivel de riel' : 'Cada viga: altura, perfil y garra'}{custom ? ' (a mano)' : ''}</summary>
+      <p className="muted small beam-stack__intro">Como se ve de frente: {el} {one} de arriba primero y el piso abajo. También podés tocar {shelf ? 'un estante' : lane ? 'un riel' : 'una viga'} en el 3D.</p>
       {/* el rack de frente: los dos columnas a los costados y, entre ellos, cada viga con lo suyo */}
       <div className="beam-stack">
         {[...beams].map((b, i) => ({ b, i })).reverse().map(({ b, i }) => {
@@ -440,10 +441,10 @@ export function BeamHeights({ s }: { s: RackStructure }) {
                 {/* la viga: una barra con su nombre y su altura, y el tacho para sacarla */}
                 <div className="beam-card__bar">
                   <span className="beam-card__n">{i + 1}</span>
-                  <strong>{lane ? 'Nivel' : 'Viga'} {i + 1}{i === beams.length - 1 ? ` · ${el} de arriba` : ''}<small>a {metros(b.elevation)} del piso</small></strong>
+                  <strong>{w.One} {i + 1}{i === beams.length - 1 ? ` · ${el} de arriba` : ''}<small>a {metros(b.elevation)} del piso</small></strong>
                   {/* sacar esta viga: queda una menos (las demás no se mueven) */}
-                  <button type="button" className="beam-card__x" disabled={beams.length <= 1} aria-label={`Sacar ${el} ${one} ${i + 1}`}
-                    title={beams.length <= 1 ? (lane ? 'Es el último nivel' : 'Es la última viga') : lane ? 'Sacar este nivel (queda uno menos)' : 'Sacar esta viga (queda una menos)'}
+                  <button type="button" className="beam-card__x" disabled={beams.length <= least} aria-label={`Sacar ${el} ${one} ${i + 1}`}
+                    title={beams.length <= least ? (shelf ? `Lleva por lo menos ${least}` : `Es ${el} ${w.ultimo} ${one}`) : lane ? `Sacar este ${one} (queda uno menos)` : 'Sacar esta viga (queda una menos)'}
                     onClick={() => {
                       const ids = beams.map((_, k) => ownIds[k] ?? null).filter((_, k) => k !== i)
                       const cl = beams.map((_, k) => claws[k] ?? null).filter((_, k) => k !== i)
@@ -453,7 +454,7 @@ export function BeamHeights({ s }: { s: RackStructure }) {
                   </button>
                 </div>
                 <div className="beam-card__body">
-                  <NumberStepper label="Altura (desde el piso)" meters value={b.elevation} min={75} max={s.config.height} step={75} typedStep={75} onChange={(v) => setAt(i, v)} />
+                  <NumberStepper label="Altura (desde el piso)" meters value={b.elevation} min={mv.min} max={s.config.height} step={mv.step} typedStep={mv.step} onChange={(v) => setAt(i, v)} />
                   {/* cada viga puede llevar otro perfil (por ejemplo, más fuerte abajo y más liviana arriba) */}
                   {!lane && <><Field label="Perfil">{(id) => (
                     <BeamSelect id={id} value={ownIds[i] && catalog.some((x) => x.id === ownIds[i]) ? ownIds[i]! : ''} onChange={(v) => setBeamAt(i, v)} beams={catalog}>
@@ -472,14 +473,14 @@ export function BeamHeights({ s }: { s: RackStructure }) {
               {/* lo que queda libre debajo de esta viga, hasta la de abajo o el piso */}
               {(() => {
                 const below = i > 0 ? levels[beams[i - 1].index] : config.floorStorage ? levels[0] : null
-                const free = below && Number.isFinite(below.clearHeight) ? below.clearHeight : i === 0 && !config.floorStorage ? b.elevation - (lane ? DRIVE_IN.drop : profile.height) : null
+                const free = below && Number.isFinite(below.clearHeight) ? below.clearHeight : i === 0 && !config.floorStorage ? b.elevation - (shelf ? SHELVING.lip : lane ? DRIVE_IN.drop : profile.height) : null
                 return free !== null && free > 0 ? <div className="beam-stack__gap"><span>libre {metros(Math.round(free))}</span></div> : null
               })()}
             </div>
           )
         })}
         {/* el piso: no es una viga; se saca con su tacho y abajo queda libre (las vigas no se mueven) */}
-        {config.floorStorage ? (
+        {shelf ? null : config.floorStorage ? (
           <div className="beam-stack__floor">
             <strong>Piso<small>pallets apoyados en el piso</small></strong>
             <button type="button" className="beam-card__x" aria-label="Sacar los pallets del piso" title="Sacar los pallets del piso: abajo queda libre"
@@ -491,9 +492,9 @@ export function BeamHeights({ s }: { s: RackStructure }) {
           <p className="beam-heights__nofloor">Abajo queda libre (sin pallets en el piso). <button type="button" className="link-btn" onClick={() => update({ floorStorage: true, levels: Math.min(L.levels.max, config.levels + 1) })}>Volver a ponerlos</button></p>
         )}
       </div>
-      {custom && <Button size="sm" variant="ghost" onClick={() => { update({ beamElevations: undefined }); pickBeam(null) }}>Repartir parejas otra vez</Button>}
+      {custom && <Button size="sm" variant="ghost" onClick={() => { update({ beamElevations: undefined }); pickBeam(null) }}>Repartir {lane ? 'parejos' : 'parejas'} otra vez</Button>}
       {ownIds.some(Boolean) && <Button size="sm" variant="ghost" onClick={() => update({ levelBeamIds: undefined })}>Todas las vigas con el mismo perfil</Button>}
-      <p className="muted small">Esto vale para todos los módulos. Para sacarle {lane ? 'un nivel' : 'una viga'} a un módulo solo{lane ? '' : ' (por ejemplo, para que pase el autoelevador)'}, andá a Distribución, tocá el rack y elegí el módulo.</p>
+      <p className="muted small">Esto vale para todos los módulos. Para sacarle {lane ? `un ${one}` : 'una viga'} a un módulo solo{lane ? '' : ' (por ejemplo, para que pase el autoelevador)'}, andá a Distribución, tocá {shelf ? 'la estantería' : 'el rack'} y elegí el módulo.</p>
     </details>
   )
 }
@@ -507,7 +508,7 @@ function LoadEditor({ s, plane, manual = false }: { s: RackStructure; plane: num
   const load = plane === null ? loadOf(config) : loadAt(config, plane)
   const shape = shapeOf(load, manual)
   // dónde apoya: la tarima, o el piso del estante (de un lugar, o del estante entero si es un nivel manual)
-  const area = manual ? shelfArea(config.depth, s.pallet.front, plane === null ? undefined : config.width) : s.pallet
+  const area = manual ? shelfArea(config.depth, s.pallet.front, plane === null && !config.shelving ? undefined : config.width, !!config.shelving) : s.pallet
   const stack = stackOf(area, load, shape === 'block' ? 'boxes' : shape) ?? stackBoxes(area, load)
   const unit = unitHeight(load, shape)
   // alto libre (sobre la tarima) del nivel, o el menor de todos: las capas que no entran no se ponen
@@ -538,7 +539,7 @@ function LoadEditor({ s, plane, manual = false }: { s: RackStructure; plane: num
       </div>
       <SurfaceColor label="Color de la tela" colors={FABRICS} value={load.rollColor} onChange={(rollColor) => set({ rollColor })} />
       <NumberStepper label="Alto máximo de la carga" meters value={load.maxHeight} min={200} max={3000} step={100} typedStep={10} onChange={(maxHeight) => set({ maxHeight })}
-        hint={free ? `${plane === null ? 'Cada nivel del rack' : 'Este nivel'} deja ${metros(free)} libres${manual ? '' : ' arriba del pallet'}.` : undefined} />
+        hint={free ? `${plane === null ? (config.shelving ? 'Cada estante' : 'Cada nivel del rack') : 'Este nivel'} deja ${metros(free)} libres${manual ? '' : ' arriba del pallet'}.` : undefined} />
       <LoadDiagram pallet={{ ...area, height: manual ? 0 : s.pallet.height }} stack={stack} boxH={unit} fitLayers={fitLayers} round />
       <KeyValue items={[
         ['Rollos por capa', stack.perLayer ? `${stack.perLayer} (${stack.cols} × ${stack.rows}${stack.rotated ? ', a lo ancho' : ', a lo fondo'})` : 'no entra ninguno'],
@@ -577,7 +578,7 @@ function LoadEditor({ s, plane, manual = false }: { s: RackStructure; plane: num
       {(!!load.removed?.length || !!Object.keys(load.weights ?? {}).length) && <Button size="sm" variant="ghost" onClick={() => set({ removed: undefined, weights: undefined })}>Volver a poner todas las cajas iguales</Button>}
       {stack.perLayer === 0 && <p className="note note--amber">La caja es más grande que el {where}: no entra ninguna.</p>}
       {stack.layers > fitLayers && stack.perLayer > 0 && (
-        <p className="note note--amber">Las cajas llegan a {metros(stack.height)} y {plane === null ? 'hay niveles con' : 'en este nivel hay'} {metros(free)} libres: entran {fitLayers} {fitLayers === 1 ? 'capa' : 'capas'}. Las que no entran se ven en rojo. Bajá el alto máximo, subí la viga de arriba o poné menos niveles.</p>
+        <p className="note note--amber">Las cajas llegan a {metros(stack.height)} y {plane === null ? 'hay niveles con' : 'en este nivel hay'} {metros(free)} libres: entran {fitLayers} {fitLayers === 1 ? 'capa' : 'capas'}. Las que no entran se ven en rojo. Bajá el alto máximo, subí {config.shelving ? 'el estante de arriba o poné menos estantes' : 'la viga de arriba o poné menos niveles'}.</p>
       )}
       {!manual && stack.weight + PALLET_TARE > OFFICIAL_REFERENCE.maxPalletWeight && <p className="note note--amber">El pallet pesa {kg(stack.weight + PALLET_TARE)}: supera la referencia de {kg(OFFICIAL_REFERENCE.maxPalletWeight)}.</p>}
     </>}
@@ -651,7 +652,7 @@ function GroupName({ plane }: { plane: number | null }) {
   )
 }
 
-function PalletName({ plane, slot }: { plane: number; slot: number }) {
+function PalletName({ plane, slot, shelf }: { plane: number; slot: number; /** Es lo de un estante, no un pallet. */ shelf?: boolean }) {
   const config = useDesigner((st) => st.config)
   const own = config.palletLoads?.[palletKey(plane, slot)]?.note ?? ''
   const shown = palletNote(config, plane, slot)
@@ -661,14 +662,14 @@ function PalletName({ plane, slot }: { plane: number; slot: number }) {
   const v = text.trim() || shown
   return (
     <div className="pallet-name">
-      <Field label="Nombre de este pallet" hint={!own && shown ? `Lleva el de su grupo: «${shown}». Escribí otro para cambiar sólo éste.` : 'Qué es, de quién, cómo se manipula… Se ve escrito en su carga.'}>{(id) => (
+      <Field label={shelf ? 'Qué hay en este estante' : 'Nombre de este pallet'} hint={!own && shown ? `Lleva el de su grupo: «${shown}». Escribí otro para cambiar sólo éste.` : 'Qué es, de quién, cómo se manipula… Se ve escrito en su carga.'}>{(id) => (
         <input id={id} className="input" value={text} maxLength={80} placeholder={shown || 'Por ejemplo: frágil, cliente X'}
           onChange={(e) => setText(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
       )}</Field>
       {/* el mismo nombre para muchos pallets de una vez */}
       <div className="pallet-name__all">
         <span>Ponérselo a</span>
-        <button type="button" className="vp-btn" disabled={!v} onClick={() => setGroupNote(plane >= 0 ? plane : -1, v)}>{plane >= 0 ? `Toda la viga ${plane + 1}` : 'Todo el piso'}</button>
+        {!shelf && <button type="button" className="vp-btn" disabled={!v} onClick={() => setGroupNote(plane >= 0 ? plane : -1, v)}>{plane >= 0 ? `Toda la viga ${plane + 1}` : 'Todo el piso'}</button>}
         <button type="button" className="vp-btn" disabled={!v} onClick={() => setGroupNote(null, v)}>Todo el módulo</button>
       </div>
     </div>
@@ -687,6 +688,19 @@ export function PickedBox({ s }: { s: RackStructure }) {
     const own = config.palletLoads?.[palletKey(p, slot)]
     const base = p >= 0 ? config.levelWeights?.[p] ?? config.palletWeight : config.palletWeight
     const where = p >= 0 ? `viga ${p + 1}` : 'piso'
+    // en una estantería es lo que hay en un estante: no hay pallets ni lugares
+    if (config.shelving) return (
+      <div className="plan-sel picked-box">
+        <h2 className="section-label">Lo del estante {p + 1}</h2>
+        <p className="muted small">Lo que cambies acá es sólo de este estante; los demás quedan como están.</p>
+        <NumberStepper label="Peso en este estante" unit="kg" value={own?.kg ?? base} min={L.palletWeight.min} max={L.palletWeight.max} step={10} typedStep={1}
+          onChange={(v) => setPalletOwn(p, slot, { kg: v === base ? undefined : v })}
+          hint={own?.kg !== undefined ? <>Propio de este estante. <button type="button" className="link-btn" onClick={() => setPalletOwn(p, slot, { kg: undefined })}>Como los demás ({kg(base)})</button></> : `Como los demás (${kg(base)}).`} />
+        <PalletName key={`${p}-${slot}`} plane={p} slot={slot} shelf />
+        <Button size="sm" icon={Trash2} onClick={removePicked}>Dejar este estante vacío (o Supr)</Button>
+        <button type="button" className="link-btn" onClick={() => pickBox(null)}>Listo (soltar)</button>
+      </div>
+    )
     return (
       <div className="plan-sel picked-box">
         <h2 className="section-label">Pallet elegido · {where} · lugar {slot + 1}</h2>
@@ -703,7 +717,7 @@ export function PickedBox({ s }: { s: RackStructure }) {
   }
   const pickedManual = config.loadKind === 'manual' || (scope !== null && load.mode === 'manual')
   const pickedShape = shapeOf(load, pickedManual)
-  const pickedArea = pickedManual ? shelfArea(config.depth, s.pallet.front, scope === null ? undefined : config.width) : s.pallet
+  const pickedArea = pickedManual ? shelfArea(config.depth, s.pallet.front, scope === null && !config.shelving ? undefined : config.width, !!config.shelving) : s.pallet
   const box = pickedShape === 'block' ? undefined : stackOf(pickedArea, load, pickedShape)?.boxes.find((b) => b.n === pickedBox.n)
   if (!box) return null
   const own = load.weights?.[pickedBox.n] !== undefined
@@ -814,10 +828,10 @@ function LoadDiagram({ pallet, stack, boxH, fitLayers, round }: { pallet: { fron
 function StructureStep({ s }: { s: RackStructure }) {
   const { config, update, updateLayout } = useDesigner()
   const autoUpright = config.uprightId === 'auto' || !config.uprightId
-  const autoBeam = config.beamId === 'auto' || !config.beamId
+  const autoBeam = config.beamId === 'auto' || !config.beamId, shelf = !!config.shelving
   return (
     <div className="cot-fields">
-      <Field label="Columna" hint={autoUpright ? `Automático: ${s.upright.name}. El pórtico más cargado lleva ${kg(s.maxFrameLoad)}.` : `El pórtico más cargado lleva ${kg(s.maxFrameLoad)}.`}>{(id) => (
+      {!shelf && <><Field label="Columna" hint={autoUpright ? `Automático: ${s.upright.name}. El pórtico más cargado lleva ${kg(s.maxFrameLoad)}.` : `El pórtico más cargado lleva ${kg(s.maxFrameLoad)}.`}>{(id) => (
         <Select id={id} value={config.uprightId ?? 'auto'} onChange={(e) => update({ uprightId: e.target.value })}>
           <option value="auto">Automática (la más liviana que alcanza)</option>
           {profilesOf(config).uprights.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
@@ -827,18 +841,16 @@ function StructureStep({ s }: { s: RackStructure }) {
         <BeamSelect id={id} value={config.beamId ?? 'auto'} onChange={(v) => update({ beamId: v })} beams={profilesOf(config).beams} text={(b) => `${b.name} · ${kg(beamCapacityForSpan(b, s.config.width))} con ${mm(s.config.width)}`}>
           <option value="auto">Automática (la más liviana que alcanza)</option>
         </BeamSelect>
-      )}</Field>
-      <NumberStepper label="Filas de rack" value={config.layout.rows} min={L.rows.min} max={L.rows.max} step={1} onChange={(rows) => updateLayout({ rows })} />
+      )}</Field></>}
+      <NumberStepper label={shelf ? 'Filas de estanterías' : 'Filas de rack'} value={config.layout.rows} min={L.rows.min} max={L.rows.max} step={1} onChange={(rows) => updateLayout({ rows })} />
       {config.layout.rows > 1 && <>
         <NumberStepper label="Ancho de pasillo" meters value={config.layout.aisleWidth} min={L.aisleWidth.min} max={L.aisleWidth.max} step={100} onChange={(aisleWidth) => updateLayout({ aisleWidth })} />
         <Switch label="Filas espalda con espalda" checked={config.layout.backToBack} onChange={(backToBack) => updateLayout({ backToBack })}
-          hint="Dos filas unidas por la espalda con distanciadores: un solo pasillo para las dos." />
+          hint={shelf ? 'Dos filas pegadas por la espalda: un solo pasillo para las dos.' : 'Dos filas unidas por la espalda con distanciadores: un solo pasillo para las dos.'} />
       </>}
       <KeyValue items={[
         ['Módulos por fila', fmt(s.modulesPerRow)],
-        ['Pórticos', fmt(s.counts.frames)],
-        ['Vigas', fmt(s.counts.beams)],
-        ['Posiciones totales', fmt(s.positionsAvailable)],
+        ...(shelf ? [['Estantes', fmt(s.positionsAvailable)]] : [['Pórticos', fmt(s.counts.frames)], ['Vigas', fmt(s.counts.beams)], ['Posiciones totales', fmt(s.positionsAvailable)]]) as [string, string][],
         ['Medidas', `${metros(s.totalWidth)} × ${metros(s.totalDepth)} × ${metros(s.config.height)}`],
       ]} />
     </div>
@@ -863,6 +875,19 @@ export function AccessoriesStep({ s, counts, multiRow, closed }: { s: RackStruct
   const set = (patch: Partial<AccessoryConfig>) => updateAccessories(patch)
   const qty = (n: number) => (n ? ` · ${plural(n, 'pieza', 'piezas')}` : '')
   const on = (...flags: boolean[]) => { const n = flags.filter(Boolean).length; return n ? `${n} ${n === 1 ? 'elegido' : 'elegidos'}` : 'nada elegido' }
+  // una estantería no lleva protecciones, pisos ni conectores de rack
+  if (s.shelving) return (
+    <div className="cot-fields">
+      <AccGroup title="Señalización" summary={on(a.rowSigns)} defaultOpen={!closed || a.rowSigns}>
+        <Switch label="Carteles de fila" checked={a.rowSigns} onChange={(rowSigns) => set({ rowSigns })} hint={`Un cartel en cada cabecera, para la letra o el número de la fila${qty(c.rowSigns)}.`} />
+      </AccGroup>
+      <AccGroup title="Colores" summary={`estantes ${colorName(a.beamColor).toLowerCase()} · columnas ${colorName(a.uprightColor).toLowerCase()}`} defaultOpen>
+        <RackColor label="Estantes" value={a.beamColor} options={PAINT_COLORS} onChange={(beamColor) => set({ beamColor })} />
+        <RackColor label="Columnas" value={a.uprightColor} options={[GALVANIZED, ...PAINT_COLORS]} onChange={(uprightColor) => set({ uprightColor })} />
+      </AccGroup>
+      <p className="muted small">Los costados y la parte de atrás se eligen en Productos, con las medidas.</p>
+    </div>
+  )
   return (
     <div className="cot-fields">
       <AccGroup title="Protección" summary={on(a.protectors !== 'none', a.guardrails)} defaultOpen={!closed || a.protectors !== 'none' || a.guardrails}>

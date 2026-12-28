@@ -10,12 +10,13 @@
  */
 import { mergeProfiles } from './profiles'
 import { driveInDepth, laneWidth, sanitizeDriveIn, toDriveIn, toSelective } from './driveIn'
+import { leaveShelving, toShelving } from './shelving'
 import { PALLET_TYPES } from './technicalSpecs'
 import type { BeamProfile, RackConfiguration, UprightProfile } from './types'
 
 /** Lo del pallet y la carga, que también es de cada módulo. */
 export const LOAD_KEYS = ['palletTypeId', 'customPallet', 'palletWeight', 'palletsPerModule', 'load', 'levelWeights', 'loadKind', 'levelLoads', 'palletLoads', 'levelNotes'] as const
-export const SPEC_KEYS = ['width', 'depth', 'height', 'levels', 'floorStorage', 'beamElevations', 'levelBeamIds', 'levelClaws', 'beamLoads', 'uprightId', 'beamId', 'frameDefault', 'triple', 'driveIn', 'accessories', ...LOAD_KEYS] as const
+export const SPEC_KEYS = ['width', 'depth', 'height', 'levels', 'floorStorage', 'beamElevations', 'levelBeamIds', 'levelClaws', 'beamLoads', 'uprightId', 'beamId', 'frameDefault', 'triple', 'driveIn', 'shelving', 'accessories', ...LOAD_KEYS] as const
 export type ModuleSpec = NonNullable<RackConfiguration['moduleTypes']>[number]['spec']
 export interface ModuleType { id: string; name: string; spec: ModuleSpec }
 
@@ -27,7 +28,7 @@ export const moduleLetter = (n: number) => String.fromCharCode(65 + (n % 26)) + 
 export function specOf(c: RackConfiguration): ModuleSpec {
   return {
     width: c.width, depth: c.depth, height: c.height, levels: c.levels, floorStorage: c.floorStorage,
-    beamElevations: c.beamElevations, levelBeamIds: c.levelBeamIds, levelClaws: c.levelClaws, beamLoads: c.beamLoads, uprightId: c.uprightId, beamId: c.beamId, frameDefault: c.frameDefault, triple: c.triple, driveIn: c.driveIn,
+    beamElevations: c.beamElevations, levelBeamIds: c.levelBeamIds, levelClaws: c.levelClaws, beamLoads: c.beamLoads, uprightId: c.uprightId, beamId: c.beamId, frameDefault: c.frameDefault, triple: c.triple, driveIn: c.driveIn, shelving: c.shelving,
     // los accesorios y los colores también son de cada módulo
     accessories: c.accessories,
     // y también el pallet y la carga
@@ -66,7 +67,7 @@ export const moduleName = (c: RackConfiguration, id: string | undefined): string
 function withSpec(c: RackConfiguration, spec: ModuleSpec): RackConfiguration {
   const own = spec.palletWeight !== undefined
   return {
-    ...c, beamElevations: undefined, levelBeamIds: undefined, levelClaws: undefined, beamLoads: undefined, uprightId: undefined, beamId: undefined, frameDefault: undefined, triple: undefined, driveIn: undefined,
+    ...c, beamElevations: undefined, levelBeamIds: undefined, levelClaws: undefined, beamLoads: undefined, uprightId: undefined, beamId: undefined, frameDefault: undefined, triple: undefined, driveIn: undefined, shelving: undefined,
     ...(own ? { customPallet: undefined, load: undefined, levelWeights: undefined, loadKind: undefined, levelLoads: undefined, palletLoads: undefined, levelNotes: undefined } : {}),
     ...spec, accessories: spec.accessories ?? c.accessories,
   }
@@ -119,11 +120,14 @@ export function addModule(c: RackConfiguration): RackConfiguration {
   return { ...c, moduleTypes: [...list, { id, name: moduleLetter(n), spec: { ...spec } }], moduleId: id }
 }
 
-/** Qué producto es un módulo: rack selectivo o penetrable. */
-export type RackProduct = 'selectivo' | 'penetrable'
-export const productOf = (m: Pick<RackConfiguration, 'driveIn'>): RackProduct => (m.driveIn ? 'penetrable' : 'selectivo')
+/** Qué producto es un módulo: rack selectivo, penetrable o estantería. */
+export type RackProduct = 'selectivo' | 'penetrable' | 'estanteria'
+export const productOf = (m: Pick<RackConfiguration, 'driveIn' | 'shelving'>): RackProduct => (m.shelving ? 'estanteria' : m.driveIn ? 'penetrable' : 'selectivo')
+const PRODUCT_NAME: Record<RackProduct, string> = { selectivo: 'Selectivo', penetrable: 'Penetrable', estanteria: 'Estantería' }
+/** "Selectivo", "Penetrable" o "Estantería". */
+export const productName = (m: Pick<RackConfiguration, 'driveIn' | 'shelving'>): string => PRODUCT_NAME[productOf(m)]
 /** El nombre corto de un módulo con su producto: "Penetrable B" (o sin letra, si es el único). */
-export const moduleTitle = (m: ModuleType, many = true): string => `${m.spec.driveIn ? 'Penetrable' : 'Selectivo'}${many ? ` ${m.name}` : ''}`
+export const moduleTitle = (m: ModuleType, many = true): string => `${productName(m.spec)}${many ? ` ${m.name}` : ''}`
 
 const palletOf = (c: RackConfiguration) => (c.palletTypeId === 'custom' && c.customPallet
   ? { id: 'custom', name: 'A medida', front: c.customPallet.front, deep: c.customPallet.deep, height: c.customPallet.height }
@@ -131,7 +135,9 @@ const palletOf = (c: RackConfiguration) => (c.palletTypeId === 'custom' && c.cus
 /** El módulo que se está editando, pasado al otro producto. */
 export function asProduct(c: RackConfiguration, product: RackProduct): RackConfiguration {
   if (productOf(c) === product) return c
-  return { ...c, ...(product === 'penetrable' ? toDriveIn(c, palletOf(c)) : toSelective(c)) }
+  if (product === 'estanteria') return { ...c, ...toShelving(c) }
+  const from = c.shelving ? leaveShelving(c) : c
+  return { ...from, ...(product === 'penetrable' ? toDriveIn(from, palletOf(from)) : toSelective(from)) }
 }
 /**
  * Después de un cambio en un penetrable: si cambió el pallet (o cómo apoya) y la calle estaba justa para el
@@ -230,8 +236,18 @@ export function patchModuleAccessories(c: RackConfiguration, id: string | undefi
 /** Los niveles de un módulo como se cuentan en el rubro: los planos de vigas (el piso no es un nivel). */
 export const beamLevelsOf = (levels: number, floor: boolean): number => Math.max(0, levels - (floor ? 1 : 0))
 /** "piso + 2 vigas" · "3 vigas" (sin pallets en el piso). En el rubro se cuentan las vigas, no los niveles. */
-/** (En un penetrable son niveles de riel.) */
-export function levelsLabel(levels: number, floor: boolean, lane?: unknown): string {
+/** (En un penetrable son niveles de riel y en una estantería, estantes.) */
+export interface LevelWord { one: string; One: string; many: string; Many: string; el: string; este: string; del: string; ultimo: string }
+const WORDS = {
+  viga: { one: 'viga', One: 'Viga', many: 'vigas', Many: 'Vigas', el: 'la', este: 'esta', del: 'de la', ultimo: 'última' },
+  nivel: { one: 'nivel', One: 'Nivel', many: 'niveles', Many: 'Niveles', el: 'el', este: 'este', del: 'del', ultimo: 'último' },
+  estante: { one: 'estante', One: 'Estante', many: 'estantes', Many: 'Estantes', el: 'el', este: 'este', del: 'del', ultimo: 'último' },
+} satisfies Record<string, LevelWord>
+/** Cómo se llama cada plano de carga según el producto: viga, nivel (de riel) o estante. */
+export const levelWord = (c: { driveIn?: unknown; shelving?: unknown }): LevelWord => (c.shelving ? WORDS.estante : c.driveIn ? WORDS.nivel : WORDS.viga)
+
+export function levelsLabel(levels: number, floor: boolean, lane?: unknown, shelving?: unknown): string {
+  if (shelving) return `${levels} ${levels === 1 ? 'estante' : 'estantes'}`
   const n = beamLevelsOf(levels, floor)
   return `${floor ? 'piso + ' : ''}${n} ${lane ? (n === 1 ? 'nivel de riel' : 'niveles de riel') : n === 1 ? 'viga' : 'vigas'}`
 }

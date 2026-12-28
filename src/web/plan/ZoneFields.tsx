@@ -47,7 +47,7 @@ export function ZoneProducts({ area }: { area: PlanRackArea }) {
   const pct = partPercents(parts)
   const upd = (patch: Partial<PlanRackArea>) => commit((pl) => updateRect(pl, 'area', area.id, () => patch))
   const rows: { key: string; what: Pick<PlanZonePart, 'module' | 'product'>; title: string; note: string; index: number }[] = [
-    ...mods.map((m, i) => ({ key: m.id, what: { module: m.id }, title: mods.length > 1 ? moduleTitle(m) : `Rack ${productOf(m.spec)}`, note: `${metrosNum(m.spec.width)} × ${metrosNum(m.spec.depth)} × ${metros(m.spec.height)}`, index: i })),
+    ...mods.map((m, i) => ({ key: m.id, what: { module: m.id }, title: mods.length > 1 ? moduleTitle(m) : m.spec.shelving ? 'Estanterías' : `Rack ${productOf(m.spec)}`, note: `${metrosNum(m.spec.width)} × ${metrosNum(m.spec.depth)} × ${metros(m.spec.height)}`, index: i })),
     ...reservedFor(parts).map((p) => ({ key: p.id, what: { product: p.id }, title: p.name, note: 'Reserva el lugar', index: -1 })),
   ]
   const at = (w: Pick<PlanZonePart, 'module' | 'product'>) => parts.findIndex((p) => (w.product ? p.product === w.product : !p.product && p.module === w.module))
@@ -73,8 +73,8 @@ export function ZoneProducts({ area }: { area: PlanRackArea }) {
           )
         })}
       </ul>
-      {parts.some((p) => p.product) && <p className="muted small">Lo que tiene candado todavía no se arma: por ahora queda el lugar reservado y marcado en el plano, sin racks.{parts.some((p) => p.product === 'penetrable') && ' El penetrable ya se arma: creá su módulo en el paso Productos y elegilo acá.'}</p>}
-      {!mods.some((m) => m.spec.driveIn) && !parts.some((p) => p.product === 'penetrable') && <p className="muted small">Para sumar un penetrable, creá su módulo en el paso 2 (Productos): después aparece acá.</p>}
+      {parts.some((p) => p.product) && <p className="muted small">Lo que tiene candado todavía no se arma: por ahora queda el lugar reservado y marcado en el plano, sin racks. Los penetrables y las estanterías ya se arman: creá su módulo en el paso Productos y elegilo acá.</p>}
+      {!(mods.some((m) => m.spec.driveIn) && mods.some((m) => m.spec.shelving)) && !parts.some((p) => p.product) && <p className="muted small">Para sumar {[...(mods.some((m) => m.spec.driveIn) ? [] : ['un penetrable']), ...(mods.some((m) => m.spec.shelving) ? [] : ['estanterías'])].join(' o ')}, creá su módulo en el paso 2 (Productos): después aparece acá.</p>}
       {parts.length > 1 && <>
         <Field label="Cómo se reparten la zona">{() => (
           <Segmented label="Cómo se reparten la zona" value={area.split ?? 'x'} onChange={(split) => upd({ split })}

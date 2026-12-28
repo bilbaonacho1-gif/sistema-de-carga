@@ -14,6 +14,7 @@ import { Field, Segmented } from '../../components/ui'
 import { fmt } from '../../lib/format'
 import { BeamSelect } from './BeamOptions'
 import { DriveInFields } from './DriveInFields'
+import { ShelvingFields } from './ShelvingFields'
 import { useDesigner } from './designerStore'
 
 const L = DESIGN_RULES.limits
@@ -37,6 +38,7 @@ function FrameSketch({ kind, middle = 'front' }: { kind: 'simple' | 'triple'; mi
 
 export function FrameKindFields({ s }: { s: RackStructure }) {
   const { config, update } = useDesigner()
+  if (config.shelving) return <ShelvingFields />
   if (config.driveIn) return <DriveInFields s={s} />
   const triple = config.triple
   const setTriple = (patch: Partial<NonNullable<RackConfiguration['triple']>>) => update({ triple: { ...triple, ...patch } })

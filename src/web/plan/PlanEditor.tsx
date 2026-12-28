@@ -925,7 +925,7 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
           const types = rackLayer?.size.types, typeIds = types ? Object.keys(types) : []
           const ti = z.type && !z.parts && typeIds.length > 1 ? typeIds.indexOf(z.type) : -1
           const BLUE = ti >= 0 ? moduleColor(ti).stroke : ZONE_BLUE
-          const nameOf = (id: string) => (types?.[id] ? `${types[id].lane ? 'Penetrable' : 'Selectivo'}${typeIds.length > 1 ? ` ${types[id].name ?? id}` : ''}` : undefined)
+          const nameOf = (id: string) => (types?.[id] ? `${types[id].aisle ? 'Estantería' : types[id].lane ? 'Penetrable' : 'Selectivo'}${typeIds.length > 1 ? ` ${types[id].name ?? id}` : ''}` : undefined)
           const of = z.parts ? ` · ${z.parts.map((q) => partLabel(q, nameOf)).join(' + ').toUpperCase()}` : ti >= 0 ? ` · ${nameOf(z.type!)!.toUpperCase()}` : ''
           const grab = (e: React.PointerEvent) => grabItem(e, { kind: 'area', id: z.id }, () => { select({ kind: 'area', id: z.id }); const p = toPlan(e.clientX, e.clientY); startDrag(e, { type: 'area', id: z.id, dx: p.x - z.x, dy: p.y - z.y, started: false }) })
           return (

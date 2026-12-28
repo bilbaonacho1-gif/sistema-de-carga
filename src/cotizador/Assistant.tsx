@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from 'react'
 import { toSimple, toTriple, withDepth } from '../shared/rack/triple'
 import { applyShapes, describeOrder, FAQS, findFaq, intentOf, parseOrder, plain, suggestions, withBeams, type Order, type SuggestionAction } from '../shared/assistant'
 import { planChecks } from '../shared/plan/checks'
-import { buildDepot, moduleSize } from '../shared/plan/depot'
+import { buildDepot, moduleSize, placeRows } from '../shared/plan/depot'
 import { emptyPlan } from '../shared/plan/edit'
 import { rectanglePlan } from '../shared/plan/geometry'
 import { fitPlacement, freezeRacks, mapRacks, rackSelection, selectedRackIds } from '../shared/plan/racks'
@@ -17,6 +17,7 @@ import type { RackConfiguration, RackStructure } from '../shared/rack/types'
 import type { PlanSelection } from '../shared/plan/types'
 import { fmt, plural } from '../web/lib/format'
 import { useDesigner } from '../web/pages/designer/designerStore'
+import { DESIGN_RULES } from '../shared/rack/technicalSpecs'
 import { usePlan, type FlowStep } from '../web/plan/planStore'
 
 interface Act { label: string; run(): string | void }
@@ -36,7 +37,7 @@ const total = () => {
   const { depot } = now()
   const bad = Object.keys(depot.issues).length
   if (!depot.layout.placements.length) return 'Todavía no hay racks en el depósito.'
-  return `Ahora hay ${plural(depot.layout.rows, 'fila', 'filas')} y ${fmt(depot.positions)} posiciones de pallet${bad ? `, con ${plural(bad, 'rack', 'racks')} en rojo` : ''}.`
+  return `Ahora hay ${plural(depot.layout.rows, 'fila', 'filas')} y ${placeRows(depot.racks, 'posiciones de pallet').map(([k, n]) => `${fmt(n)} ${k.toLowerCase()}`).join(' y ')}${bad ? `, con ${plural(bad, 'rack', 'racks')} en rojo` : ''}.`
 }
 
 /** Lleva a la pantalla donde se ve lo que se cambió. */
@@ -61,7 +62,7 @@ function review(): Msg {
   const bad = Object.entries(depot.issues)
   for (const [id, why] of bad.slice(0, 5)) items.push({ level: 'error', text: `Un rack en rojo: ${why.toLowerCase()}.`, acts: [{ label: 'Mostrármelo', run: () => show({ kind: 'rack', id }) }] })
   if (bad.length > 5) items.push({ level: 'error', text: `Y ${plural(bad.length - 5, 'rack más', 'racks más')} en rojo.` })
-  const checks = planChecks(plan, { racks: depot.racks.map((r) => ({ placement: r.placement, height: r.structure.config.height })), issues: {}, aisle: layout.aisle })
+  const checks = planChecks(plan, { racks: depot.racks.map((r) => ({ placement: r.placement, height: r.structure.config.height, byHand: !!r.structure.shelving })), issues: {}, aisle: layout.aisle })
   for (const c of checks) items.push({ level: c.level, text: c.text, acts: c.target ? [{ label: 'Mostrármelo', run: () => show(c.target!) }] : undefined })
   for (const w of depot.sample.warnings.filter((x) => x.code !== 'free-positions')) items.push({ level: 'aviso', text: w.message })
   if (!items.length) return say({ text: `Revisé el depósito y no encontré problemas. ${total()}` })
@@ -108,6 +109,8 @@ const beamsOf = (st: RackStructure) => (st.rows[0]?.modules[0]?.levels ?? []).fi
 /** Hace lo que dice el pedido y cuenta cómo quedó. */
 function applyOrder(o: Order, text = ''): string {
   const s = usePlan.getState(), d = useDesigner.getState()
+  // sólo una estantería puede medir menos de frente que un módulo de rack
+  if (o.width && !d.config.shelving) o = { ...o, width: Math.max(DESIGN_RULES.limits.width.min, o.width) }
   const hadDepot = s.plan.outline.points.length >= 3
   const notes: string[] = []
   if (o.depot) {

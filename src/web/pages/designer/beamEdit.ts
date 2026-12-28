@@ -4,13 +4,11 @@
  * accesorios, pallets) se corre con su viga, así no queda en la viga equivocada.
  */
 import { DESIGN_RULES } from '../../../shared/rack/technicalSpecs'
+import { levelMoves, SHELVING } from '../../../shared/rack/shelving'
 import type { RackConfiguration, RackStructure } from '../../../shared/rack/types'
 import { useDesigner } from './designerStore'
 
 const L = DESIGN_RULES.limits
-/** Lo mínimo entre una viga y la siguiente (o el piso) para poder poner otra en el medio. */
-const ROOM = 500
-const GAP = 200
 
 /** Las vigas del módulo, de abajo hacia arriba (su altura desde el piso). */
 export const beamElevationsOf = (s: RackStructure): number[] => (s.rows[0]?.modules[0]?.levels ?? []).filter((l) => l.hasBeam).map((l) => l.elevation)
@@ -20,9 +18,10 @@ export function setBeamElevation(s: RackStructure, i: number, v: number) {
   const arr = beamElevationsOf(s)
   if (i < 0 || i >= arr.length) return
   arr[i] = v
-  for (let k = i + 1; k < arr.length; k++) arr[k] = Math.max(arr[k], arr[k - 1] + GAP)
-  for (let k = i - 1; k >= 0; k--) arr[k] = Math.min(arr[k], arr[k + 1] - GAP)
-  if (arr[0] < DESIGN_RULES.holePitch) return
+  const { gap, min } = levelMoves(s.shelving, s.config.height)
+  for (let k = i + 1; k < arr.length; k++) arr[k] = Math.max(arr[k], arr[k - 1] + gap)
+  for (let k = i - 1; k >= 0; k--) arr[k] = Math.min(arr[k], arr[k + 1] - gap)
+  if (arr[0] < min) return
   useDesigner.getState().update({ beamElevations: arr })
 }
 
@@ -30,10 +29,11 @@ export function setBeamElevation(s: RackStructure, i: number, v: number) {
 export function newBeamSpot(s: RackStructure, i: number, where: 'above' | 'below'): number | null {
   const arr = beamElevationsOf(s)
   if (i < 0 || i >= arr.length || s.config.levels >= L.levels.max) return null
+  const { step, room, top } = levelMoves(s.shelving, s.config.height)
   const from = where === 'above' ? arr[i] : i > 0 ? arr[i - 1] : 0
-  const to = where === 'above' ? (i + 1 < arr.length ? arr[i + 1] : s.config.height - DESIGN_RULES.topMargin) : arr[i]
-  if (to - from < ROOM) return null
-  return Math.round((from + to) / 2 / DESIGN_RULES.holePitch) * DESIGN_RULES.holePitch
+  const to = where === 'above' ? (i + 1 < arr.length ? arr[i + 1] : top) : arr[i]
+  if (to - from < room) return null
+  return Math.round((from + to) / 2 / step) * step
 }
 
 /** Corre lo propio de cada plano de vigas al agregar (`add`) o sacar una viga en el lugar `at`. */
@@ -75,7 +75,7 @@ export function addBeam(s: RackStructure, i: number, where: 'above' | 'below'): 
 /** Saca la viga `i` (siempre queda al menos una). Las demás no se mueven. */
 export function removeBeam(s: RackStructure, i: number): boolean {
   const arr = beamElevationsOf(s)
-  if (arr.length <= 1 || i < 0 || i >= arr.length) return false
+  if (arr.length <= (s.shelving ? SHELVING.levels.min : 1) || i < 0 || i >= arr.length) return false
   arr.splice(i, 1)
   const st = useDesigner.getState()
   st.update({ levels: st.config.levels - 1, beamElevations: arr, ...shiftPlanes(st.config, i, false) })

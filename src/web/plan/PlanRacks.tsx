@@ -61,7 +61,7 @@ function palletShapes(r: RackPlacement, size: RackModuleSize): string {
 function slatShapes(r: RackPlacement, size: RackModuleSize): string {
   const b = placementRect(r), horizontal = r.orientation === 'x'
   const d = rackDims(r, size)
-  const offsets = r.pair ? [0, d.depth + size.backToBackGap] : [0]
+  const offsets = r.pair ? [0, d.depth + d.gap] : [0]
   const fc = frameCenters(r, size), ws = moduleWidths(r, size)
   let out = ''
   for (const off of offsets) for (let k = 0; k < r.modules; k++) {
@@ -83,7 +83,7 @@ function mixedShapes(r: RackPlacement, size: RackModuleSize): { type: string; d:
   if (!r.mods || !Object.values(r.mods).some((o) => o.type)) return []
   const b = placementRect(r), horizontal = r.orientation === 'x'
   const d = rackDims(r, size), base = typeOf(r, size)
-  const offsets = r.pair ? [0, d.depth + size.backToBackGap] : [0]
+  const offsets = r.pair ? [0, d.depth + d.gap] : [0]
   const fc = frameCenters(r, size)
   const out: { type: string; d: string }[] = []
   for (let k = 0; k < r.modules; k++) {
@@ -108,7 +108,7 @@ function rackShapes(r: RackPlacement, size: RackModuleSize, withFrames: boolean)
   const b = placementRect(r)
   const horizontal = r.orientation === 'x'
   const d = rackDims(r, size)
-  const offsets = r.pair ? [0, d.depth + size.backToBackGap] : [0]
+  const offsets = r.pair ? [0, d.depth + d.gap] : [0]
   const fc = withFrames || d.lane ? frameCenters(r, size) : []
   let rows = '', frames = ''
   // pórtico triple: la línea de la viga del medio, de punta a punta de la fila

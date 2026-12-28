@@ -18,6 +18,7 @@ import { placementAngle, placementCenter } from '../../shared/plan/layout'
 import type { RackStructure } from '../../shared/rack/types'
 import { middleAt, tramosOf } from '../../shared/rack/triple'
 import { railReach } from '../../shared/rack/driveIn'
+import { backOf, crossSpans, SHELF_POST, SHELVING, sideOf } from '../../shared/rack/shelving'
 import { braceMaterial, MATERIALS, m, paintMaterial } from '../three/materials'
 import { loadOf, stackOf, shapeOf, unitHeight } from '../../shared/rack/load'
 
@@ -74,6 +75,17 @@ function partsFor(s: RackStructure): Parts {
         put('upright', x, Hb / 2, -m(t.at + t.depth) + ud / 2, uw, Hb, ud)
       }
       if (f.mid) put('upright', x, m(f.mid.height) / 2, midZ + (midSide * ud) / 2, uw, m(f.mid.height), ud)
+      if (s.shelving) {
+        // las cruces (o la chapa) del costado
+        const isEnd = f.index === 0 || f.index === row.frames.length - 1, kind = sideOf(s.shelving, isEnd), mod = row.modules[f.index] ?? row.modules[f.index - 1]
+        if (kind === 'sheet') put('beam', x, H / 2, -D / 2, 0.003, H - 0.06, D)
+        else if (kind === 'cross' && mod) for (const c of crossSpans(mod.levels, mod.height)) for (const k of [-1, 1]) {
+          dir.set(0, m(c.to - c.from), k * D)
+          const len = dir.length()
+          put('brace', x, m(c.from + c.to) / 2, -D / 2, 0.004, len, 0.025, new THREE.Quaternion().setFromUnitVectors(UP, dir.normalize()))
+        }
+        continue
+      }
       const n = f.diagonals
       const y0 = 0.15, y1 = H - 0.15
       for (const t of tramos) for (let i = 0; i < n; i++) {
@@ -87,6 +99,17 @@ function partsFor(s: RackStructure): Parts {
     }
     for (const mod of row.modules) {
       const W = m(mod.width), x0 = m(mod.xStart)
+      if (s.shelving) {
+        for (const lv of mod.levels) put('beam', x0 + W / 2, m(lv.elevation) - m(SHELVING.lip) / 2, -D / 2, W, m(SHELVING.lip), D)
+        const kind = backOf(s.shelving, mod.key), post = m(SHELF_POST.faceWidth)
+        if (kind === 'sheet') put('beam', x0 + W / 2, m(mod.height) / 2, -D, W, m(mod.height) - 0.06, 0.003)
+        else if (kind === 'cross') for (const c of crossSpans(mod.levels, mod.height)) for (const k of [-1, 1]) {
+          dir.set(k * (W + post), m(c.to - c.from), 0)
+          const len = dir.length()
+          put('brace', x0 + W / 2, m(c.from + c.to) / 2, -D - 0.005, 0.025, len, 0.004, new THREE.Quaternion().setFromUnitVectors(UP, dir.normalize()))
+        }
+        continue
+      }
       if (s.driveIn) {
         // los rieles y las ménsulas de cada nivel, y las vigas que atan las columnas arriba y atrás
         const reach = m(railReach(mod.width, (mod.own?.pallet ?? s.pallet).front)), bh = m(mod.beam.height), bd = m(mod.beam.depth)
@@ -112,7 +135,7 @@ function partsFor(s: RackStructure): Parts {
     const pal = s.pallet
     // con la carga armada con cajas, el bloque tiene el alto de las capas que entran en el nivel
     const load = loadOf(s.config)
-    const shape = shapeOf(load, false), unit = unitHeight(load, shape)
+    const shape = shapeOf(load, !!s.shelving), unit = unitHeight(load, shape)
     const stack = stackOf(pal, load, shape)
     const loadH = (free: number) => (stack ? Math.min(stack.layers, Math.floor(free / Math.max(1, unit))) * unit * (stack.perLayer > 0 ? 1 : 0) : free)
     for (const p of s.pallets) {

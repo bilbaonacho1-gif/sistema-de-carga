@@ -30,7 +30,7 @@ export function patchLoad(plane: number | null, patch: Partial<LoadSpec>) {
   const manual = own ? next.mode === 'manual' : c.loadKind === 'manual'
   const shape = shapeOf(next, manual)
   const pallet = palletOf(c)
-  const stack = shape === 'block' ? null : stackOf(manual ? shelfArea(c.depth, pallet.front, own ? c.width : undefined) : pallet, next, shape)
+  const stack = shape === 'block' ? null : stackOf(manual ? shelfArea(c.depth, pallet.front, own || c.shelving ? c.width : undefined, !!c.shelving) : pallet, next, shape)
   const weight = stack ? fitKg(stack.weight + (manual ? 0 : PALLET_TARE)) : undefined
   if (own) {
     const levelLoads = [...(c.levelLoads ?? [])]; levelLoads[plane!] = next

@@ -56,10 +56,12 @@ export interface RackModuleSize {
   upright: number
   /** Separación entre las dos filas de un par espalda con espalda. */
   backToBackGap: number
+  /** Estantería: su propio pasillo entre filas (se anda a pie), en vez del de los racks. */
+  aisle?: number
   /** Ancho de cada tipo de columna (id → mm), para los racks que eligen el suyo. */
   uprightWidths?: Record<string, number>
   /** Medidas de cada módulo del proyecto (id → medidas): un rack usa las de su módulo. */
-  types?: Record<string, { width: number; depth: number; mid?: number; lane?: LaneSize; upright: number; name?: string; pallets?: number; palletFront?: number; palletDeep?: number; slats?: number }>
+  types?: Record<string, { width: number; depth: number; mid?: number; lane?: LaneSize; aisle?: number; backToBackGap?: number; upright: number; name?: string; pallets?: number; palletFront?: number; palletDeep?: number; slats?: number }>
   /** El módulo de los racks que no dicen cuál usan. */
   defaultType?: string
   /** Para dibujar los pallets en el plano: cuántos por módulo y su medida (frente y fondo). */
@@ -178,7 +180,7 @@ export function autoLayout(plan: Plan, size: RackModuleSize, opt: LayoutOptions)
   const withType = (id: string | undefined) => {
     const type = id && size.types?.[id] ? id : opt.type && size.types?.[opt.type] ? opt.type : size.defaultType
     const t = type ? size.types?.[type] : undefined
-    return { type: t ? type : undefined, size: t ? { ...size, ...t } : size }
+    return { type: t ? type : undefined, size: t ? { ...size, mid: undefined, lane: undefined, aisle: undefined, ...t, backToBackGap: t.backToBackGap ?? size.backToBackGap } : size }
   }
   // (una zona con varios productos: cada uno llena su parte; el lugar reservado de uno que todavía no se arma queda vacío)
   const placements = areas.flatMap((a, i) => partRects(a, opt.aisle).flatMap((r, k, all) => {
@@ -186,7 +188,9 @@ export function autoLayout(plan: Plan, size: RackModuleSize, opt: LayoutOptions)
     const w = withType(r.part.module), orientation = a.orientation ?? opt.orientation
     // (con varios productos a lo largo de las filas, ya hay un pasillo que las cruza entre uno y otro)
     const crossAisle = opt.crossAisle && !(all.length > 1 && (a.split ?? 'x') === orientation)
-    return layoutRegion(plan, w.size, { ...opt, orientation, crossAisle },
+    // (las estanterías van con su pasillo, también en las cabeceras)
+    const own = w.size.aisle ? { aisle: w.size.aisle, endGap: Math.min(opt.endGap, w.size.aisle) } : {}
+    return layoutRegion(plan, w.size, { ...opt, ...own, orientation, crossAisle },
       { x0: r.x, y0: r.y, x1: r.x + r.w, y1: r.y + r.d }, `z${i + 1}-${all.length > 1 ? `p${k + 1}-` : ''}`, w.type)
   }))
   return {

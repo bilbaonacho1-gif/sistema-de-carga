@@ -42,7 +42,7 @@ export const PRODUCT_TYPES: ProductType[] = [
     asks: ['Alto y frente', 'Profundidad en pallets', 'Una o dos entradas', 'Peso por pallet'],
   },
   {
-    id: 'estanteria', group: 'Estanterías', name: 'Estantería metálica', available: false,
+    id: 'estanteria', group: 'Estanterías', name: 'Estantería metálica', available: true,
     summary: 'Carga manual y picking. Chapa laminada en frío, pintura horneada, estantes regulables.',
     published: 'Estantes de altura regulable.',
     asks: ['Alto, frente y fondo', 'Cantidad de estantes', 'Kg por estante'],

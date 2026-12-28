@@ -6,6 +6,8 @@
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
 import { profilesOf } from '../../../shared/rack/profiles'
 import { DRIVE_IN } from '../../../shared/rack/driveIn'
+import { levelMoves, SHELVING } from '../../../shared/rack/shelving'
+import { levelWord } from '../../../shared/rack/modules'
 import { DESIGN_RULES } from '../../../shared/rack/technicalSpecs'
 import type { RackStructure } from '../../../shared/rack/types'
 import { metros } from '../../../shared/units'
@@ -22,7 +24,9 @@ export function PickedBeamCard({ s }: { s: RackStructure }) {
   if (pickedBeam === null || !beams[pickedBeam]) return null
   const i = pickedBeam, b = beams[i]
   // penetrable: es un nivel de riel (lo que baja del apoyo del pallet son el riel y su ménsula)
-  const lane = !!config.driveIn, drop = lane ? DRIVE_IN.drop : (b.beam ?? s.beam).height
+  const shelf = !!config.shelving, lane = !!config.driveIn || shelf, w = levelWord(config), mv = levelMoves(shelf, s.config.height)
+  const least = shelf ? SHELVING.levels.min : 1, lastOne = shelf ? `Lleva por lo menos ${SHELVING.levels.min} estantes` : `Es ${w.el} ${w.ultimo} ${w.one}`
+  const drop = shelf ? SHELVING.lip : lane ? DRIVE_IN.drop : (b.beam ?? s.beam).height
   const below = i > 0 ? beams[i - 1].elevation : 0
   const up = beams[i + 1]
   const freeBelow = Math.max(0, Math.round(b.elevation - drop - below))
@@ -35,8 +39,8 @@ export function PickedBeamCard({ s }: { s: RackStructure }) {
   const full = config.levels >= DESIGN_RULES.limits.levels.max
   return (
     <div className="plan-sel picked-box picked-beam">
-      <h2 className="section-label">{lane ? 'Nivel' : 'Viga'} {i + 1} de {beams.length}{i === beams.length - 1 ? (lane ? ' · el de arriba' : ' · la de arriba') : ''}</h2>
-      <NumberStepper label="Altura (desde el piso)" meters value={b.elevation} min={50} max={s.config.height} step={50} typedStep={50} onChange={(v) => setBeamElevation(s, i, v)}
+      <h2 className="section-label">{w.One} {i + 1} de {beams.length}{i === beams.length - 1 ? ` · ${w.el} de arriba` : ''}</h2>
+      <NumberStepper label="Altura (desde el piso)" meters value={b.elevation} min={shelf ? mv.min : 50} max={s.config.height} step={shelf ? mv.step : 50} typedStep={shelf ? mv.step : 50} onChange={(v) => setBeamElevation(s, i, v)}
         hint={lane ? 'También lo podés arrastrar con el mouse en el 3D.' : 'También la podés arrastrar con el mouse en el 3D.'} />
       <div className="picked-beam__free">
         <span><ArrowUp size={13} aria-hidden /> libre {metros(freeAbove)}{up ? '' : ' (hasta arriba)'}</span>
@@ -44,8 +48,8 @@ export function PickedBeamCard({ s }: { s: RackStructure }) {
       </div>
       {/* agregar otra viga: va al medio del hueco y después se acomoda arrastrándola */}
       <div className="picked-beam__add">
-        <Button size="sm" icon={Plus} disabled={above === null} title={above === null ? (full ? 'Ya tiene el máximo de vigas' : 'No hay lugar arriba de esta viga') : `Va a ${metros(above)}`} onClick={() => addBeam(s, i, 'above')}>{lane ? 'Nivel arriba' : 'Viga arriba'}</Button>
-        <Button size="sm" icon={Plus} disabled={under === null} title={under === null ? (full ? 'Ya tiene el máximo de vigas' : 'No hay lugar abajo de esta viga') : `Va a ${metros(under)}`} onClick={() => addBeam(s, i, 'below')}>{lane ? 'Nivel abajo' : 'Viga abajo'}</Button>
+        <Button size="sm" icon={Plus} disabled={above === null} title={above === null ? (full ? `Ya tiene el máximo de ${w.many}` : `No hay lugar arriba de ${w.este} ${w.one}`) : `Va a ${metros(above)}`} onClick={() => addBeam(s, i, 'above')}>{w.One} arriba</Button>
+        <Button size="sm" icon={Plus} disabled={under === null} title={under === null ? (full ? `Ya tiene el máximo de ${w.many}` : `No hay lugar abajo de ${w.este} ${w.one}`) : `Va a ${metros(under)}`} onClick={() => addBeam(s, i, 'below')}>{w.One} abajo</Button>
       </div>
       {!lane && <><Field label="Perfil">{(id) => (
         <BeamSelect id={id} value={ownIds[i] && catalog.some((x) => x.id === ownIds[i]) ? ownIds[i]! : ''} onChange={setBeamAt} beams={catalog}>
@@ -56,8 +60,8 @@ export function PickedBeamCard({ s }: { s: RackStructure }) {
         <Segmented label={`Garra de la viga ${i + 1}`} value={claws[i] === 'tope' ? 'tope' : 'normal'} onChange={(v) => setClaw(v === 'tope')}
           options={[{ value: 'normal', label: 'Normal' }, { value: 'tope', label: 'Tope' }]} />
       )}</Field></>}
-      <Button size="sm" icon={Trash2} disabled={beams.length <= 1} title={beams.length <= 1 ? lane ? 'Es el último nivel' : 'Es la última viga' : undefined} onClick={() => removeBeam(s, i)}>{lane ? 'Sacar este nivel (o Supr)' : 'Sacar esta viga (o Supr)'}</Button>
-      <button type="button" className="link-btn" onClick={() => pickBeam(null)}>{lane ? 'Listo (soltar el nivel)' : 'Listo (soltar la viga)'}</button>
+      <Button size="sm" icon={Trash2} disabled={beams.length <= least} title={beams.length <= least ? lastOne : undefined} onClick={() => removeBeam(s, i)}>Sacar {w.este} {w.one} (o Supr)</Button>
+      <button type="button" className="link-btn" onClick={() => pickBeam(null)}>Listo (soltar {w.el} {w.one})</button>
     </div>
   )
 }

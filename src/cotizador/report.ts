@@ -23,21 +23,19 @@ export interface ReportInput {
 
 /** Las filas del resumen de arriba (las usan la página y la planilla). */
 function totals(b: Breakdown): [string, string][] {
+  // con estanterías solas no hay pórticos ni vigas para contar
+  const rack = !!b.frames || !b.shelves
   return [
-    ['Filas de rack', n(b.rows)],
+    [!b.shelves ? 'Filas de rack' : b.frames ? 'Filas' : 'Filas de estanterías', n(b.rows)],
     ['Módulos', `${n(b.modules)} (${n(b.initial)} iniciales + ${n(b.extra)} adicionales)`],
-    ['Pórticos', n(b.frames)],
-    ['Columnas', n(b.columns)],
-    ['Bases', n(b.bases)],
-    ['Riendas diagonales', n(b.diagonals)],
-    ['Riendas horizontales', n(b.horizontals)],
+    ...(rack ? [['Pórticos', n(b.frames)], ['Columnas', n(b.columns)], ['Bases', n(b.bases)], ['Riendas diagonales', n(b.diagonals)], ['Riendas horizontales', n(b.horizontals)]] as [string, string][] : []),
     ...(b.stubs ? [['Micro tramos de columna', n(b.stubs)] as [string, string]] : []),
     ...(b.arms ? [['Ménsulas de penetrable', n(b.arms)], ['Rieles de penetrable', n(b.rails)]] as [string, string][] : []),
-    ['Vigas', n(b.beams)],
-    ['Pasadores de seguridad', n(b.safetyPins)],
+    ...(rack ? [['Vigas', n(b.beams)], ['Pasadores de seguridad', n(b.safetyPins)]] as [string, string][] : []),
+    ...(b.shelves ? [['Estantes', n(b.shelves)], ['Columnas de estantería', n(b.shelfColumns)], ['Cruces de estantería', n(b.crosses)]] as [string, string][] : []),
     ['Anclajes al piso', n(b.anchorBolts)],
     ...(b.braces?.length ? [['Arriostres sobre el pasillo', `${n(b.braces.length)} (${n(Math.round(b.braces.reduce((a, x) => a + x, 0) / 100) / 10)} m en total)`] as [string, string]] : []),
-    ['Posiciones de pallet', n(b.positions)],
+    ...(rack ? [['Posiciones de pallet', n(b.positions - b.shelves)]] as [string, string][] : []),
     ['Capacidad estimada', `${n(b.capacity)} kg`],
   ]
 }
@@ -80,16 +78,17 @@ export function reportHtml({ project, area, breakdown: b, materials }: ReportInp
 <h2>Resumen</h2>
 <div class="tot">${totals(b).map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>
 
-${b.byModule.length > 1 ? `<h2>Por módulo</h2>${table(['Módulo', 'Filas', 'Módulos', 'Pórticos', 'Posiciones'],
-    b.byModule.map((m) => [`Módulo ${m.name}`, n(m.rows), n(m.modules), n(m.frames), n(m.positions)]))}` : ''}
+${b.byModule.length > 1 ? `<h2>Por módulo</h2>${table(['Módulo', 'Filas', 'Módulos', 'Pórticos', b.shelfGroups.length ? (b.positions ? 'Posiciones o estantes' : 'Estantes') : 'Posiciones'],
+    b.byModule.map((m) => [`Módulo ${m.name}`, n(m.rows), n(m.modules), m.frames ? n(m.frames) : '—', n(m.positions)]))}` : ''}
 
-<h2>Pórticos por medida</h2>
+${b.frames || !b.shelves ? `<h2>Pórticos por medida</h2>
 ${table(['Pórtico (alto de columnas × fondo, perfil)', 'Pórticos', 'Columnas', 'Bases', 'Riendas diag.', 'Riendas horiz.'],
     b.frameGroups.map((g) => [`${cols(g)} × ${deep(g)} · ${g.upright}`, n(g.frames), n(g.columns), n(g.bases), n(g.diagonals), n(g.horizontals)]),
     ['Total', n(b.frames), n(b.columns), n(b.bases), n(b.diagonals), n(b.horizontals)])}
 
 <h2>Vigas por largo</h2>
-${table(['Viga', 'Cantidad'], b.beamGroups.map((g) => [`${g.beam} · ${metros(g.length)}`, n(g.beams)]), ['Total', n(b.beams)])}
+${table(['Viga', 'Cantidad'], b.beamGroups.map((g) => [`${g.beam} · ${metros(g.length)}`, n(g.beams)]), ['Total', n(b.beams)])}` : ''}
+${b.shelves ? `<h2>Estantes por medida</h2>${table(['Estante', 'Cantidad'], b.shelfGroups.map((g) => [g.name, n(g.shelves)]), ['Total', n(b.shelves)])}` : ''}
 
 <h2>Lista de materiales completa</h2>
 ${groups.map((grp) => {
@@ -119,11 +118,12 @@ export function reportCsv({ project, breakdown: b, materials }: ReportInput): st
   const rows: string[][] = [
     [`Desglose de la obra · ${project}`], [],
     ['RESUMEN'], ...totals(b).map(([k, v]) => [k, v]), [],
-    ...(b.byModule.length > 1 ? [['POR MÓDULO'], ['Módulo', 'Filas', 'Módulos', 'Pórticos', 'Posiciones'], ...b.byModule.map((m) => [`Módulo ${m.name}`, String(m.rows), String(m.modules), String(m.frames), String(m.positions)]), []] : []),
+    ...(b.byModule.length > 1 ? [['POR MÓDULO'], ['Módulo', 'Filas', 'Módulos', 'Pórticos', b.shelfGroups.length ? (b.positions ? 'Posiciones o estantes' : 'Estantes') : 'Posiciones'], ...b.byModule.map((m) => [`Módulo ${m.name}`, String(m.rows), String(m.modules), m.frames ? String(m.frames) : '—', String(m.positions)]), []] : []),
     ['PÓRTICOS POR MEDIDA'], ['Alto de columnas', 'Fondo', 'Perfil', 'Pórticos', 'Columnas', 'Bases', 'Riendas diagonales', 'Riendas horizontales'],
     ...b.frameGroups.map((g) => [cols(g), deep(g), g.upright, String(g.frames), String(g.columns), String(g.bases), String(g.diagonals), String(g.horizontals)]),
     ['Total', '', '', String(b.frames), String(b.columns), String(b.bases), String(b.diagonals), String(b.horizontals)], [],
     ['VIGAS POR LARGO'], ['Viga', 'Largo', 'Cantidad'], ...b.beamGroups.map((g) => [g.beam, metros(g.length), String(g.beams)]), ['Total', '', String(b.beams)], [],
+    ...(b.shelves ? [['ESTANTES POR MEDIDA'], ['Estante', 'Cantidad'], ...b.shelfGroups.map((g) => [g.name, String(g.shelves)]), ['Total', String(b.shelves)], []] : []),
     ['LISTA DE MATERIALES'], ['Grupo', 'Código', 'Pieza', 'Detalle', 'Cantidad'], ...materials.map((l) => [l.group, l.code, l.name, l.detail ?? '', String(l.qty)]),
   ]
   return '﻿' + rows.map((r) => r.map((c) => `"${c.replace(/"/g, '""')}"`).join(';')).join('\r\n')

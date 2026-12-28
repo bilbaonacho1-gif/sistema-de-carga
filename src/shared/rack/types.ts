@@ -89,12 +89,14 @@ export interface RackConfiguration {
   triple?: TripleFrame
   /** Rack penetrable (drive-in): cada módulo es una calle (ver shared/rack/driveIn). `depth` sale solo de los pallets que van al fondo. */
   driveIn?: DriveIn
+  /** Estantería metálica (ver shared/rack/shelving): cada nivel es un estante de chapa; `loadKind` es siempre 'manual'. */
+  shelving?: Shelving
   /**
    * Los módulos del proyecto (A, B, C…): ver shared/rack/modules. Los campos de arriba (width, height,
    * levels…) son los del módulo que se está editando (`moduleId`); los demás esperan acá.
    */
   moduleTypes?: { id: string; name: string; spec: Pick<RackConfiguration, 'width' | 'depth' | 'height' | 'levels' | 'floorStorage' | 'beamElevations' | 'uprightId' | 'beamId' | 'frameDefault' | 'accessories'>
-    & Partial<Pick<RackConfiguration, 'levelBeamIds' | 'levelClaws' | 'beamLoads' | 'triple' | 'driveIn'>>
+    & Partial<Pick<RackConfiguration, 'levelBeamIds' | 'levelClaws' | 'beamLoads' | 'triple' | 'driveIn' | 'shelving'>>
     // el pallet y la carga de ese módulo (los guardados antes de esto no los traen: usan los del que se edita)
     & Partial<Pick<RackConfiguration, 'palletTypeId' | 'customPallet' | 'palletWeight' | 'palletsPerModule' | 'load' | 'levelWeights' | 'loadKind' | 'levelLoads' | 'palletLoads' | 'levelNotes'>> }[]
   moduleId?: string
@@ -225,6 +227,8 @@ export interface LoadCardStyle {
   noBorder?: boolean
 }
 export const LOAD_CARD_FACES = ['front', 'both', 'all'] as const
+/** El título de siempre del cartel, según lo que se carga: un pallet o un estante de estantería. */
+export const cardTitle = (shelving: unknown): string => (shelving ? 'PESO POR ESTANTE' : DEFAULT_LOAD_CARD.title)
 export const DEFAULT_LOAD_CARD = { title: 'PESO POR PALLET', scale: 1, faces: 'both', x: 0.5, y: 0.5, bg: '#ffffff', band: '#be1e30', ink: '#0d0f11', text: '#4b5563' } as const satisfies LoadCardStyle
 /** Sólo lo que se cambió, dentro de lo razonable (o nada). */
 export function sanitizeLoadCard(c: unknown): LoadCardStyle | undefined {
@@ -353,6 +357,16 @@ export interface DriveInLayout {
   porticos: { at: number; depth: number }[]
   /** Dónde van las vigas de arriba (mm desde el frente): una por pórtico y la de la última columna. */
   topBeams: number[]
+}
+
+/** Una estantería: cómo se cierran los costados y el fondo, y su pasillo. */
+export interface Shelving {
+  /** Costados: abiertos, con chapa en las puntas de la fila, o con chapa en todos. Sin esto, con cruces. */
+  sides?: 'open' | 'ends' | 'all'
+  /** Fondo: abierto o con chapa. Sin esto, con cruces cada algunos cuerpos. */
+  back?: 'open' | 'sheet'
+  /** Pasillo entre filas de estanterías (mm): se anda a pie, así que no es el de los racks. */
+  aisle?: number
 }
 
 export interface FrameParts {
@@ -545,6 +559,13 @@ export interface ComponentCounts {
   armsDouble: number
   armsSingle: number
   rails: number
+  /** Estantería: estantes, sus bulones, cruces y chapas de cierre. */
+  shelves: number
+  shelfBolts: number
+  sideCrosses: number
+  backCrosses: number
+  sideSheets: number
+  backSheets: number
 }
 
 export interface RackStructure {
@@ -558,6 +579,8 @@ export interface RackStructure {
   accessories: AccessoryConfig
   /** Si es un rack penetrable. */
   driveIn?: DriveInLayout
+  /** Si es una estantería. */
+  shelving?: Shelving
 
   rows: RowLayout[]
   frames: FrameLayout[]

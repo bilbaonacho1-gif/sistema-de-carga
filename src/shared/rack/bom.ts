@@ -9,6 +9,7 @@ import { clawTope, clawDouble } from './types'
 import { metros } from '../units'
 import { BRACE, braceLayout, diagonalLength, diagonalLengthFor, horizontalLength } from './bracingPlan'
 import { baysOf } from './triple'
+import { shelvesFor, SHELVING } from './shelving'
 import { backToBackGapOf, spacerSpec, wallTieSpec } from './connectors'
 
 const fmt = (n: number) => n.toLocaleString('es-AR')
@@ -19,6 +20,7 @@ export function buildMaterials(s: RackStructure): MaterialLine[] {
     if (line.qty > 0) lines.push({ ...line, unitPrice: PRICE_LIST[line.code] })
   }
   const { config, upright, counts, accessories: acc } = s
+  if (s.shelving) { addShelving(s, add); return lines }
 
   // el fondo de cada tramo del pórtico (dos, si es triple): de eso sale el largo de las riendas
   const bays = baysOf(config)
@@ -137,6 +139,32 @@ export function buildMaterials(s: RackStructure): MaterialLine[] {
   add({ code: 'ANG-TABLILLA', group: 'Accesorios', qty: counts.slatAngles, name: 'Ángulo para tablillas', detail: 'Uno a lo largo de cada viga cajón o sigma con piso: sujeta la tablilla (28 × 28 × 2; con madera, 15 × 28 × 2; con tablilla ranurada, 50 × 28 × 2)' })
   add({ code: 'TRAV-APOYO', group: 'Accesorios', qty: counts.palletSupports, name: 'Travesaño de apoyo de pallet', detail: acc.supportCount || acc.levels?.some((l) => l?.supports) ? 'Los elegidos para cada nivel, de viga a viga' : `${DESIGN_RULES.supportsPerPallet} por posición, de viga a viga` })
   return lines
+}
+
+/** Las piezas de una estantería: columnas, estantes (con el código de la tabla publicada), cruces, chapas y fijación. */
+function addShelving(s: RackStructure, add: (l: Omit<MaterialLine, 'unitPrice'>) => void) {
+  const { config, counts, accessories: acc } = s
+  const paint = (c: string) => (c === 'galvanizado' ? 'galvanizada' : `pintada ${colorName(c).toLowerCase()}`)
+  const columns = new Map<number, number>()
+  for (const f of s.frames) for (const h of f.columns) columns.set(h, (columns.get(h) ?? 0) + 1)
+  for (const [h, qty] of [...columns].sort((a, b) => a[0] - b[0]))
+    add({ code: `EST-COL-${h}`, group: 'Estructura', qty, name: `Columna de estantería · ${metros(h)}`, detail: `Perfil ranurado, ${paint(acc.uprightColor)} · los estantes se corren cada ${SHELVING.pitch} mm` })
+  const shelves = new Map<string, { qty: number; name: string; detail: string }>()
+  for (const mod of s.modules) {
+    const id = mod.beam.id, model = shelvesFor(mod.width, config.depth).find((x) => x.code === id)
+    const g = shelves.get(id) ?? { qty: 0, name: model ? `Estante ${id} · ${config.depth} × ${mod.width}` : mod.beam.name, detail: `${model ? `Línea ${model.line}, hasta ${model.kg} kg` : `Fuera de la tabla publicada: para ${fmt(config.palletWeight)} kg, a validar`} · ${paint(acc.beamColor)}` }
+    g.qty += mod.levels.length
+    shelves.set(id, g)
+  }
+  for (const [id, g] of shelves) add({ code: `EST-${id}`, group: 'Estructura', ...g })
+  const sheet = `Pintadas ${colorName(acc.beamColor).toLowerCase()}, una arriba de la otra`
+  add({ code: `EST-CRUZ-L-${config.depth}`, group: 'Estructura', qty: counts.sideCrosses, name: `Cruz de costado para ${config.depth} de fondo`, detail: 'Dos planchuelas con un bulón al medio, entre dos estantes' })
+  add({ code: `EST-CRUZ-F-${config.width}`, group: 'Estructura', qty: counts.backCrosses, name: `Cruz de fondo para ${config.width} de frente`, detail: `Una fila cada ${SHELVING.backCrossEvery} cuerpos` })
+  add({ code: `EST-CHAPA-L-${config.depth}`, group: 'Estructura', qty: counts.sideSheets, name: `Chapa de costado para ${config.depth} de fondo`, detail: sheet })
+  add({ code: `EST-CHAPA-F-${config.width}`, group: 'Estructura', qty: counts.backSheets, name: `Chapa de fondo para ${config.width} de frente`, detail: sheet })
+  add({ code: 'EST-BULON', group: 'Fijación', qty: counts.shelfBolts, name: 'Bulón con tuerca para estante', detail: `${SHELVING.boltsPerShelf} por estante` })
+  add({ code: 'EST-PATIN', group: 'Fijación', qty: counts.uprights, name: 'Patín de columna', detail: 'Uno por columna, apoya en el piso' })
+  add({ code: 'CART-FILA', group: 'Accesorios', qty: counts.rowSigns, name: 'Cartel de fila', detail: 'Uno en cada cabecera' })
 }
 
 /** Total de la lista si TODAS las líneas tienen precio; si falta alguno, null. */

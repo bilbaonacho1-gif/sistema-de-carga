@@ -10,7 +10,8 @@ import { placementRect } from '../../shared/plan/layout'
 import { fillZone, racksInZone } from '../../shared/plan/racks'
 import type { Plan, RackPlacement } from '../../shared/plan/types'
 import { partRects } from '../../shared/plan/zoneParts'
-import { moduleColor, moduleList } from '../../shared/rack/modules'
+import { defaultModuleId, moduleColor, moduleList } from '../../shared/rack/modules'
+import { shelfAisle } from '../../shared/rack/shelving'
 import { metros } from '../../shared/units'
 import { Dialog } from '../components/overlays'
 import { Button } from '../components/ui'
@@ -53,6 +54,11 @@ export function FillOptionsDialog({ areaId, onClose }: { areaId?: string; onClos
   const inside = useMemo(() => new Set(areaId ? racksInZone(plan, size, areaId) : (plan.racks ?? []).map((r) => r.id)), [plan, size, areaId])
   const kept = areaId ? (plan.racks ?? []).filter((r) => !inside.has(r.id)) : []
   const best = options[0]?.positions ?? 0
+  // con estanterías se cuentan estantes, y van con su propio pasillo (se anda a pie)
+  const used = [...new Set(options.flatMap((o) => o.placements.map((r) => r.type ?? defaultModuleId(config))))].map((id) => mods.find((m) => m.id === id)?.spec)
+  const shelf = used.find((x) => x?.shelving)?.shelving, onlyShelf = !!shelf && used.every((x) => x?.shelving)
+  const unit = onlyShelf ? ['estante', 'estantes'] : shelf ? ['lugar', 'lugares'] : ['posición', 'posiciones']
+  const aisle = onlyShelf ? metros(shelfAisle(shelf)) : `${metros(layout.aisle)}${shelf ? ` (${metros(shelfAisle(shelf))} entre estanterías)` : ''}`
 
   const choose = (o: FillOption) => {
     if (areaId) commit((p) => fillZone(withOrientations(p, o.areas), size, { ...layout, ...o.layout }, areaId).plan)
@@ -66,7 +72,7 @@ export function FillOptionsDialog({ areaId, onClose }: { areaId?: string; onClos
   }
   return (
     <Dialog open onClose={onClose} width={1040} title={area ? `¿Cómo llenamos ${area.name}?` : '¿Cómo lo llenamos?'} footer={<Button onClick={onClose}>Cancelar</Button>}>
-      {options.length > 0 && <p className="muted small fill-opt__help">Tocá la que más te guste y queda puesta. Van con pasillos de {metros(layout.aisle)}{areaId ? '' : '; después podés cambiarlos'}.</p>}
+      {options.length > 0 && <p className="muted small fill-opt__help">Tocá la que más te guste y queda puesta. Van con pasillos de {aisle}{areaId ? '' : '; después podés cambiarlos'}.</p>}
       {inside.size > 0 && options.length > 0 && <p className="note note--amber">{area
         ? `${inside.size === 1 ? 'El rack que está' : `Los ${inside.size} racks que están`} adentro de ${area.name} se ${inside.size === 1 ? 'cambia' : 'cambian'} por los nuevos. Los de afuera quedan como están.`
         : `Se ${inside.size === 1 ? 'cambia el rack que armaste' : `cambian los ${inside.size} racks que armaste`} a mano por los de la opción que elijas (Ctrl+Z los devuelve).`}</p>}
@@ -79,7 +85,7 @@ export function FillOptionsDialog({ areaId, onClose }: { areaId?: string; onClos
               {o.positions === best && <em>Entran más</em>}
               {o.current && <em className="is-now">Puesta ahora</em>}
             </span>
-            <span className="fill-opt__n"><b>{fmt(o.positions)}</b> {o.positions === 1 ? 'posición' : 'posiciones'}{o.positions < best && <small> {fmt(best - o.positions)} menos</small>}</span>
+            <span className="fill-opt__n"><b>{fmt(o.positions)}</b> {o.positions === 1 ? unit[0] : unit[1]}{o.positions < best && <small> {fmt(best - o.positions)} menos</small>}</span>
             <span className="fill-opt__sub">{plural(o.rows, 'fila', 'filas')} · {plural(o.modules, 'módulo', 'módulos')}</span>
             <span className="fill-opt__sub">{o.detail}</span>
           </button>

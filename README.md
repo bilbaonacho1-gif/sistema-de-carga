@@ -64,14 +64,15 @@ Referencia medida (compilación de producción): depósito de 300 × 300 m con c
 - **Tramos con medidas distintas**: un mismo rack puede tener partes con otra altura, otro largo de
   viga y otra cantidad de niveles. El bastidor compartido entre dos tramos toma la altura mayor y
   cada tramo lleva la viga que le corresponde.
-- **Pallet a medida**, y **parante y viga elegibles** a mano (si no alcanzan para la carga, avisa).
+- **Pallet a medida**, y **columna y viga elegibles** a mano (si no alcanzan para la carga, avisa).
 - **Accesorios**: protectores de columna, guardarraíles de cabecera, conectores superiores, cruces de
   arriostramiento, carteles de capacidad, piso de madera o malla y travesaños de apoyo de pallet.
 - **Lista de materiales** por medida, descargable en CSV y guardada con cada pedido de presupuesto.
   Los **precios** se cargan en `PRICE_LIST` (`src/shared/rack/technicalSpecs.ts`) por código de pieza;
   con todos los precios cargados, muestra el total.
-- Catálogo de productos en `src/shared/catalog.ts`: están habilitados el rack selectivo y el penetrable
-  (`src/shared/rack/driveIn.ts`: calles, ménsulas, rieles, una o dos entradas); los demás (pasarela, estanterías, entrepisos, carros móviles, lockers) figuran como
+- Catálogo de productos en `src/shared/catalog.ts`: están habilitados el rack selectivo, el penetrable
+  (`src/shared/rack/driveIn.ts`: calles, ménsulas, rieles, una o dos entradas) y las estanterías metálicas
+  (`src/shared/rack/shelving.ts`: tabla publicada de estantes, columnas, cruces y chapas); los demás (pasarela, entrepisos, carros móviles, lockers) figuran como
   "Próximamente". Un rack con varios tramos todavía no se puede agregar al mapa del almacén.
 
 Todo está conectado: aprobar un pedido reserva stock en posiciones concretas, entregarlo lo

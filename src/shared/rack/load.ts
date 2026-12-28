@@ -58,7 +58,9 @@ export const unitHeight = (load: LoadSpec, shape: LoadShape) => (shape === 'roll
  * Dónde apoya la carga de un estante de carga manual (sin tarima): el ancho de un lugar (o el del
  * estante entero menos los bordes) por el fondo del rack menos un poco.
  */
-export const shelfArea = (depth: number, front: number, shelfWidth?: number) => ({ front: shelfWidth ? Math.max(300, shelfWidth - 150) : front, deep: Math.max(300, depth - 60) })
+export const shelfArea = (depth: number, front: number, shelfWidth?: number, /** Estantería metálica: se usa casi todo el estante. */ tight = false) => (tight
+  ? { front: shelfWidth ? shelfWidth - 40 : front, deep: depth - 20 }
+  : { front: shelfWidth ? Math.max(300, shelfWidth - 150) : front, deep: Math.max(300, depth - 60) })
 /** Peso de la tarima vacía (madera). */
 export const PALLET_TARE = 25
 

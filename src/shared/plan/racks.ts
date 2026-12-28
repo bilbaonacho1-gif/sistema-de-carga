@@ -12,14 +12,14 @@ import { UPRIGHT_PROFILES } from '../rack/technicalSpecs'
 type Rect = { x: number; y: number; w: number; h: number }
 
 /** Medidas del módulo de este rack: las del depósito, o las propias si se cambiaron sus piezas. */
-export function rackDims(p: RackPlacement, size: RackModuleSize): { width: number; depth: number; upright: number; mid?: number; lane?: LaneSize } {
+export function rackDims(p: RackPlacement, size: RackModuleSize): { width: number; depth: number; upright: number; gap: number; aisle?: number; mid?: number; lane?: LaneSize } {
   const up = p.uprightId && p.uprightId !== 'auto' ? size.uprightWidths?.[p.uprightId] ?? UPRIGHT_PROFILES.find((u) => u.id === p.uprightId)?.faceWidth : undefined
   // las medidas de su módulo (A, B, C…); encima, las que se le cambiaron a este rack
   const t = size.types?.[p.type ?? ''] ?? (size.defaultType ? size.types?.[size.defaultType] : undefined)
   const mid = t ? t.mid : size.mid
   // (el fondo de un penetrable sale de sus pallets: no se cambia rack por rack)
   const lane = t ? t.lane : size.lane
-  return { width: p.beamLength ?? t?.width ?? size.width, depth: (lane ? undefined : p.frameDepth) ?? t?.depth ?? size.depth, upright: up ?? t?.upright ?? size.upright, ...(mid ? { mid } : {}), ...(lane ? { lane } : {}) }
+  return { width: p.beamLength ?? t?.width ?? size.width, depth: (lane ? undefined : p.frameDepth) ?? t?.depth ?? size.depth, upright: up ?? t?.upright ?? size.upright, gap: t?.backToBackGap ?? size.backToBackGap, ...((t ? t.aisle : size.aisle) ? { aisle: t ? t.aisle : size.aisle } : {}), ...(mid ? { mid } : {}), ...(lane ? { lane } : {}) }
 }
 
 /**
@@ -27,10 +27,10 @@ export function rackDims(p: RackPlacement, size: RackModuleSize): { width: numbe
  * está su frente. `at(z)` lleva una medida desde el frente de la fila a una medida desde el borde del rack.
  */
 export function rowBands(p: RackPlacement, size: RackModuleSize): { off: number; at(z: number): number }[] {
-  const D = rackDims(p, size).depth
+  const { depth: D, gap } = rackDims(p, size)
   // igual que en el 3D: a lo largo de X el frente de la fila queda abajo; a lo largo de Y, a la izquierda. En
   // un par, cada fila mira para su lado
-  return (p.pair ? [0, D + size.backToBackGap] : [0]).map((off, i) => {
+  return (p.pair ? [0, D + gap] : [0]).map((off, i) => {
     const frontFirst = p.pair ? i === 0 : p.orientation === 'y'
     return { off, at: (z: number) => off + (frontFirst ? z : D - z) }
   })
@@ -79,7 +79,7 @@ export function fitPlacement(p: RackPlacement, size: RackModuleSize): RackPlacem
   return {
     ...p, modules, pair,
     length: widths.reduce((n, w) => n + w, 0) + (modules + 1) * d.upright,
-    depth: pair ? 2 * d.depth + size.backToBackGap : d.depth,
+    depth: pair ? 2 * d.depth + d.gap : d.depth,
   }
 }
 
@@ -317,7 +317,7 @@ export function duplicateWithin(plan: Plan, id: string, aisle: number, size: Rac
   const r = plan.racks?.find((x) => x.id === id)
   if (!r) return null
   const cur = fitPlacement(r, size)
-  const across = cur.depth + aisle, along = cur.length + 200
+  const across = cur.depth + (rackDims(cur, size).aisle ?? aisle), along = cur.length + 200
   const offs = (cur.orientation === 'x'
     ? [[0, across], [0, -across], [along, 0], [-along, 0]]
     : [[across, 0], [-across, 0], [0, along], [0, -along]])
@@ -549,9 +549,11 @@ export function removeRackModule(plan: Plan, id: string, m: number, size: RackMo
   return { plan: { ...plan, racks: (plan.racks ?? []).flatMap((x) => (x.id === id ? out : [x])) }, ids: out.map((x) => x.id) }
 }
 
-/** Si dos racks pueden compartir pórticos: los dos selectivos, o los dos penetrables con el mismo fondo y la entrada del mismo lado. */
+/** Si dos racks pueden compartir pórticos: los dos selectivos, las dos estanterías, o los dos penetrables con el mismo fondo y la entrada del mismo lado. */
 function sameLanes(a: RackPlacement, b: RackPlacement, size: RackModuleSize): boolean {
-  const la = rackDims(a, size).lane, lb = rackDims(b, size).lane
+  const da = rackDims(a, size), db = rackDims(b, size), la = da.lane, lb = db.lane
+  // (sólo las estanterías tienen pasillo propio)
+  if (!da.aisle !== !db.aisle) return false
   if (!la || !lb) return !la === !lb
   return JSON.stringify(la) === JSON.stringify(lb) && placementAngle(a) === placementAngle(b)
 }

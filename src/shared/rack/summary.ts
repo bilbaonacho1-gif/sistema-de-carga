@@ -20,9 +20,9 @@ export function rackSummaryText(s: RackStructure): string {
     : []
   const materiales = ['', 'LISTA DE MATERIALES', ...s.materials.map((l) => `${n(l.qty)} × ${l.name}${l.detail ? ` (${l.detail})` : ''}`)]
   return [
-    `CONFIGURACIÓN DE RACK ${s.driveIn ? 'PENETRABLE' : 'SELECTIVO'}`, '',
+    `CONFIGURACIÓN DE ${s.shelving ? 'ESTANTERÍA' : `RACK ${s.driveIn ? 'PENETRABLE' : 'SELECTIVO'}`}`, '',
     ...(s.driveIn ? [`Calles de ${metros(s.config.width)} con ${n(s.driveIn.deep)} pallets de fondo · ${s.driveIn.through ? 'dos entradas (FIFO)' : 'una entrada (LIFO)'}`] : []),
-    `${n(s.positionsRequested)} posiciones`, `${n(s.storageLevels)} niveles`, `${n(s.palletsPerLevel)} pallets por nivel`,
+    ...(s.shelving ? [`${n(s.modules.length)} cuerpos de ${n(s.storageLevels)} estantes`] : [`${n(s.positionsRequested)} posiciones`, `${n(s.storageLevels)} niveles`, `${n(s.palletsPerLevel)} pallets por nivel`]),
     `Altura: ${metros(s.config.height)}`, `Ancho: ${metros(s.totalWidth)}`, `Profundidad: ${metros(s.totalDepth)}`,
     s.config.loadKind === 'manual' ? `Carga manual: ${n(s.config.palletWeight)} kg por estante` : `Pallet: ${s.pallet.name} · ${n(s.config.palletWeight)} kg`, `Filas: ${n(s.config.layout.rows)}${s.config.layout.backToBack ? ' (espalda con espalda)' : ''}`,
     `Componentes: ${s.upright.name} · ${s.beam.name}`,
@@ -33,5 +33,6 @@ export function rackSummaryText(s: RackStructure): string {
 
 /** Una línea para listados y avisos: "120 posiciones · 4 niveles · 6.000 mm de alto". */
 export function rackHeadline(s: RackStructure): string {
+  if (s.shelving) return `${n(s.modules.length)} cuerpos de estantería · ${n(s.storageLevels)} estantes · ${metros(s.config.height)} de alto`
   return `${n(s.positionsRequested)} posiciones · ${n(s.storageLevels)} niveles · ${metros(s.config.height)} de alto`
 }

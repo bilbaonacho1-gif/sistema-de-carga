@@ -1,17 +1,17 @@
 /**
  * QUÉ VA EN CADA ZONA DE RACKS: un producto solo o varios combinados. Cada parte es un módulo del
- * proyecto (A, B, C…: selectivo o penetrable) o un producto que todavía no se arma (estanterías): ese
- * deja su lugar reservado. Combinados, se reparten la zona uno al lado del otro o uno arriba del otro,
+ * proyecto (A, B, C…: selectivo, penetrable o estantería) o, en proyectos de antes, un producto que
+ * todavía no se armaba: ese deja su lugar reservado. Combinados, se reparten la zona uno al lado del otro o uno arriba del otro,
  * con un pasillo en el medio.
  */
 import type { PlanRackArea, PlanZonePart } from './types'
 
-/** Los productos: el rack selectivo y el penetrable se arman; las estanterías se ven, pero con candado. */
+/** Los productos que se arman. (`ready: false` = se ve, pero con candado.) */
 export const PRODUCTS = [
   { id: 'selectivo', name: 'Rack selectivo', short: 'Selectivo', note: 'Pallets por nivel, con acceso directo a cada uno', ready: true },
   { id: 'penetrable', name: 'Rack penetrable', short: 'Penetrable', note: 'El autoelevador entra en las calles: más pallets en el mismo lugar', ready: true },
-  { id: 'estanteria', name: 'Estanterías', short: 'Estanterías', note: 'Carga manual, estantes con piso', ready: false },
-] as const
+  { id: 'estanteria', name: 'Estanterías', short: 'Estanterías', note: 'Estantes de chapa para carga a mano, sin pallets', ready: true },
+] as const satisfies { id: string; name: string; short: string; note: string; ready: boolean }[]
 
 type Rect = { x: number; y: number; w: number; d: number }
 export const productShort = (id: string) => PRODUCTS.find((p) => p.id === id)?.short ?? id

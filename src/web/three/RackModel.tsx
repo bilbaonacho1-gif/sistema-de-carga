@@ -26,9 +26,11 @@ import { BRACE, braceLayout, braceRow } from '../../shared/rack/bracingPlan'
 import { detailedBaseGeometry, detailedUprightGeometry, useDetailedParts } from './geometry/detailed'
 import { lightUprightGeometry, slotTexture, stubBoltsGeometry, stubsGeometry, uprightGeometry } from './geometry/upright'
 import { middleAt, tramosOf } from '../../shared/rack/triple'
-import { railReach } from '../../shared/rack/driveIn'
+import { DRIVE_IN, railReach } from '../../shared/rack/driveIn'
+import { backOf, crossSpans, sheetsFor, SHELF_POST, SHELVING, sideOf } from '../../shared/rack/shelving'
+import { backCrossGeometry, bundlesGeometry, postGeometry, sheetsGeometry, shelfBoltsGeometry, shelfGeometry, sideCrossGeometry } from './geometry/shelving'
 import { ARM, armsGeometry, laneGuidesGeometry, railsGeometry, type Arm } from './geometry/driveIn'
-import { DEFAULT_LOAD_CARD } from '../../shared/rack/types'
+import { cardTitle, DEFAULT_LOAD_CARD } from '../../shared/rack/types'
 import { rollMaterial, boxMaterial, braceMaterial, loadCard, looksYellow, MATERIALS, m, paintHex, paintMaterial, perforatedMaterial, PICK_BLUE, STEEL_DECK, wireMeshMaterial } from './materials'
 import { useThree, type ThreeEvent } from '@react-three/fiber'
 import { Html } from '@react-three/drei'
@@ -100,7 +102,8 @@ function Row({ row, structure, before }: { row: RowLayout; structure: RackStruct
       {row.frames.map((f) => {
         const isNew = isNewRow || f.index > baseModules || (baseModules === 0 && f.index === 0)
         const delay = rowDelay + (f.index === 0 ? 0 : Math.max(0, f.index - 1 - baseModules) * step)
-        return <Frame key={f.id} frame={f} row={row} structure={structure} isNew={isNew} delay={delay} />
+        const Line = structure.shelving ? ShelfPosts : Frame
+        return <Line key={f.id} frame={f} row={row} structure={structure} isNew={isNew} delay={delay} />
       })}
       {/* guía en el piso para el autoelevador, a lo largo de la fila del lado del pasillo */}
       {structure.accessories.floorGuide && !structure.driveIn && (
@@ -290,18 +293,63 @@ function laneArms(left: ModuleLayout | undefined, right: ModuleLayout | undefine
   return [...by.values()].sort((a, b) => a.y - b.y)
 }
 
+/** Estantería: una línea de columnas (la de adelante y la de atrás) con lo que cierra su costado: cruces o chapas. */
+function ShelfPosts({ frame, row, structure, isNew, delay }: { frame: FrameLayout; row: RowLayout; structure: RackStructure; isNew: boolean; delay: number }) {
+  const { config, accessories: acc } = structure, shelving = structure.shelving!
+  const light = useContext(LightModel)
+  const D = m(config.depth), half = m(SHELF_POST.faceWidth) / 2, last = row.frames.length - 1
+  const isEnd = frame.index === 0 || frame.index === last, out = frame.index === 0 ? -1 : 1
+  const mod = row.modules[frame.index] ?? row.modules[frame.index - 1]
+  const side = sideOf(shelving, isEnd)
+  const post = postGeometry(frame.height, !light), mat = paintMaterial(acc.uprightColor)
+  return (
+    <Animated position={[m(frame.x), 0, 0]} appear={isNew ? 'grow-y' : 'none'} delay={delay} duration={0.6}>
+      <mesh geometry={post} material={mat} castShadow />
+      <mesh geometry={post} material={mat} position={[0, 0, -D]} rotation-y={Math.PI} castShadow />
+      {/* en las puntas, por afuera; entre dos cuerpos, por el medio de la columna */}
+      {side === 'cross' && mod && <mesh geometry={sideCrossGeometry(config.depth, crossSpans(mod.levels, mod.height))} material={MATERIALS.brace} position={[isEnd ? out * (half + 0.004) : 0, 0, 0]} castShadow />}
+      {side === 'sheet' && <mesh geometry={sheetsGeometry(config.depth, frame.height, sheetsFor(frame.height))} material={paintMaterial(acc.beamColor)} position={[isEnd ? out * (half + 0.002) : 0, 0, 0]} rotation-y={Math.PI / 2} castShadow />}
+      {acc.rowSigns && isEnd && (
+        <group position={[out * (half + 0.012), Math.min(m(VISUAL.rowSign.elevation), m(frame.height) - 0.25), -D / 2]} rotation-y={Math.PI / 2}>
+          <mesh material={MATERIALS.plate}><boxGeometry args={[Math.min(m(VISUAL.rowSign.width), D * 0.8), m(VISUAL.rowSign.height), 0.006]} /></mesh>
+        </group>
+      )}
+    </Animated>
+  )
+}
+
+/** Estantería: lo que cierra el fondo de un cuerpo. */
+function ShelfBack({ structure, mod }: { structure: RackStructure; mod: ModuleLayout }) {
+  const { config, accessories: acc } = structure, kind = backOf(structure.shelving!, mod.key)
+  if (kind === 'cross') return <mesh geometry={backCrossGeometry(mod.width, config.depth, crossSpans(mod.levels, mod.height))} material={MATERIALS.brace} castShadow />
+  if (kind === 'sheet') return <mesh geometry={sheetsGeometry(mod.width, mod.height, sheetsFor(mod.height))} material={paintMaterial(acc.beamColor)} position={[0, 0, -m(config.depth) - 0.002]} castShadow />
+  return null
+}
+
+/** Un estante, con sus bulones: se toca y se arrastra como una viga para cambiar su altura. */
+function ShelfLevel({ structure, mod, plane }: { structure: RackStructure; mod: ModuleLayout; plane: number }) {
+  const light = useContext(LightModel), depth = structure.config.depth
+  const { picked, pick, live, handlers, dragging, shift } = useLevel(mod, plane, SHELVING.lip, SHELVING.pitch, mod.height)
+  return (
+    <group position-y={shift}>
+      {live !== null && <LevelTip mod={mod} plane={plane} live={live} drop={SHELVING.lip} />}
+      <mesh geometry={shelfGeometry(mod.width, depth, !light)} material={picked ? MATERIALS.yellow : paintMaterial(structure.accessories.beamColor)} castShadow receiveShadow onClick={pick} {...handlers}
+        onPointerOver={(e) => { e.stopPropagation(); if (!dragging()) document.body.style.cursor = handlers.onPointerDown ? 'ns-resize' : 'pointer' }} onPointerOut={() => { if (!dragging()) document.body.style.cursor = '' }} />
+      {!light && <mesh geometry={shelfBoltsGeometry(mod.width, depth)} material={MATERIALS.galvanized} />}
+    </group>
+  )
+}
+
 /** Los dos rieles de un nivel de la calle: se tocan, como una viga, para cambiar su altura. */
 function RailLevel({ structure, mod, plane }: { structure: RackStructure; mod: ModuleLayout; plane: number }) {
-  const pc = useContext(RackPickContext)
-  const designerPicked = useDesigner((s) => s.pickedBeam === plane)
-  const picked = pc ? pc.picked?.kind === 'beam' && pc.picked.plane === plane && pc.picked.module === mod.key : designerPicked
-  const pick = (e: { stopPropagation(): void; delta?: number }) => {
-    if ((e.delta ?? 0) > 5) return
-    e.stopPropagation()
-    if (pc) { pc.onPick({ kind: 'beam', module: mod.key, plane }); return }
-    const st = useDesigner.getState(); st.pickBeam(st.pickedBeam === plane ? null : plane)
-  }
-  return <mesh geometry={railsGeometry(mod.width, structure.config.depth, railReach(mod.width, structure.pallet.front))} material={picked ? MATERIALS.yellow : MATERIALS.galvanized} castShadow onClick={pick} {...hover} />
+  const { picked, pick, live, handlers, dragging, shift } = useLevel(mod, plane, DRIVE_IN.drop)
+  return (
+    <group position-y={shift}>
+      {live !== null && <LevelTip mod={mod} plane={plane} live={live} drop={DRIVE_IN.drop} />}
+      <mesh geometry={railsGeometry(mod.width, structure.config.depth, railReach(mod.width, structure.pallet.front))} material={picked ? MATERIALS.yellow : MATERIALS.galvanized} castShadow onClick={pick} {...handlers}
+        onPointerOver={(e) => { e.stopPropagation(); if (!dragging()) document.body.style.cursor = handlers.onPointerDown ? 'ns-resize' : 'pointer' }} onPointerOut={() => { if (!dragging()) document.body.style.cursor = '' }} />
+    </group>
+  )
 }
 
 /**
@@ -381,7 +429,7 @@ function Module({ mod, structure: whole, pallets, slots, isNew, delay, prevLevel
       <Animated position={[0, 0, 0]} appear={isNew ? 'grow-x' : 'none'} delay={delay} duration={0.5}>
         {beamLevels.map((lv, plane) => (
           <Animated key={lv.index} position={[0, m(lv.elevation), 0]} appear={mounting ? 'none' : 'drop'} delay={levelDelay(lv)}>
-            {whole.driveIn ? <RailLevel structure={structure} mod={mod} plane={plane} /> : <BeamLevel structure={structure} mod={mod} plane={plane} />}
+            {whole.shelving ? <ShelfLevel structure={structure} mod={mod} plane={plane} /> : whole.driveIn ? <RailLevel structure={structure} mod={mod} plane={plane} /> : <BeamLevel structure={structure} mod={mod} plane={plane} />}
             {/* el piso y los travesaños de este nivel (cada nivel puede llevar lo suyo) */}
             {levelDecking(acc, plane) !== 'none' && (() => {
               const t = m(VISUAL.deck.thickness), n = levelSlats(acc, plane)
@@ -430,6 +478,7 @@ function Module({ mod, structure: whole, pallets, slots, isNew, delay, prevLevel
           </Animated>
         ))}
         {whole.driveIn && <LaneTies structure={whole} mod={mod} />}
+        {whole.shelving && <ShelfBack structure={whole} mod={mod} />}
       </Animated>
 
       {/* malla de fondo anticaída: en la cara de atrás, desde la primera viga hasta arriba; o nivel por nivel */}
@@ -643,8 +692,11 @@ function BraceHandles({ nodes, height, faceWidth, frameKey }: { nodes: number[];
  */
 export const BeamDragContext = createContext<{ onMove(plane: number, elevation: number, module: number): void } | null>(null)
 
-/** Un plano de carga: viga frontal + viga trasera con sus 4 conectores. */
-function BeamLevel({ structure, mod, plane }: { structure: RackStructure; mod: ModuleLayout; plane: number }) {
+/**
+ * Tocar y arrastrar un nivel (una viga, un riel o un estante). `drop`: cuánto baja la pieza desde donde
+ * apoya la carga. Arrastrándolo sube o baja de a `pitch`, hasta `top`; al soltar queda a esa altura.
+ */
+function useLevel(mod: ModuleLayout, plane: number, drop: number, pitch: number = DESIGN_RULES.holePitch, top: number = mod.height - DESIGN_RULES.topMargin) {
   // arrastrar la viga: sube o baja de ranura en ranura (75 mm); al soltar queda a esa altura
   const dragCtx = useContext(BeamDragContext)
   const controls = useThree((s) => s.controls) as unknown as { enabled: boolean } | null
@@ -682,8 +734,7 @@ function BeamLevel({ structure, mod, plane }: { structure: RackStructure; mod: M
       const dy = (y - d.y0) * 1000
       if (!d.moved && Math.abs(dy) < 25) return
       d.moved = true
-      const P = DESIGN_RULES.holePitch
-      const next = Math.max(P, Math.min(mod.height - DESIGN_RULES.topMargin, Math.round((elevation + dy) / P) * P))
+      const next = Math.min(top, Math.max(Math.ceil(drop / pitch) * pitch, Math.round((elevation + dy) / pitch) * pitch))
       liveRef.current = next; setLive(next); document.body.style.cursor = 'ns-resize'
     },
     onPointerUp: (e: ThreeEvent<PointerEvent>) => {
@@ -708,9 +759,33 @@ function BeamLevel({ structure, mod, plane }: { structure: RackStructure; mod: M
     if (pc) { pc.onPick({ kind: 'beam', module: mod.key, plane }); return }
     const st = useDesigner.getState(); st.pickBeam(st.pickedBeam === plane ? null : plane)
   }
+  return { picked, pick, live, handlers: dragHandlers as Partial<Required<typeof dragHandlers>>, dragging: () => !!drag.current, shift: live !== null ? m(live - elevation) : 0 }
+}
+
+/** Mientras se arrastra un nivel: a qué altura está quedando y cuánto queda libre arriba y abajo. */
+function LevelTip({ mod, plane, live, drop }: { mod: ModuleLayout; plane: number; live: number; drop: number }) {
+  const planes = mod.levels.filter((l) => l.hasBeam)
+  const below = plane > 0 ? planes[plane - 1].elevation : 0, up = planes[plane + 1]
+  const freeBelow = Math.max(0, Math.round(live - drop - below))
+  // (en un riel o un estante, la pieza de arriba baja lo mismo que ésta)
+  const freeAbove = Math.max(0, Math.round(up ? up.elevation - (up.beam?.height ?? drop) - live : mod.height - live))
+  return (
+    <Html center position={[m(mod.width) / 2, 0.02, 0.05]} zIndexRange={[20, 10]} style={{ pointerEvents: 'none' }}>
+      <div className="beam-tip">
+        <strong>{metros(live)}<small>del piso</small></strong>
+        <span>↑ libre {metros(freeAbove)}{up ? '' : ' (hasta arriba de la columna)'}</span>
+        <span>↓ libre {metros(freeBelow)}{plane === 0 ? ' (hasta el piso)' : ''}</span>
+      </div>
+    </Html>
+  )
+}
+
+/** Un plano de carga: viga frontal + viga trasera con sus 4 conectores. */
+function BeamLevel({ structure, mod, plane }: { structure: RackStructure; mod: ModuleLayout; plane: number }) {
   const { config, upright } = structure
   // el perfil propio de este plano de vigas, o el del módulo
   const beam = mod.levels.filter((l) => l.hasBeam)[plane]?.beam ?? mod.beam
+  const { picked, pick, live, handlers: dragHandlers, dragging, shift } = useLevel(mod, plane, beam.height)
   const W = m(mod.width)
   const D = m(config.depth)
   const bh = m(beam.height)
@@ -742,30 +817,11 @@ function BeamLevel({ structure, mod, plane }: { structure: RackStructure; mod: M
       left: connectorGeometry(-1, upright, midBeam, paintHex(acc.beamColor), claw), right: connectorGeometry(1, upright, midBeam, paintHex(acc.beamColor), claw),
     }
   })()
-
-  // mientras se arrastra: a qué altura está quedando y cuánto queda libre arriba y abajo
-  const tip = (() => {
-    if (live === null) return null
-    const planes = mod.levels.filter((l) => l.hasBeam)
-    const below = plane > 0 ? planes[plane - 1].elevation : 0
-    const up = planes[plane + 1]
-    const freeBelow = live - beam.height - below
-    const freeAbove = up ? up.elevation - (up.beam ?? mod.beam).height - live : mod.height - live
-    return { below: Math.max(0, Math.round(freeBelow)), above: Math.max(0, Math.round(freeAbove)), top: !up, floor: plane === 0 }
-  })()
   return (
-    <group position-y={live !== null ? m(live - elevation) : 0}>
-      {tip && live !== null && (
-        <Html center position={[W / 2, 0.02, 0.05]} zIndexRange={[20, 10]} style={{ pointerEvents: 'none' }}>
-          <div className="beam-tip">
-            <strong>{metros(live)}<small>del piso</small></strong>
-            <span>↑ libre {metros(tip.above)}{tip.top ? ' (hasta arriba de la columna)' : ''}</span>
-            <span>↓ libre {metros(tip.below)}{tip.floor ? ' (hasta el piso)' : ''}</span>
-          </div>
-        </Html>
-      )}
+    <group position-y={shift}>
+      {live !== null && <LevelTip mod={mod} plane={plane} live={live} drop={beam.height} />}
       <mesh geometry={geo} material={beamMat} position={[W / 2, -bh / 2, zFront]} scale={[W - 0.01, 1, 1]} castShadow onClick={pick} {...dragHandlers}
-        onPointerOver={(e) => { e.stopPropagation(); if (!drag.current) document.body.style.cursor = dragCtx ? 'ns-resize' : 'pointer' }} onPointerOut={() => { if (!drag.current) document.body.style.cursor = '' }} />
+        onPointerOver={(e) => { e.stopPropagation(); if (!dragging()) document.body.style.cursor = dragHandlers.onPointerDown ? 'ns-resize' : 'pointer' }} onPointerOut={() => { if (!dragging()) document.body.style.cursor = '' }} />
       <mesh geometry={geoBack} material={beamMat} position={[W / 2, -bh / 2, zBack]} scale={[W - 0.01, 1, 1]} castShadow onClick={pick} {...dragHandlers} />
       <mesh geometry={left} material={MATERIALS.painted} />
       <mesh geometry={right} material={MATERIALS.painted} position={[W, 0, 0]} />
@@ -871,10 +927,11 @@ function PalletLoad({ structure, loadHeight: fullHeight, plane, slot = 0, shelf,
   // los carteles de peso: en el módulo (donde además se tocan) y en el depósito
   const cards = useContext(LoadCardsContext) || !!pick
   const showW = useContext(ShowWeightsContext), showN = useContext(ShowNotesContext)
+  const cardStyle = c.shelving ? { title: cardTitle(true), ...structure.accessories.loadCard } : structure.accessories.loadCard
   const loadHeight = show ? fullHeight : 0
   // estante de carga manual: los bultos van directo sobre el piso del estante, sin tarima
   const manual = !!shelf || c.loadKind === 'manual'
-  const area = manual ? shelfArea(c.depth, structure.pallet.front, shelf?.width) : null
+  const area = manual ? shelfArea(c.depth, structure.pallet.front, shelf?.width, !!c.shelving) : null
   const pallet: PalletType = area ? { id: `manual-${area.front}-${area.deep}`, name: 'Carga manual', front: area.front, deep: area.deep, height: 0 } : structure.pallet
   const load = loadAt(c, plane)
   const shape = shapeOf(load, manual)
@@ -915,12 +972,12 @@ function PalletLoad({ structure, loadHeight: fullHeight, plane, slot = 0, shelf,
         </mesh>
       )}
       {!stack && loadHeight > 0 && (
-        <mesh geometry={loadGeometry(pallet, loadHeight, still)} material={!manual && loadHeight > free ? LOAD_OVER : MATERIALS.cardboard} position={[0, m(pallet.height), 0]} castShadow
+        <mesh geometry={c.shelving ? bundlesGeometry(pallet.front, pallet.deep, loadHeight) : loadGeometry(pallet, loadHeight, still)} material={!manual && loadHeight > free ? LOAD_OVER : MATERIALS.cardboard} position={[0, m(pallet.height), 0]} castShadow
           onClick={pick ? (e) => { if (e.delta > 5) return; e.stopPropagation(); pick.onPick({ plane, n: WHOLE_LOAD, slot }, new THREE.Box3().setFromObject(e.object).getCenter(new THREE.Vector3())) } : undefined} />
       )}
       {/* el bloque dice cuánto pesa y lleva su comentario; con cajas, sólo el comentario (cada caja ya dice su peso) */}
-      {cards && show && (!stack || shape === 'rolls') && (stack ? stack.height : loadHeight) > 0 && <LoadCard weight={showW ? `${fmtKg(palletKg(c, plane, slot))} kg` : ''} note={showN ? palletNote(c, plane, slot) : ''} y={pallet.height + (stack ? stack.height : loadHeight) / 2} z={pallet.deep / 2} w={pallet.front} h={stack ? stack.height : loadHeight} style={structure.accessories.loadCard} />}
-      {cards && show && stack && shape === 'boxes' && showN && !!palletNote(c, plane, slot) && <LoadCard weight="" note={palletNote(c, plane, slot)} y={pallet.height + stack.height + 140} z={pallet.deep / 2} w={pallet.front} h={400} style={structure.accessories.loadCard} />}
+      {cards && show && (!stack || shape === 'rolls') && (stack ? stack.height : loadHeight) > 0 && <LoadCard weight={showW ? `${fmtKg(palletKg(c, plane, slot))} kg` : ''} note={showN ? palletNote(c, plane, slot) : ''} y={pallet.height + (stack ? stack.height : loadHeight) / 2} z={pallet.deep / 2} w={pallet.front} h={stack ? stack.height : loadHeight} style={cardStyle} />}
+      {cards && show && stack && shape === 'boxes' && showN && !!palletNote(c, plane, slot) && <LoadCard weight="" note={palletNote(c, plane, slot)} y={pallet.height + stack.height + 140} z={pallet.deep / 2} w={pallet.front} h={400} style={cardStyle} />}
       {!stack && wholePicked && loadHeight > 0 && (
         <mesh material={BOX_PICK} renderOrder={5} position={[0, m(pallet.height) + m(loadHeight) / 2, 0]} raycast={() => null}>
           <boxGeometry args={[m(pallet.front) + 0.02, m(loadHeight) + 0.02, m(pallet.deep) + 0.02]} />

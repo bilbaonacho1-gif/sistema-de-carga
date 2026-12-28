@@ -241,7 +241,7 @@ export function ObjectBar({ vb, size, layer, onFit, reserveRight = 0 }: Props & 
       // conectores: a pared (se ponen solos en los pórticos que dan a la pared) y entre racks (las dos filas del par), con la cantidad
       const s = layer.config ? cachedStructure(layer.config, r) : null
       let conn: ReactNode = null
-      if (s) {
+      if (s && !s.shelving) {
         const wst = wallTieStatus(plan, r, s), wq = wallTieQty(plan, r, s), sq = spacerQty(r, s)
         const cm = (mm: number) => `${Math.round(mm / 10)} cm`
         const setConn = (patch: Partial<RackConnectors>) => commit(() => mapRacks(base, [r.id], (q) => patchConnectors(q, patch)))
