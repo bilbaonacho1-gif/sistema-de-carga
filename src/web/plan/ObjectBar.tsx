@@ -19,6 +19,7 @@ import type { Plan, RackConnectors, RackPlacement } from '../../shared/plan/type
 import { isFigure } from '../../shared/plan/types'
 import { metros } from '../../shared/units'
 import { describeItems, itemsBounds, removeItems, selectionOf } from '../../shared/plan/selection'
+import { DASH_DEFAULT, isDashed, PAINT_WIDTH, paintBounds } from '../../shared/plan/paint'
 import { useDock } from '../components/dock'
 import { usePlan } from './planStore'
 
@@ -193,6 +194,19 @@ export function ObjectBar({ vb, size, layer, onFit, reserveRight = 0 }: Props & 
         <Btn title="Girar 90°" onClick={() => commit((pl) => updateObject(pl, o.id, { rot: o.rot + 90 }))}><RotateCw size={15} aria-hidden /></Btn>
         <Btn title="Duplicar al lado" onClick={() => { let id = ''; commit((pl) => { const r = addObject(pl, o, { x: o.x + f.w + 500, y: o.y }, o.typeId); id = r.id; return updateObject(r.plan, r.id, { rot: o.rot, z: o.z }) }); select({ kind: 'object', id }) }}><Copy size={15} aria-hidden /></Btn>
         <Btn title="Borrar" onClick={() => del((pl) => removeItem(pl, 'object', o.id))}><Trash2 size={15} aria-hidden /></Btn>
+      </>
+      break
+    }
+    case 'paint': {
+      const l = plan.paints?.find((x) => x.id === selection.id)
+      if (!l) return null
+      box = paintBounds(l)
+      const ch = (patch: Partial<typeof l>) => commit((pl) => ({ ...pl, paints: pl.paints?.map((x) => (x.id === l.id ? { ...x, ...patch } : x)) }))
+      body = <>
+        <Step label="Ancho" value={metros(l.width)} onMinus={() => ch({ width: Math.max(PAINT_WIDTH.min, l.width - 50) })} onPlus={() => ch({ width: Math.min(PAINT_WIDTH.max, l.width + 50) })} minusOff={l.width <= PAINT_WIDTH.min} />
+        <button type="button" className={`obar__t${isDashed(l) ? ' is-on' : ''}`} title="Llena o punteada" onClick={() => ch(isDashed(l) ? { dash: undefined, gap: undefined } : DASH_DEFAULT)}>Punteada</button>
+        {editBtn}
+        <Btn title="Borrar" onClick={() => del((pl) => removeItem(pl, 'paint', l.id))}><Trash2 size={15} aria-hidden /></Btn>
       </>
       break
     }

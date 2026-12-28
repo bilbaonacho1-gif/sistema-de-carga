@@ -44,6 +44,8 @@ import { EYE_HEIGHT, Forklift, Person  } from './Figures'
 import { Stacker } from './Stacker'
 import { usePlan, type DimKind } from './planStore'
 import { SignPost } from './Signs3D'
+import { Paint3D, PaintDraft3D } from './Paint3D'
+import { paintStep } from '../../shared/plan/paint'
 import { boxInMeters, useSurfaceMap } from './textures'
 import { flyBridge, isFlying as flyingNow, type FlyKey } from './fly'
 import { photoBridge, photoFrame, photoSpots } from './photos'
@@ -502,7 +504,7 @@ function PasteGhost({ size, others, defaultHeight }: { size: RackModuleSize; oth
 /** ¿Se está poniendo algo con un clic en el piso (pegar racks, un objeto o una figura)? Entonces no se agarra nada. */
 const placingNow = () => {
   const s = usePlan.getState()
-  return s.tool === 'rackpaste' || s.tool === 'text' || (s.tool === 'object' && !!s.placeObject) || (s.tool === 'symbol' && isFigure(s.symbolKind))
+  return s.tool === 'rackpaste' || s.tool === 'text' || s.tool === 'paint' || (s.tool === 'object' && !!s.placeObject) || (s.tool === 'symbol' && isFigure(s.symbolKind))
 }
 
 /**
@@ -587,6 +589,12 @@ function useDrag() {
 const snapTo = (v: number, free: boolean) => {
   const { snap, snapStep } = usePlan.getState()
   return snap && !free ? Math.round(v / snapStep) * snapStep : Math.round(v)
+}
+
+/** Lo mismo para la pintura de piso, que va más fina (de a 10 cm como mucho). */
+const snapPaint = (v: number, free: boolean) => {
+  const { snap, snapStep } = usePlan.getState(), step = paintStep(snapStep)
+  return snap && !free ? Math.round(v / step) * step : Math.round(v)
 }
 
 /** Qué quiere decir cada color del piso (sólo lo que hay en este depósito). */
@@ -868,6 +876,8 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
           const s = usePlan.getState()
           const at = { x: Math.round(e.point.x * 1000), y: Math.round(e.point.z * 1000) }
           if (s.walk) { e.stopPropagation(); s.setWalk({ ...s.walk, ...at }) }
+          // pintando: los puntos los pone PaintDraft3D
+          else if (s.tool === 'paint') return
           else if (s.tool === 'rackpaste' && s.clipRacks?.length && size) {
             // pegar lo copiado donde se tocó el piso (queda la herramienta para pegar más)
             e.stopPropagation()
@@ -906,8 +916,9 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
             if (size) bracePlanClick(at, { racks: sceneRacks, size, tops: sceneTops }, 700)
           }
           // un clic en el piso vacío suelta lo elegido (con Ctrl o Shift no: se está sumando a la selección)
+          // (lo que va apoyado en el piso, una zona o una línea pintada, está a milímetros: cuenta como algo delante)
           // (sólo si lo primero que toca el clic es el piso: si hay un rack, una pared o algo delante, ese clic es suyo)
-          else if (!e.ctrlKey && !e.shiftKey && !e.metaKey && (s.selection || s.piece) && !(e.intersections[0] && e.intersections[0].distance < e.distance - 0.05)) { s.select(null); s.setPiece(null) }
+          else if (!e.ctrlKey && !e.shiftKey && !e.metaKey && (s.selection || s.piece) && !(e.intersections[0] && (s.lock3d ? e.intersections[0].distance < e.distance - 0.05 : e.intersections[0].eventObject !== e.eventObject))) { s.select(null); s.setPiece(null) }
         }} />
 
       {/* objetos propios (los de "Mis piezas"): cajas y cilindros con sus medidas, giro y altura */}
@@ -1080,6 +1091,14 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
           <planeGeometry args={[m(a.w), m(a.d)]} />
         </mesh>
       ))}
+
+      {/* pintura de piso */}
+      {!hidden.pintura && (plan.paints ?? []).map((l, i) => (
+        <Paint3D key={l.id} line={l} order={i} selected={!photo && isSel('paint', l.id)} edge={Math.max(30, span * 1.5)} handle={handle}
+          handlers={drag({ kind: 'paint', id: l.id }, (dx, dy, free) => live((pl) => ({ ...pl, paints: pl.paints?.map((q) => (q.id === l.id ? { ...q, points: l.points.map((o) => ({ x: o.x + snapPaint(dx, free), y: o.y + snapPaint(dy, free) })) } : q)) })))}
+          pointHandlers={(k) => drag({ kind: 'paint', id: l.id }, (dx, dy, free) => live((pl) => ({ ...pl, paints: pl.paints?.map((q) => (q.id === l.id ? { ...q, points: l.points.map((o, j) => (j === k ? { x: snapPaint(o.x + dx, free), y: snapPaint(o.y + dy, free) } : o)) } : q)) })))} />
+      ))}
+      <PaintDraft3D racks={placements} handle={handle} />
 
       {/* muchos racks: en lote, con una sola malla invisible para tocarlos y arrastrarlos */}
       {simple && !hidden.racks && <>
@@ -1511,7 +1530,7 @@ function FlyControls({ center, span, half, racks }: { center: THREE.Vector3; spa
     // doble clic: ir hasta lo que se tocó y dejarlo de centro
     const dbl = (e: MouseEvent) => {
       // con Ctrl o Shift se están eligiendo varias cosas: dos clics seguidos no son para ir hasta ahí
-      if (usePlan.getState().walk || e.ctrlKey || e.shiftKey || e.metaKey) return
+      if (usePlan.getState().walk || usePlan.getState().tool === 'paint' || e.ctrlKey || e.shiftKey || e.metaKey) return
       ray.setFromCamera(ndcOf(e), camera)
       const hit = ray.intersectObjects(scene.children, true).find((h) => h.object.visible && h.point.y > -0.5)
       const floor = new THREE.Vector3()

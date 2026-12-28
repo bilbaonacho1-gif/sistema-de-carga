@@ -16,6 +16,7 @@ type Item =
   | { kind: 'text'; v: NonNullable<Plan['texts']>[number] }
   | { kind: 'symbol'; v: NonNullable<Plan['symbols']>[number] }
   | { kind: 'dim'; v: NonNullable<Plan['dims']>[number] }
+  | { kind: 'paint'; v: NonNullable<Plan['paints']>[number] }
   | { kind: 'rack'; v: RackPlacement }
   | { kind: 'object'; v: NonNullable<Plan['objects']>[number] }
 
@@ -34,6 +35,7 @@ export function copySelection(plan: Plan, sel: PlanSelection, racks: RackPlaceme
     case 'text': { const v = find(plan.texts, sel.id); return v ? { items: [{ kind: 'text', v }] } : null }
     case 'symbol': { const v = find(plan.symbols, sel.id); return v ? { items: [{ kind: 'symbol', v }] } : null }
     case 'dim': { const v = find(plan.dims, sel.id); return v ? { items: [{ kind: 'dim', v }] } : null }
+    case 'paint': { const v = find(plan.paints, sel.id); return v ? { items: [{ kind: 'paint', v }] } : null }
     case 'object': { const v = find(plan.objects, sel.id); return v ? { items: [{ kind: 'object', v }] } : null }
     case 'many': {
       // una mezcla: cada cosa por separado (los portones no se copian: van sobre su pared)
@@ -66,6 +68,7 @@ export function pasteClip(plan: Plan, clip: Clip, dx: number, dy: number, racks:
       case 'symbol': { const id = newId('s'); p = { ...p, symbols: [...(p.symbols ?? []), { ...it.v, id, x: it.v.x + dx, y: it.v.y + dy }] }; last = { kind: 'symbol', id }; pasted.push({ kind: 'symbol', id }); break }
       case 'object': { const id = newId('o'); p = { ...p, objects: [...(p.objects ?? []), { ...it.v, id, x: it.v.x + dx, y: it.v.y + dy }] }; pasted.push({ kind: 'object', id }); break }
       case 'dim': { const id = newId('k'); p = { ...p, dims: [...(p.dims ?? []), { ...it.v, id, a: { x: it.v.a.x + dx, y: it.v.a.y + dy }, b: { x: it.v.b.x + dx, y: it.v.b.y + dy } }] }; last = { kind: 'dim', id }; pasted.push({ kind: 'dim', id }); break }
+      case 'paint': { const id = newId('i'); p = { ...p, paints: [...(p.paints ?? []), { ...it.v, id, points: it.v.points.map((q) => ({ x: q.x + dx, y: q.y + dy })) }] }; last = { kind: 'paint', id }; pasted.push({ kind: 'paint', id }); break }
       case 'rack': {
         const id = newId('r')
         p = freezeRacks(p, racks)
@@ -96,6 +99,7 @@ export function moveSelection(plan: Plan, sel: PlanSelection, dx: number, dy: nu
     case 'object': return { ...plan, objects: mv(plan.objects, sel.id) }
     case 'wall': return { ...plan, walls: plan.walls.map((w) => (w.id === sel.id ? { ...w, a: { x: w.a.x + dx, y: w.a.y + dy }, b: { x: w.b.x + dx, y: w.b.y + dy } } : w)) }
     case 'dim': return { ...plan, dims: plan.dims?.map((d) => (d.id === sel.id ? { ...d, a: { x: d.a.x + dx, y: d.a.y + dy }, b: { x: d.b.x + dx, y: d.b.y + dy } } : d)) }
+    case 'paint': return { ...plan, paints: plan.paints?.map((p) => (p.id === sel.id ? { ...p, points: p.points.map((q) => ({ x: q.x + dx, y: q.y + dy })) } : p)) }
     case 'rack': case 'racks': return mapRacks(freezeRacks(plan, racks), selectedRackIds(sel), (r) => ({ ...r, x: r.x + dx, y: r.y + dy }))
     case 'many': return moveItems(plan, sel.items, dx, dy, racks)
     default: return plan

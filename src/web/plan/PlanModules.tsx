@@ -23,6 +23,7 @@ const LAYERS: { id: PlanLayer | 'cotas'; label: string }[] = [
   { id: 'cotasPropias', label: 'Cotas propias' },
   { id: 'textos', label: 'Textos' },
   { id: 'simbolos', label: 'Símbolos' },
+  { id: 'pintura', label: 'Pintura de piso' },
   { id: 'paredes', label: 'Paredes del depósito' },
   { id: 'columnas', label: 'Columnas' },
   { id: 'tabiques', label: 'Tabiques' },

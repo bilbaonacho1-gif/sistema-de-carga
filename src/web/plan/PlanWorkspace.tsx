@@ -4,7 +4,7 @@
  */
 import { StackerIcon } from './PlanAnnotations'
 import { configFor, moduleList, beamLevelsOf, levelsLabel } from '../../shared/rack/modules'
-import { Camera, Grid3x3, Ruler, AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Box, Crosshair, Lock, LockOpen, ChevronDown, ChevronRight, Combine, Copy, Focus, Footprints, Forklift, Link2, MessageSquare, PersonStanding, Scissors, Map as MapIcon, Maximize2, Package, RotateCw, Trash2 } from 'lucide-react'
+import { Camera, PaintRoller, Grid3x3, Ruler, AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Box, Crosshair, Lock, LockOpen, ChevronDown, ChevronRight, Combine, Copy, Focus, Footprints, Forklift, Link2, MessageSquare, PersonStanding, Scissors, Map as MapIcon, Maximize2, Package, RotateCw, Trash2 } from 'lucide-react'
 import { rackNames } from './PlanNotes'
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { PlacedRack } from '../../shared/plan/depot'
@@ -20,6 +20,7 @@ import { isFigure } from '../../shared/plan/types'
 import { Field, Segmented, Select, Spinner } from '../components/ui'
 import { PlanEditor, type PlanRackLayer } from './PlanEditor'
 import { PlanPanel } from './PlanPanel'
+import { PaintBar } from './PaintFields'
 import { DIM_KINDS, usePlan } from './planStore'
 import { flyBridge, isFlying, type FlyKey } from './fly'
 import { photoBridge } from './photos'
@@ -105,6 +106,8 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
             title="Poner un texto o un comentario: tocá donde va. Se ve en el plano y en el 3D.">
             <MessageSquare size={14} aria-hidden /> Texto
           </button>
+          <button type="button" className={`vp-btn vp-btn--icon${tool === 'paint' ? ' is-active' : ''}`} aria-pressed={tool === 'paint'} onClick={() => { setTool(tool === 'paint' ? 'select' : 'paint'); setWalk(null) }}
+            title="Pintura de piso: dibujar líneas en el piso, con su color y su ancho" aria-label="Pintura de piso"><PaintRoller size={16} aria-hidden /></button>
           {rackLayer && !!rackLayer.racks.length && flowStep === 'arriostres' && (
             <button type="button" className={`vp-btn${tool === 'brace' ? ' is-active' : ''}`} aria-pressed={tool === 'brace'} onClick={braceTool}
               title="Poner arriostres: tocá una columna (los puntos marcados) y después la otra punta. Apagado, se eligen y se mueven las cosas como siempre.">
@@ -182,12 +185,13 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
           {touchScreen && !isoOn && <TouchCoach id="deposito">Un dedo apunta a dónde mirás · abrí dos dedos para avanzar, cerralos para retroceder · "Apuntar al rack" te lleva hasta él</TouchCoach>}
         </>}
         {placing && <p className="plan-stage__hint plan-stage__hint--place">Tocá el piso donde va {placing === 'persona' ? 'la persona' : placing === 'apilador' ? 'el apilador' : 'el autoelevador'}{view3d ? '' : ' (después miralo en 3D)'} · Esc termina</p>}
+        {tool === 'paint' && !photoOn && <PaintBar in3d={view3d} />}
         {notice && <p className="plan-stage__notice" role="alert"><AlertTriangle size={15} aria-hidden /> {notice}</p>}
         {tool === 'brace' && <p className="plan-stage__hint plan-stage__hint--place">{braceNote ?? (bracePick ? 'Ahora tocá la otra punta: la columna de enfrente, una columna del edificio o la pared · Esc cancela' : 'Tocá una columna (los puntos marcados): de ahí sale el arriostre. Después tocá la otra punta')}</p>}
         {tool === 'text' && view3d && <p className="plan-stage__hint plan-stage__hint--place">Tocá el piso donde va el comentario: después escribís lo que dice en el panel "Editando" · Esc termina</p>}
         {tool === 'rackpaste' && view3d && <p className="plan-stage__hint plan-stage__hint--place">Tocá el piso donde va la copia · Esc termina</p>}
         {tool === 'object' && view3d && <p className="plan-stage__hint plan-stage__hint--place">Tocá el piso donde va el objeto (podés poner varios) · Esc termina</p>}
-        {view3d && !isoOn && !walk && !placing && tool !== 'rackpaste' && tool !== 'object' && tool !== 'brace' && tool !== 'text' && (
+        {view3d && !isoOn && !walk && !placing && tool !== 'rackpaste' && tool !== 'object' && tool !== 'brace' && tool !== 'text' && tool !== 'paint' && (
           <p className="plan-stage__hint">{touchScreen
             ? 'Un dedo apunta a dónde mirás · abrí dos dedos para avanzar y cerralos para retroceder · las flechas también te mueven · doble toque va hasta ahí'
             : viewOnly || lock3d
@@ -329,7 +333,10 @@ function useKeys3d(active: boolean, layer?: PlanRackLayer, racks?: PlacedRack[])
       }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') { if (s.clipRacks?.length) { e.preventDefault(); s.setTool('rackpaste') } }
       else if (e.key === 'Escape' && s.photoMode) s.setPhotoMode(false)
-      else if (e.key === 'Escape') { if (s.tool === 'object') s.setPlaceObject(null); else if (s.tool !== 'select') s.setTool('select'); else if (!s.selection && s.isolate) s.setIsolate(null); else s.select(null) }
+      else if (e.key === 'Escape') { if (s.tool === 'paint' && s.draft.length) s.setDraft([]); else if (s.tool === 'object') s.setPlaceObject(null); else if (s.tool !== 'select') s.setTool('select'); else if (!s.selection && s.isolate) s.setIsolate(null); else s.select(null) }
+      // pintando el piso: Enter termina la línea y Retroceso saca el último punto
+      else if (s.tool === 'paint' && e.key === 'Enter') { e.preventDefault(); s.finishPaint() }
+      else if (s.tool === 'paint' && e.key === 'Backspace') { e.preventDefault(); s.setDraft(s.draft.slice(0, -1)) }
       else if (e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey && s.selection?.kind === 'symbol') {
         // R gira la persona o el autoelevador elegido (Mayús+R, para el otro lado)
         const id = s.selection.id

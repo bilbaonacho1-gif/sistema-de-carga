@@ -23,7 +23,7 @@ function PoseIcon({ id }: { id: PersonPose }) {
 }
 
 /** Colores para tocar, y uno cualquiera (se aplica al cerrar la paleta, así queda un solo paso para deshacer). */
-function Colors({ label, colors, value, onChange }: { label: string; colors: { id: string; name: string; hex: string }[]; value: string; onChange(hex: string): void }) {
+export function Colors({ label, colors, value, onChange }: { label: string; colors: { id: string; name: string; hex: string }[]; value: string; onChange(hex: string): void }) {
   const input = useRef<HTMLInputElement>(null), apply = useRef(onChange), own = !colors.some((c) => c.hex === value)
   useEffect(() => { apply.current = onChange })
   useEffect(() => {

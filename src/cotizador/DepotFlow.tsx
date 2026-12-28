@@ -31,6 +31,7 @@ import { fmt, plural } from '../web/lib/format'
 import { AccessoriesStep, AccGroup, BeamHeights, LoadStep, MaterialsList, downloadMaterials } from '../web/pages/designer/CotizadorPanel'
 import { Viewport, Warnings } from '../web/pages/designer/CotizadorView'
 import { useDesigner } from '../web/pages/designer/designerStore'
+import { PaintTool } from '../web/plan/PaintFields'
 import { MarkTools, PlanDepotData, PlanToolbar, Selection } from '../web/plan/PlanPanel'
 import { ColumnResizer, DockPanel, DropZones, useDock, useDockLayout } from '../web/components/dock'
 import { CalcoPanel, ChecksPanel, ExportPanel, LayersPanel } from '../web/plan/PlanModules'
@@ -102,9 +103,11 @@ export function DepotFlow() {
   // lo que se está editando en el plano va arriba de todo en el panel (en lugar de la ayuda del paso)
   const selection = usePlan((s) => s.selection)
   const editing = !rackView && !!selection && ((selection.kind !== 'rack' && selection.kind !== 'racks') || !!rackLayer)
+  // pintando el piso: el mismo panel trae el color, el ancho y el punteado de lo que se dibuja
+  const painting = usePlan((s) => s.tool === 'paint') && !rackView
   const defaults = { height: config.height, levels: config.levels, config }
   // al tocar algo en el plano, su panel "Editando" sube a la vista (en pantallas bajas quedaba escondido abajo)
-  const selKey = !editing || !selection ? '' : `${selection.kind}:${'id' in selection ? selection.id : 'ids' in selection ? selection.ids.join() : 'items' in selection ? selection.items.map((i) => i.id).join() : 'index' in selection ? selection.index : ''}`
+  const selKey = painting ? 'pintura' : !editing || !selection ? '' : `${selection.kind}:${'id' in selection ? selection.id : 'ids' in selection ? selection.ids.join() : 'items' in selection ? selection.items.map((i) => i.id).join() : 'index' in selection ? selection.index : ''}`
   useEffect(() => {
     if (!selKey) return
     // lo que se toca en el plano siempre se ve: su panel se abre
@@ -169,7 +172,7 @@ export function DepotFlow() {
       {/* sólo si se movió o se achicó algún panel */}
       {panelsMoved && <button type="button" className="link-btn dock-reset" onClick={() => useDock.getState().reset()}>Volver a ordenar los paneles</button>}
     </> },
-    ...(editing ? [{ id: 'editar', title: 'Editando', body: selection?.kind === 'rack' && rackLayer ? <RackEditor rackLayer={rackLayer} defaults={defaults} />
+    ...(painting ? [{ id: 'editar', title: 'Pintura de piso', body: <PaintTool /> }] : editing ? [{ id: 'editar', title: 'Editando', body: selection?.kind === 'rack' && rackLayer ? <RackEditor rackLayer={rackLayer} defaults={defaults} />
       : selection?.kind === 'racks' && rackLayer ? <MultiRackEditor rackLayer={rackLayer} defaults={defaults} />
       : selection?.kind === 'brace' && rackLayer ? <BraceEditor key={selection.id} id={selection.id} rackLayer={rackLayer} racks={depot.racks} /> : <Selection racks={rackLayer?.racks} /> }] : []),
     ...modules.map((m) => ({ ...m, body: <>

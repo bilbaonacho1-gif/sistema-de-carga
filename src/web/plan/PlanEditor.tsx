@@ -40,6 +40,8 @@ import { placementAngle, placementCenter, placementRect, rotateAround } from '..
 import { PlanRacks } from './PlanRacks'
 import { fitPlacement } from '../../shared/plan/racks'
 import { usePlan } from './planStore'
+import { nextPaintPoint, paintStep } from '../../shared/plan/paint'
+import { PaintHandles, PaintStroke, PlanPaints } from './PlanPaints'
 
 type VB = { x: number; y: number; w: number; h: number }
 type Drag =
@@ -47,7 +49,7 @@ type Drag =
   | { type: 'racks'; ids: string[]; start: PlanPoint; done: PlanPoint; started: boolean; clicked: string }
   | { type: 'box'; a: PlanPoint }
   | { type: 'many'; items: PickItem[]; start: PlanPoint; done: PlanPoint; started: boolean }
-  | { type: 'anno'; kind: 'text' | 'symbol' | 'dim' | 'object'; id: string; start: PlanPoint; started: boolean }
+  | { type: 'anno'; kind: 'text' | 'symbol' | 'dim' | 'object' | 'paint'; id: string; start: PlanPoint; started: boolean }
   | { type: 'calco'; start: PlanPoint; x: number; y: number }
   | { type: 'rackdraw'; a: PlanPoint }
   | { type: 'rside'; kind: RectKind; id: string; sides: Side[]; started: boolean }
@@ -57,6 +59,7 @@ type Drag =
   | { type: 'wall'; id: string; dx: number; dy: number; started: boolean }
   | { type: 'wall-end'; id: string; end: 'a' | 'b'; started: boolean }
   | { type: 'door'; id: string; started: boolean }
+  | { type: 'paint-pt'; id: string; index: number; started: boolean }
   | { type: 'rack'; id: string; dx: number; dy: number; started: boolean }
   | { type: 'area' | 'aisle'; id: string; dx: number; dy: number; started: boolean }
   | { type: 'resize'; kind: 'area' | 'aisle'; id: string; started: boolean }
@@ -234,7 +237,7 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
     const p = pt.matrixTransform(svg.getScreenCTM()!.inverse())
     return { x: p.x, y: p.y }
   }
-  const sn = (v: number, free = false) => (snap && !free ? Math.round(v / snapStep) * snapStep : Math.round(v))
+  const sn = (v: number, free = false, step = snapStep) => (snap && !free ? Math.round(v / step) * step : Math.round(v))
   const snapPt = (p: PlanPoint, free = false): PlanPoint => ({ x: sn(p.x, free), y: sn(p.y, free) })
   /** Puntos de imán a objetos (esquinas, puntas, medios, centros). */
   // sólo hacen falta mientras se dibuja, mide o acota (así arrastrar racks en depósitos grandes no se traba)
@@ -245,6 +248,9 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
     const o = objSnap(raw, free)
     return o ? { x: Math.round(o.x), y: Math.round(o.y) } : snapPt(raw, free)
   }
+  /** El punto que sigue en la línea de pintura: más fino que el resto (de a 10 cm) y se cierra tocando el primero. */
+  const paintAt = (raw: PlanPoint, e: { altKey?: boolean; shiftKey?: boolean }) =>
+    nextPaintPoint(raw, usePlan.getState().draft, { snaps: osnap && !e.altKey ? snapPts : [], tol: px(12), step: snap && !e.altKey ? paintStep(snapStep) : 1, straight: e.shiftKey })
   /**
    * La fila de racks que sale de arrastrar de a hasta b: a lo largo del lado más largo, con todos los
    * módulos que entran en ese largo (al menos uno), simple o doble. Se alinea con las otras filas.
@@ -335,13 +341,13 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) s.redo(); else s.undo(); return }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); s.redo(); return }
       // dibujando: los números son el largo de la pared; Enter la pone
-      const drawing = (s.tool === 'outline' || s.tool === 'wall') && s.draft.length > 0
+      const drawing = (s.tool === 'outline' || s.tool === 'wall' || s.tool === 'paint') && s.draft.length > 0
       if (drawing && !e.ctrlKey && !e.metaKey && /^[\d.,]$/.test(e.key)) { e.preventDefault(); setTyped(typedRef.current + e.key); return }
       if (drawing && e.key === 'Backspace' && typedRef.current) { e.preventDefault(); setTyped(typedRef.current.slice(0, -1)); return }
       if (drawing && e.key === 'Enter' && typedRef.current) { e.preventDefault(); placeTyped(); return }
       if (e.key === 'Escape') {
         setTyped(''); setMeasure(null); setTwoPoint(null); setCalib(null)
-        if (s.draft.length) s.setDraft([]); else if (s.tool === 'brace' && s.bracePick) { s.setBracePick(null); s.setBraceNote(null) } else if (s.tool === 'calibrate' || s.tool === 'measure' || s.tool === 'dim' || s.tool === 'rackdraw' || s.tool === 'rackpaste' || s.tool === 'brace') s.setTool('select'); else if (s.tool === 'object') s.setPlaceObject(null); else if (!s.selection && s.isolate) s.setIsolate(null); else s.select(null)
+        if (s.draft.length) s.setDraft([]); else if (s.tool === 'brace' && s.bracePick) { s.setBracePick(null); s.setBraceNote(null) } else if (s.tool === 'calibrate' || s.tool === 'measure' || s.tool === 'dim' || s.tool === 'rackdraw' || s.tool === 'rackpaste' || s.tool === 'brace' || s.tool === 'paint') s.setTool('select'); else if (s.tool === 'object') s.setPlaceObject(null); else if (!s.selection && s.isolate) s.setIsolate(null); else s.select(null)
         return
       }
       // copiar, pegar, duplicar
@@ -376,6 +382,9 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
         return
       }
       if (e.key === 'Enter' && s.tool === 'outline' && s.draft.length >= 3) { closeOutline(s.draft); return }
+      // pintando el piso: Enter termina la línea y Retroceso saca el último punto
+      if (s.tool === 'paint' && e.key === 'Enter') { e.preventDefault(); s.finishPaint(); return }
+      if (s.tool === 'paint' && e.key === 'Backspace') { e.preventDefault(); s.setDraft(s.draft.slice(0, -1)); return }
       if (e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey && s.selection?.kind === 'symbol') {
         // R gira la persona o el autoelevador elegido (Mayús+R, para el otro lado)
         const id = s.selection.id
@@ -425,7 +434,8 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
       const first = s.draft[0]
       if (s.draft.length >= 3 && Math.hypot(p.x - first.x, p.y - first.y) < 50) closeOutline(s.draft)
       else s.setDraft([...s.draft, p])
-    } else {
+    } else if (s.tool === 'paint') s.setDraft([...s.draft, p])
+    else {
       const id = newId('w')
       s.commit((pl) => ({ ...pl, walls: [...pl.walls, { id, a: last, b: p, thickness: 150 }] }))
       s.setDraft([p])
@@ -475,6 +485,15 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
     }
     if (e.button === 1 || tool === 'select') {
       drag.current = { type: 'pan', cx: e.clientX, cy: e.clientY, vb, moved: false }
+      return
+    }
+    if (tool === 'paint') {
+      const n = paintAt(raw, e), end = draft[draft.length - 1]
+      setTyped('')
+      if (n.closes) usePlan.getState().finishPaint(true)
+      // dos clics en el mismo lugar (doble clic): la línea termina ahí
+      else if (end && Math.hypot(n.p.x - end.x, n.p.y - end.y) < px(6)) { if (draft.length > 1) usePlan.getState().finishPaint() }
+      else setDraft([...draft, n.p])
       return
     }
     const last = draft[draft.length - 1]
@@ -646,7 +665,8 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
     }
     if (d.type === 'calco') { useCalco.getState().patch({ x: Math.round(d.x + raw.x - d.start.x), y: Math.round(d.y + raw.y - d.start.y) }); return }
     if (d.type === 'anno') {
-      const dx = sn(raw.x - d.start.x, e.altKey), dy = sn(raw.y - d.start.y, e.altKey)
+      const step = d.kind === 'paint' ? paintStep(snapStep) : snapStep
+      const dx = sn(raw.x - d.start.x, e.altKey, step), dy = sn(raw.y - d.start.y, e.altKey, step)
       if (!dx && !dy) return
       if (!d.started) { begin(); d.started = true }
       d.start = { x: d.start.x + dx, y: d.start.y + dy }
@@ -733,6 +753,11 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
         }
         // no se deja entrar en zonas libres ni pasillos, ni salir de la zona de racks
         live((pl) => layer ? moveRackWithin(freezeRacks(pl, layer.racks), d.id, nx, ny, layer.size) : moveRack(pl, d.id, nx, ny))
+        break
+      }
+      case 'paint-pt': {
+        const step = paintStep(snapStep), q = { x: sn(raw.x, e.altKey, step), y: sn(raw.y, e.altKey, step) }
+        live((pl) => ({ ...pl, paints: pl.paints?.map((l) => (l.id === d.id ? { ...l, points: l.points.map((o, i) => (i === d.index ? q : o)) } : l)) }))
         break
       }
       case 'door': live((pl) => ({
@@ -833,11 +858,12 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
   // vista previa de lo que se está dibujando
   const last = draft[draft.length - 1]
   const typedLen = typed ? parseMetros(typed) : NaN
-  const preview = last && (tool === 'outline' || tool === 'wall')
-    ? typedLen > 0 ? pointAtLength(last, cursor && shiftOn ? ortho(cursor, last, true) : cursor, draft[draft.length - 2], typedLen, snap || shiftOn) : cursor ? ortho(snapPt(cursor), last, shiftOn) : null
+  const preview = last && (tool === 'outline' || tool === 'wall' || tool === 'paint')
+    ? typedLen > 0 ? pointAtLength(last, cursor && shiftOn ? ortho(cursor, last, true) : cursor, draft[draft.length - 2], typedLen, snap || shiftOn) : cursor ? tool === 'paint' ? paintAt(cursor, { shiftKey: shiftOn }).p : ortho(snapPt(cursor), last, shiftOn) : null
     : null
   const empty = plan.outline.points.length < 3
   const viewOnly = usePlan((s) => s.viewOnly)
+  const paintStyle = usePlan((s) => s.paintStyle)
 
   return (
     <div ref={wrapRef} className={`plan-editor plan-editor--${tool}${viewOnly ? ' plan-editor--view' : ''}`}>
@@ -921,6 +947,10 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
             </g>
           )
         })}
+
+        {/* pintura de piso: debajo de los racks, como en la realidad */}
+        {!hidden.pintura && <PlanPaints paints={plan.paints ?? []} px={px} isSelected={(id) => isSel('paint', id)}
+          onDown={tool === 'select' ? (e, id) => grabItem(e, { kind: 'paint', id }, () => { select({ kind: 'paint', id }); startDrag(e, { type: 'anno', kind: 'paint', id, start: toPlan(e.clientX, e.clientY), started: false }) }) : undefined} />}
 
         {/* racks ubicados */}
         {/* "ver solo este": los demás racks quedan apagados y no se pueden tocar */}
@@ -1093,10 +1123,17 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
             onPointerDown={(e) => { select({ kind: 'vertex', index: i }); startDrag(e, { type: 'vertex', index: i, started: false }) }} />
         ))}
 
-        {/* dibujo en curso */}
+        {/* los puntos de la línea pintada que está elegida */}
+        {tool === 'select' && !viewOnly && !hidden.pintura && selection?.kind === 'paint' && (() => {
+          const l = plan.paints?.find((x) => x.id === selection.id)
+          return l ? <PaintHandles line={l} px={px} onPoint={(e, index) => startDrag(e, { type: 'paint-pt', id: l.id, index, started: false })} /> : null
+        })()}
+
+        {/* dibujo en curso (la pintura, tal como va a quedar) */}
+        {draft.length > 0 && tool === 'paint' && <PaintStroke line={{ ...paintStyle, points: preview ? [...draft, preview] : draft }} px={px} />}
         {draft.length > 0 && <>
-          <polyline points={[...draft, ...(preview ? [preview] : [])].map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke={RED} strokeWidth={px(2.5)} strokeDasharray={`${px(8)} ${px(5)}`} />
-          {draft.map((p, i) => <circle key={`d${i}`} cx={p.x} cy={p.y} r={px(i === 0 && tool === 'outline' ? 8 : 5)} fill={i === 0 && tool === 'outline' ? RED : '#fff'} stroke={RED} strokeWidth={px(2)} />)}
+          {tool !== 'paint' && <polyline points={[...draft, ...(preview ? [preview] : [])].map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke={RED} strokeWidth={px(2.5)} strokeDasharray={`${px(8)} ${px(5)}`} />}
+          {draft.map((p, i) => <circle key={`d${i}`} cx={p.x} cy={p.y} r={px(i === 0 && (tool === 'outline' || (tool === 'paint' && draft.length > 2)) ? 8 : 5)} fill={i === 0 && (tool === 'outline' || tool === 'paint') ? RED : '#fff'} stroke={RED} strokeWidth={px(2)} />)}
           {preview && label({ x: (last.x + preview.x) / 2, y: (last.y + preview.y) / 2 - px(14) }, typed ? `${typed} m ⏎` : meters(Math.hypot(preview.x - last.x, preview.y - last.y)), 'draft-len', RED)}
         </>}
         {rectDraft && (Math.abs(rectDraft.b.x - rectDraft.a.x) > 0 || Math.abs(rectDraft.b.y - rectDraft.a.y) > 0) && (() => {
@@ -1198,7 +1235,7 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
           <rect x={hoverSnap.x - px(6)} y={hoverSnap.y - px(6)} width={px(12)} height={px(12)} fill="none" stroke="#e07b1f" strokeWidth={px(2.2)} />
           {label({ x: hoverSnap.x, y: hoverSnap.y + px(16) }, hoverSnap.kind, 'snap-kind', '#b85c0a')}
         </g>}
-        {cursor && tool !== 'select' && !hoverSnap && <circle cx={snapPt(cursor).x} cy={snapPt(cursor).y} r={px(3)} fill={RED} pointerEvents="none" />}
+        {cursor && tool !== 'select' && tool !== 'paint' && !hoverSnap && <circle cx={snapPt(cursor).x} cy={snapPt(cursor).y} r={px(3)} fill={RED} pointerEvents="none" />}
       </svg>
       {empty && draft.length === 0 && tool !== 'outline' && <StartCard onCreate={createRect} onDraw={() => setTool('outline')} />}
       {TOOL_HINT[tool] && (

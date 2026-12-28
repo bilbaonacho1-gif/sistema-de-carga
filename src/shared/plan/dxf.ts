@@ -9,10 +9,11 @@ import { placementAngle, placementCenter, placementRect, rotateAround, type Rack
 import { frameCenters, rackDims, rowBands } from './racks'
 import type { Plan, PlanPoint, RackPlacement } from './types'
 import { metros } from '../units'
+import { dashPaths, isDashed, paintPath } from './paint'
 
 const LAYERS: [string, number][] = [
   ['CONTORNO', 7], ['TABIQUES', 8], ['COLUMNAS', 8], ['PORTONES', 2], ['ZONAS_LIBRES', 1], ['ZONAS_RACKS', 5],
-  ['PASILLOS', 2], ['RACKS', 30], ['BASTIDORES', 30], ['TEXTOS', 7], ['COTAS', 4], ['SIMBOLOS', 3],
+  ['PASILLOS', 2], ['RACKS', 30], ['BASTIDORES', 30], ['TEXTOS', 7], ['COTAS', 4], ['SIMBOLOS', 3], ['PINTURA_PISO', 2],
 ]
 
 export function planToDxf(plan: Plan, racks: RackPlacement[] = [], size?: RackModuleSize, names: Map<string, string> = new Map()): string {
@@ -59,6 +60,13 @@ export function planToDxf(plan: Plan, racks: RackPlacement[] = [], size?: RackMo
   for (const z of plan.zones) { rect('ZONAS_LIBRES', z.x, z.y, z.w, z.d); text('ZONAS_LIBRES', { x: z.x + z.w / 2, y: z.y + z.d / 2 }, 400, z.name) }
   for (const a of plan.rackAreas ?? []) { rect('ZONAS_RACKS', a.x, a.y, a.w, a.d); text('ZONAS_RACKS', { x: a.x + 300, y: a.y + 600 }, 400, a.name, false) }
   for (const a of plan.aisles ?? []) { rect('PASILLOS', a.x, a.y, a.w, a.d); text('PASILLOS', { x: a.x + a.w / 2, y: a.y + a.d / 2 }, 300, `${(a.name?.trim() || 'PASILLO').toUpperCase()} ${metros(Math.min(a.w, a.d))}`) }
+
+  // pintura de piso: la línea del medio con su ancho real (y cada trazo por separado si va punteada)
+  for (const l of plan.paints ?? []) for (const d of isDashed(l) ? dashPaths(paintPath(l), l.dash!, l.gap!) : [l.points]) {
+    w('0', 'POLYLINE', '8', 'PINTURA_PISO', '66', 1, '70', !isDashed(l) && l.closed ? 1 : 0, '40', l.width, '41', l.width)
+    for (const q of d) w('0', 'VERTEX', '8', 'PINTURA_PISO', '10', q.x, '20', Y(q.y), '30', 0)
+    w('0', 'SEQEND', '8', 'PINTURA_PISO')
+  }
 
   // racks: cada fila como rectángulo, y sus bastidores
   for (const r of racks) {

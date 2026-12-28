@@ -183,6 +183,11 @@ export interface PlanSymbol { id: string; x: number; y: number; kind: SymbolKind
 /** Cota puesta a mano entre dos puntos (como DIM en AutoCAD); `offset` corre la línea hacia un costado. */
 export interface PlanDim { id: string; a: PlanPoint; b: PlanPoint; offset: number }
 
+/** Cómo va una línea de pintura en el piso: color, ancho y, si va punteada, el largo del trazo y del espacio (mm). */
+export interface PaintStyle { color: string; width: number; dash?: number; gap?: number }
+/** Una línea pintada en el piso, dibujada punto por punto. `closed`: vuelve al primer punto. */
+export interface PlanPaint extends PaintStyle { id: string; points: PlanPoint[]; closed?: boolean }
+
 /** Un rack ubicado en el plano: una fila (o un par de filas espalda con espalda) de módulos. */
 export interface RackPlacement {
   id: string
@@ -304,6 +309,8 @@ export interface Plan {
   /** Objetos propios puestos en el depósito (los que se crean en "Mis piezas"). */
   objects?: PlanObject[]
   dims?: PlanDim[]
+  /** Pintura de piso: líneas dibujadas a mano. */
+  paints?: PlanPaint[]
   /**
    * Racks ubicados a mano. Si no hay, los ubica la distribución automática; al mover, girar o
    * borrar uno, la distribución se copia acá y desde ahí se edita libremente.
@@ -362,6 +369,7 @@ export type PlanSelection =
   | { kind: 'symbol'; id: string }
   | { kind: 'object'; id: string }
   | { kind: 'dim'; id: string }
+  | { kind: 'paint'; id: string }
   | { kind: 'rack'; id: string }
   /** Varios racks a la vez (Ctrl o Shift + clic, o Ctrl o Shift + arrastrar un recuadro). */
   | { kind: 'racks'; ids: string[] }
@@ -371,4 +379,4 @@ export type PlanSelection =
 
 /** Una cosa del plano que se puede elegir junto con otras. */
 export interface PickItem { kind: PickKind; id: string }
-export type PickKind = 'rack' | 'column' | 'wall' | 'door' | 'zone' | 'area' | 'aisle' | 'text' | 'symbol' | 'object' | 'dim' | 'brace'
+export type PickKind = 'rack' | 'column' | 'wall' | 'door' | 'zone' | 'area' | 'aisle' | 'text' | 'symbol' | 'object' | 'dim' | 'paint' | 'brace'

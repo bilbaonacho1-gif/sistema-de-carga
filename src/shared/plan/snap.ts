@@ -32,6 +32,7 @@ export function snapPoints(plan: Plan, racks: RackPlacement[] = []): SnapPoint[]
     const b = placementRect(r); rectPoints(b.x, b.y, b.w, b.h, out)
   }
   for (const d of plan.dims ?? []) out.push({ ...d.a, kind: 'punta' }, { ...d.b, kind: 'punta' })
+  for (const l of plan.paints ?? []) for (const q of l.points) out.push({ ...q, kind: 'punta' })
   for (const s of plan.symbols ?? []) out.push({ x: s.x, y: s.y, kind: 'centro' })
   return out
 }

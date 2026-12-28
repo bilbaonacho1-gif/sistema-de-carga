@@ -204,3 +204,12 @@
 .tex-spin { animation: tex-spin 1s linear infinite; }
 @keyframes tex-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .tex-spin { animation: none; } }
+
+/* pintura de piso: la barrita mientras se dibuja */
+/* abajo: arriba a la derecha está el panel con el color, y la taparía */
+.paint-bar { top: auto; bottom: 14px; z-index: 6; width: max-content; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; pointer-events: auto; padding: 6px 8px 6px 14px; }
+.paint-bar button { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border: 0; border-radius: 6px; background: rgba(255, 255, 255, .16); color: #fff; font: 600 12.5px var(--f-body); cursor: pointer; }
+.paint-bar button:hover { background: rgba(255, 255, 255, .28); }
+.paint-bar button.is-main { background: #fff; color: #1f2328; }
+.symbol-pick__b--wide { grid-column: 1 / -1; }
+.paint-bar--3d { bottom: 86px; }

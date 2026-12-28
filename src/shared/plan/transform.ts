@@ -75,6 +75,7 @@ export function rotatePlan(plan: Plan): Plan {
     texts: plan.texts?.map((t) => ({ ...t, ...rp(t) })),
     symbols: plan.symbols?.map((s) => ({ ...s, ...rp(s) })),
     dims: plan.dims?.map((d) => ({ ...d, a: rp(d.a), b: rp(d.b) })),
+    paints: plan.paints?.map((l) => ({ ...l, points: l.points.map(rp) })),
     racks: plan.racks?.map((r) => {
       const box = placementRect(r)
       const c = rp({ x: box.x, y: box.y + box.h })

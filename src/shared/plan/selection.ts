@@ -6,10 +6,11 @@
  */
 import { removeItem } from './edit'
 import { placementBounds } from './layout'
+import { paintBounds } from './paint'
 import { freezeRacks, mapRacks, racksInBox, removeRacks } from './racks'
 import type { PickItem, PickKind, Plan, PlanSelection, RackPlacement } from './types'
 
-const PICK_KINDS: PickKind[] = ['rack', 'column', 'wall', 'door', 'zone', 'area', 'aisle', 'text', 'symbol', 'object', 'dim', 'brace']
+const PICK_KINDS: PickKind[] = ['rack', 'column', 'wall', 'door', 'zone', 'area', 'aisle', 'text', 'symbol', 'object', 'dim', 'paint', 'brace']
 
 /** Las cosas elegidas, una por una (una esquina o una pared del contorno no cuentan). */
 export function itemsOf(sel: PlanSelection): PickItem[] {
@@ -52,7 +53,7 @@ export function moveItems(plan: Plan, items: PickItem[], dx: number, dy: number,
   let p = plan
   const rackIds = [...has('rack')]
   if (rackIds.length && (p.racks || racks.length)) p = mapRacks(freezeRacks(p, racks), rackIds, (r) => ({ ...r, x: r.x + dx, y: r.y + dy }))
-  const walls = has('wall'), dims = has('dim')
+  const walls = has('wall'), dims = has('dim'), paints = has('paint')
   return {
     ...p,
     columns: mv(p.columns, has('column'))!,
@@ -64,6 +65,7 @@ export function moveItems(plan: Plan, items: PickItem[], dx: number, dy: number,
     objects: mv(p.objects, has('object')),
     walls: walls.size ? p.walls.map((w) => (walls.has(w.id) ? { ...w, a: shift(w.a), b: shift(w.b) } : w)) : p.walls,
     dims: dims.size ? p.dims?.map((d) => (dims.has(d.id) ? { ...d, a: shift(d.a), b: shift(d.b) } : d)) : p.dims,
+    paints: paints.size ? p.paints?.map((l) => (paints.has(l.id) ? { ...l, points: l.points.map(shift) } : l)) : p.paints,
   }
 }
 
@@ -95,13 +97,14 @@ export function itemsInBox(plan: Plan, racks: RackPlacement[], x0: number, y0: n
   for (const s of plan.symbols ?? []) if (pt(s)) out.push({ kind: 'symbol', id: s.id })
   for (const o of plan.objects ?? []) if (pt({ x: o.x - o.w / 2, y: o.y - o.d / 2 }) && pt({ x: o.x + o.w / 2, y: o.y + o.d / 2 })) out.push({ kind: 'object', id: o.id })
   for (const d of plan.dims ?? []) if (pt(d.a) && pt(d.b)) out.push({ kind: 'dim', id: d.id })
+  for (const l of plan.paints ?? []) if (l.points.every(pt)) out.push({ kind: 'paint', id: l.id })
   return out
 }
 
 const NAMES: Record<PickKind, [string, string]> = {
   rack: ['rack', 'racks'], column: ['columna', 'columnas'], wall: ['tabique', 'tabiques'], door: ['portón o puerta', 'portones y puertas'],
   zone: ['zona libre', 'zonas libres'], area: ['zona de racks', 'zonas de racks'], aisle: ['pasillo', 'pasillos'],
-  text: ['texto', 'textos'], symbol: ['símbolo', 'símbolos'], object: ['objeto', 'objetos'], dim: ['medida', 'medidas'], brace: ['arriostre', 'arriostres'],
+  text: ['texto', 'textos'], symbol: ['símbolo', 'símbolos'], object: ['objeto', 'objetos'], dim: ['medida', 'medidas'], paint: ['línea pintada', 'líneas pintadas'], brace: ['arriostre', 'arriostres'],
 }
 
 /** "3 racks, 2 columnas y 1 pasillo". */
@@ -127,6 +130,7 @@ export function itemsBounds(plan: Plan, items: PickItem[], racks: RackPlacement[
       case 'dim': { const d = plan.dims?.find((x) => x.id === i.id); if (d) { add(d.a.x, d.a.y); add(d.b.x, d.b.y) } break }
       case 'text': case 'symbol': { const t = (i.kind === 'text' ? plan.texts : plan.symbols)?.find((x) => x.id === i.id); if (t) add(t.x, t.y); break }
       case 'object': { const o = plan.objects?.find((x) => x.id === i.id); if (o) { add(o.x - o.w / 2, o.y - o.d / 2); add(o.x + o.w / 2, o.y + o.d / 2) } break }
+      case 'paint': { const l = plan.paints?.find((x) => x.id === i.id); if (l) { const b = paintBounds(l); add(b.x, b.y); add(b.x + b.w, b.y + b.h) } break }
       default: break
     }
   }

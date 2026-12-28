@@ -1,9 +1,10 @@
 /** Estado del editor del plano: el plano, la herramienta, la selección y el historial. */
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
-import { emptyPlan } from '../../shared/plan/edit'
+import { emptyPlan, newId } from '../../shared/plan/edit'
+import { PAINT_DEFAULTS } from '../../shared/plan/paint'
 import { DEFAULT_LAYOUT, type LayoutOptions } from '../../shared/plan/layout'
-import type { ObjectShape, Plan, PlanPoint, PlanSelection, SymbolKind, RackPlacement } from '../../shared/plan/types'
+import type { ObjectShape, PaintStyle, Plan, PlanPaint, PlanPoint, PlanSelection, SymbolKind, RackPlacement } from '../../shared/plan/types'
 import type { BracePoint } from '../../shared/plan/braces'
 
 /** Una pieza de un rack: los largueros de un nivel (plane = número de viga, de abajo hacia arriba) o las columnas. */
@@ -29,10 +30,10 @@ const safeStorage = {
 /** Las solapas del sistema: el depósito, las piezas propias, los proyectos guardados y la administración de usuarios. */
 export type Section = 'deposito' | 'piezas' | 'proyectos' | 'admin'
 
-export type PlanTool = 'select' | 'outline' | 'column' | 'wall' | 'door' | 'puerta' | 'zone' | 'area' | 'aisle' | 'measure' | 'dim' | 'text' | 'symbol' | 'calibrate' | 'rackdraw' | 'rackpaste' | 'object' | 'brace'
+export type PlanTool = 'select' | 'outline' | 'column' | 'wall' | 'door' | 'puerta' | 'zone' | 'area' | 'aisle' | 'measure' | 'dim' | 'text' | 'symbol' | 'calibrate' | 'rackdraw' | 'rackpaste' | 'object' | 'brace' | 'paint'
 
 /** Capas del plano que se pueden apagar (como en AutoCAD). */
-export type PlanLayer = 'grilla' | 'calco' | 'paredes' | 'zonas' | 'areas' | 'pasillos' | 'racks' | 'numeros' | 'columnas' | 'tabiques' | 'portones' | 'textos' | 'simbolos' | 'cotasPropias'
+export type PlanLayer = 'grilla' | 'calco' | 'paredes' | 'zonas' | 'areas' | 'pasillos' | 'racks' | 'numeros' | 'columnas' | 'tabiques' | 'portones' | 'textos' | 'simbolos' | 'pintura' | 'cotasPropias'
 
 /** Pasos del cotizador de depósitos: primero el lugar, después el rack y su distribución. */
 // (el pallet y la carga van dentro de Módulos: cada módulo tiene los suyos)
@@ -185,6 +186,11 @@ interface PlanState {
   setPiece(p: RackPiece | null): void
   /** Símbolo que pone la herramienta Símbolos. */
   symbolKind: SymbolKind
+  /** Pintura de piso: cómo va la línea que se dibuja (color, ancho, llena o punteada). */
+  paintStyle: PaintStyle
+  setPaintStyle(s: Partial<PaintStyle>): void
+  /** Termina la línea que se está pintando y la deja elegida, con su panel abierto. */
+  finishPaint(closed?: boolean): void
   /** Dibujar fila de racks: simple o doble (espalda con espalda). */
   rackDrawPair: boolean
   /** El módulo del proyecto (A, B, C…) con el que se ponen los racks nuevos. null = el primero. */
@@ -250,6 +256,8 @@ export const usePlan = create<PlanState>()(
       begin: () => set((s) => (s.viewOnly ? s : { past: [...s.past, s.plan].slice(-HISTORY), future: [] })),
       live: (fn) => set((s) => (s.viewOnly ? s : { plan: withMarks(s.plan, fn(s.plan)) })),
       undo: () => set((s) => {
+        // pintando el piso: primero se saca el último punto
+        if (s.tool === 'paint' && s.draft.length) return { draft: s.draft.slice(0, -1) }
         const prev = s.viewOnly ? undefined : s.past[s.past.length - 1]
         return prev ? { plan: prev, past: s.past.slice(0, -1), future: [s.plan, ...s.future], selection: null } : s
       }),
@@ -301,6 +309,15 @@ export const usePlan = create<PlanState>()(
         return { walk: { ...s.walk, yaw, x: Math.round(s.walk.x + fx * move - fy * side), y: Math.round(s.walk.y + fy * move + fx * side) } }
       }),
       symbolKind: 'matafuego',
+      paintStyle: PAINT_DEFAULTS,
+      setPaintStyle: (p) => set((s) => ({ paintStyle: { ...s.paintStyle, ...p } })),
+      finishPaint: (closed) => set((s) => {
+        if (s.viewOnly || s.tool !== 'paint') return s
+        if (s.draft.length < 2) return { draft: [] }
+        const id = newId('i')
+        const line: PlanPaint = { ...s.paintStyle, id, points: s.draft, ...(closed && s.draft.length > 2 ? { closed: true } : {}) }
+        return { plan: { ...s.plan, paints: [...(s.plan.paints ?? []), line] }, past: [...s.past, s.plan].slice(-HISTORY), future: [], draft: [], tool: 'select', selection: { kind: 'paint', id } }
+      }),
       rackDrawPair: true,
       rackType: null,
       setRackType: (rackType) => set({ rackType }),
@@ -337,7 +354,7 @@ export const usePlan = create<PlanState>()(
         return out as PlanState
       },
       storage: createJSONStorage(() => safeStorage),
-      partialize: (s) => ({ plan: s.plan, lock3d: s.lock3d, snap: s.snap, snapStep: s.snapStep, osnap: s.osnap, hidden: s.hidden, showCotas: s.showCotas, dimScale: s.dimScale, allDims: s.allDims, dimKinds: s.dimKinds, showWeights: s.showWeights, showNotes: s.showNotes, workspace: s.workspace, view3d: s.view3d, flowStep: s.flowStep, layout: s.layout }),
+      partialize: (s) => ({ plan: s.plan, lock3d: s.lock3d, paintStyle: s.paintStyle, snap: s.snap, snapStep: s.snapStep, osnap: s.osnap, hidden: s.hidden, showCotas: s.showCotas, dimScale: s.dimScale, allDims: s.allDims, dimKinds: s.dimKinds, showWeights: s.showWeights, showNotes: s.showNotes, workspace: s.workspace, view3d: s.view3d, flowStep: s.flowStep, layout: s.layout }),
       // estados guardados antes de la distribución no tienen estas opciones
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<PlanState>

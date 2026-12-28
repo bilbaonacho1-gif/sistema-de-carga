@@ -154,7 +154,7 @@ export function removeOutside(plan: Plan): Plan {
 }
 
 /** Borra lo seleccionado. */
-export function removeItem(plan: Plan, kind: 'column' | 'wall' | 'door' | 'zone' | 'area' | 'aisle' | 'rack' | 'text' | 'symbol' | 'dim' | 'object' | 'brace', id: string): Plan {
+export function removeItem(plan: Plan, kind: 'column' | 'wall' | 'door' | 'zone' | 'area' | 'aisle' | 'rack' | 'text' | 'symbol' | 'dim' | 'object' | 'paint' | 'brace', id: string): Plan {
   switch (kind) {
     // con la columna del edificio se van los arriostres que llegaban a ella
     case 'column': return dropBraces({ ...plan, columns: plan.columns.filter((x) => x.id !== id) }, (plan.braces ?? []).filter((b) => isColumnEnd(b.b) && b.b.column === id).map((b) => b.id))
@@ -166,6 +166,7 @@ export function removeItem(plan: Plan, kind: 'column' | 'wall' | 'door' | 'zone'
     case 'text': return { ...plan, texts: (plan.texts ?? []).filter((x) => x.id !== id) }
     case 'symbol': return { ...plan, symbols: (plan.symbols ?? []).filter((x) => x.id !== id) }
     case 'object': return { ...plan, objects: (plan.objects ?? []).filter((x) => x.id !== id) }
+    case 'paint': return { ...plan, paints: (plan.paints ?? []).filter((x) => x.id !== id) }
     case 'dim': return { ...plan, dims: (plan.dims ?? []).filter((x) => x.id !== id) }
     case 'rack': return { ...plan, racks: (plan.racks ?? []).filter((x) => x.id !== id) }
     case 'brace': return dropBraces(plan, [id])

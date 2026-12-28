@@ -4,7 +4,7 @@
  */
 import { moduleList } from '../../shared/rack/modules'
 import { useDesigner } from '../pages/designer/designerStore'
-import { AlignCenter, AlignLeft, AlignRight, Bold, Italic, Underline, Box, Circle, DoorClosed, DoorOpen, Footprints, Grid3x3, LayoutGrid, Minus as WallIcon, MousePointer2, MoveHorizontal, PenLine, Redo2, RotateCcw, RotateCw, Ruler, Shapes, Square, Trash2, Type, Undo2, type LucideIcon } from 'lucide-react'
+import { AlignCenter, AlignLeft, AlignRight, Bold, Italic, Underline, Box, Circle, DoorClosed, DoorOpen, Footprints, Grid3x3, LayoutGrid, Minus as WallIcon, MousePointer2, MoveHorizontal, PaintRoller, PenLine, Redo2, RotateCcw, RotateCw, Ruler, Shapes, Square, Trash2, Type, Undo2, type LucideIcon } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { columnGrid, hideDim, itemsOutside, removeItem, removeOutside, removeVertex, rotateAisle, setEdgeHeight, setEdgeLength, setSag, splitEdge, updateObject, updateRect , stairSteps } from '../../shared/plan/edit'
 import { arcOf, edgeHeight, edgeLength, edges, planArea, planPerimeter, rectanglePlan } from '../../shared/plan/geometry'
@@ -18,6 +18,7 @@ import { fmt } from '../lib/format'
 import { usePlan, type PlanTool } from './planStore'
 import { SYMBOLS, SYMBOL_KINDS } from './PlanAnnotations'
 import { PersonFields } from './PersonFields'
+import { PaintEditor, PaintFields, PaintTool } from './PaintFields'
 import { TextureField } from './TextureField'
 import { metros } from '../../shared/units'
 import { DEFAULT_DOOR_COLOR, DOOR_COLORS, DOOR_DEFAULTS, doorEdge, doorKind, doorWall } from '../../shared/plan/doors'
@@ -39,8 +40,9 @@ export const NOTE_TOOLS: { id: PlanTool; label: string; icon: LucideIcon; help: 
   { id: 'measure', label: 'Medir', icon: Ruler, help: 'Clic en un punto y clic en el otro: te dice la distancia, y cuánto es en horizontal y en vertical. No queda dibujado. El clic se pega a esquinas, puntas y centros (cuadradito naranja). Con Shift apretado la medida va derecha.' },
   { id: 'dim', label: 'Cota', icon: MoveHorizontal, help: 'Clic en un extremo y clic en el otro: queda una cota dibujada con su medida. Después la podés correr, borrar o cambiarle la separación. Con Shift apretado la cota va derecha.' },
   { id: 'text', label: 'Texto', icon: Type, help: 'Clic donde va el texto, escribilo y Enter. Sirve para nombrar sectores (Oficina, Expedición, Recepción…).' },
-  { id: 'symbol', label: 'Símbolo', icon: Shapes, help: 'Elegí el símbolo de abajo y hacé clic donde va cada uno: matafuegos, salidas de emergencia, baños, tablero, carga de autoelevadores…' },
+  { id: 'symbol', label: 'Símbolo', icon: Shapes, help: 'Elegí el símbolo de abajo y hacé clic donde va cada uno: matafuegos, salidas de emergencia, baños, tablero, carga de autoelevadores… Con "Pintura de piso" dibujás líneas en el piso.' },
 ]
+const PAINT = { id: 'paint' as PlanTool, label: 'Pintura de piso', icon: PaintRoller, help: 'Elegí el color, el ancho y si va llena o punteada, y tocá el piso punto por punto, en el plano o en el 3D. Enter, doble clic o "Terminar" la deja lista; tocando el primer punto se cierra. Con Shift va derecha y con Ctrl+Z sacás el último punto.' }
 const CALIBRATE = { id: 'calibrate' as PlanTool, label: 'Escala del fondo', icon: Ruler, help: 'Clic en dos puntos de una medida que conozcas del plano de fondo y escribí cuánto mide en la realidad.' }
 
 /** El panel del depósito completo (con su marco). */
@@ -63,7 +65,9 @@ export function PlanTools({ showSelection = true }: { showSelection?: boolean } 
 /** Herramientas de dibujo, su instructivo, deshacer, imán y cotas. */
 export function PlanToolbar({ showSelection = true }: { showSelection?: boolean } = {}) {
   const { tool, setTool, plan, undo, redo, past, future, snap, setSnap, snapStep, setSnapStep, showCotas, setShowCotas, osnap, setOsnap, symbolKind, setSymbolKind } = usePlan()
-  const current = [...TOOLS, ...NOTE_TOOLS].find((t) => t.id === tool) ?? CALIBRATE
+  const current = [...TOOLS, ...NOTE_TOOLS, PAINT].find((t) => t.id === tool) ?? CALIBRATE
+  // la pintura de piso se elige entre los símbolos
+  const noteOn = tool === 'paint' ? 'symbol' : tool
   return (
     <>
       <div className="plan-tools" role="toolbar" aria-label="Herramientas">
@@ -76,17 +80,20 @@ export function PlanToolbar({ showSelection = true }: { showSelection?: boolean 
       <span className="plan-tools__k">Medir y anotar</span>
       <div className="plan-tools" role="toolbar" aria-label="Medir y anotar">
         {NOTE_TOOLS.map((t) => (
-          <button key={t.id} type="button" className={`plan-tool${tool === t.id ? ' is-active' : ''}`} aria-pressed={tool === t.id} onClick={() => setTool(t.id)} title={t.label}>
+          <button key={t.id} type="button" className={`plan-tool${noteOn === t.id ? ' is-active' : ''}`} aria-pressed={noteOn === t.id} onClick={() => setTool(t.id)} title={t.label}>
             <t.icon size={18} aria-hidden /><span>{t.label}</span>
           </button>
         ))}
       </div>
-      {tool === 'symbol' && (
+      {(tool === 'symbol' || tool === 'paint') && (
         <div className="symbol-pick" role="radiogroup" aria-label="Qué símbolo poner">
+          <button type="button" role="radio" aria-checked={tool === 'paint'} className={`symbol-pick__b symbol-pick__b--wide${tool === 'paint' ? ' is-active' : ''}`} onClick={() => setTool('paint')} style={{ color: '#a87900' }}>
+            <PaintRoller size={18} aria-hidden /><span>Pintura de piso (líneas a mano)</span>
+          </button>
           {SYMBOL_KINDS.map((k) => {
             const d = SYMBOLS[k]
             return (
-              <button key={k} type="button" role="radio" aria-checked={symbolKind === k} className={`symbol-pick__b${symbolKind === k ? ' is-active' : ''}`}
+              <button key={k} type="button" role="radio" aria-checked={tool === 'symbol' && symbolKind === k} className={`symbol-pick__b${tool === 'symbol' && symbolKind === k ? ' is-active' : ''}`}
                 onClick={() => setSymbolKind(k)} title={d.label} style={{ color: d.color }}>
                 <d.icon size={18} aria-hidden /><span>{d.label}</span>
               </button>
@@ -115,7 +122,7 @@ export function PlanToolbar({ showSelection = true }: { showSelection?: boolean 
 
       {plan.outline.points.length < 3 && tool !== 'outline'
         ? <p className="note note--blue">Empezá escribiendo el largo y el ancho del depósito en el plano, o dibujalo a mano con "Dibujar contorno" (clic en cada esquina y escribís el largo de cada pared).</p>
-        : showSelection && <Selection />}
+        : showSelection && (tool === 'paint' ? <PaintTool /> : <Selection />)}
 
     </>
   )
@@ -463,6 +470,8 @@ export function Selection({ racks: layerRacks = [] }: { racks?: RackPlacement[] 
     )
   }
 
+  if (selection.kind === 'paint') return <PaintEditor id={selection.id} />
+
   if (selection.kind === 'symbol') {
     const sy = plan.symbols?.find((x) => x.id === selection.id)
     if (!sy) return null
@@ -794,6 +803,17 @@ function GroupFields({ items }: { items: PickItem[] }) {
         <legend>{plural2(doors.length, 'portón', 'portones')}</legend>
         <NumberStepper label="Ancho" meters value={doors[0].width} min={800} max={12_000} step={500} typedStep={10} hint={differ(doors.map((d) => d.width))} onChange={(width) => each({ width })} />
         <NumberStepper label="Alto" meters value={doors[0].height} min={2000} max={roofMax(plan)} step={500} typedStep={10} hint={differ(doors.map((d) => d.height))} onChange={(height) => each({ height })} />
+      </fieldset>,
+    )
+  }
+
+  // varias líneas pintadas: el color, el ancho y el punteado de todas a la vez
+  const paintIds = ids('paint'), paints = (plan.paints ?? []).filter((l) => paintIds.has(l.id))
+  if (paints.length > 1) {
+    out.push(
+      <fieldset key="paint" className="group-fields">
+        <legend>{plural2(paints.length, 'línea pintada', 'líneas pintadas')}</legend>
+        <PaintFields style={paints[0]} onChange={(patch) => commit((pl) => ({ ...pl, paints: pl.paints?.map((l) => (paintIds.has(l.id) ? { ...l, ...patch } : l)) }))} />
       </fieldset>,
     )
   }
