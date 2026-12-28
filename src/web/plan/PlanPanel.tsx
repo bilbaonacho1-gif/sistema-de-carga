@@ -8,7 +8,8 @@ import { AlignCenter, AlignLeft, AlignRight, Bold, Italic, Underline, Box, Circl
 import { useState, type ReactNode } from 'react'
 import { columnGrid, hideDim, itemsOutside, removeItem, removeOutside, removeVertex, rotateAisle, setEdgeHeight, setEdgeLength, setSag, splitEdge, updateObject, updateRect , stairSteps } from '../../shared/plan/edit'
 import { arcOf, edgeHeight, edgeLength, edges, planArea, planPerimeter, rectanglePlan } from '../../shared/plan/geometry'
-import { FLOOR_COLORS, fontCss, TEXT_COLORS, TEXT_FONTS, WALL_COLORS, type ObjectShape, type PickItem, type Plan, type PlanText, type RackPlacement } from '../../shared/plan/types'
+import { FLOOR_COLORS, fontCss, TEXT_COLORS, TEXT_FONTS, WALL_COLORS, type ObjectShape, type PickItem, type Plan, type PlanText, type RackPlacement , isFigure } from '../../shared/plan/types'
+import { STACKER_COLORS, STACKER_DEFAULTS, STACKER_MIN_LIFT, stackerHeights } from '../../shared/plan/stacker'
 import { describeItems, removeItems, selectionOf } from '../../shared/plan/selection'
 import { OBJECT_COLORS } from '../../shared/rack/technicalSpecs'
 import { NumberStepper, Switch } from '../components/fields'
@@ -475,11 +476,25 @@ export function Selection({ racks: layerRacks = [] }: { racks?: RackPlacement[] 
           <NumberStepper label="Y" meters value={sy.y} min={-500_000} max={500_000} step={1000} typedStep={10} onChange={(y) => upd({ y })} />
         </div>
         {/* las personas y los autoelevadores son figuras: se giran para que miren hacia donde va */}
-        {(sy.kind === 'persona' || sy.kind === 'autoelevador') && <>
+        {isFigure(sy.kind) && <>
           <NumberStepper label="Giro" unit="°" value={sy.rot ?? 0} min={0} max={345} step={15} typedStep={1} onChange={(rot) => upd({ rot })}
             hint="Hacia dónde mira. También con la tecla R (gira de a 45°)." />
           <Button size="sm" icon={RotateCw} onClick={() => upd({ rot: ((sy.rot ?? 0) + 90) % 360 })}>Girar 90°</Button>
         </>}
+        {sy.kind === 'apilador' && (() => {
+          const h = stackerHeights(sy), model = sy.model ?? STACKER_DEFAULTS.model
+          return <>
+            <Field label="Modelo">{() => (
+              <Segmented label="Modelo de apilador" value={model} onChange={(m) => upd({ model: m })}
+                options={[{ value: 'timon', label: 'Con timón (a pie)' }, { value: 'cabina', label: 'Operador a bordo' }]} />
+            )}</Field>
+            <NumberStepper label="Hasta dónde levanta" meters value={h.maxLift} min={1500} max={8000} step={100} typedStep={10} onChange={(maxLift) => upd({ maxLift, lift: Math.min(h.lift, maxLift) })}
+              hint={`El mástil mide ${metros(h.closed)} bajo y ${metros(h.max)} con todo arriba.`} />
+            <NumberStepper label="Altura de las horquillas" meters value={h.lift} min={STACKER_MIN_LIFT} max={h.maxLift} step={100} typedStep={10} onChange={(lift) => upd({ lift })}
+              hint={`Así, el mástil llega a ${metros(h.top)}.`} />
+            <SurfaceColor label="Color" colors={[{ id: 'fabrica', name: 'El del modelo', hex: STACKER_COLORS[model] }, ...OBJECT_COLORS]} value={sy.color} onChange={(color) => upd({ color })} />
+          </>
+        })()}
         <Button size="sm" variant="ghost" icon={Trash2} onClick={() => del((pl) => removeItem(pl, 'symbol', sy.id))}>Quitar símbolo</Button>
       </div>
     )

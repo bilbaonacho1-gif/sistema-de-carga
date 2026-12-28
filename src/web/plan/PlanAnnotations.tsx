@@ -3,9 +3,15 @@
  * mano. Se dibujan en el plano (SVG en mm) y se tocan para elegirlas y arrastrarlas.
  */
 import { stairSteps } from '../../shared/plan/edit'
-import { Ambulance, BatteryCharging, Droplets, FireExtinguisher, Forklift, LogOut, PackageSearch, Toilet, Truck, Zap, type LucideIcon, PersonStanding } from 'lucide-react'
-import { fontCss, type PlanDim, type PlanObject, type PlanSymbol, type PlanText, type SymbolKind } from '../../shared/plan/types'
+import { Ambulance, BatteryCharging, Droplets, FireExtinguisher, Forklift, LogOut, PackageSearch, Toilet, Truck, Zap, type LucideIcon, PersonStanding, createLucideIcon } from 'lucide-react'
+import { fontCss, type PlanDim, type PlanObject, type PlanSymbol, type PlanText, type SymbolKind , isFigure } from '../../shared/plan/types'
 import { metros } from '../../shared/units'
+
+/** Ícono propio del apilador (mástil alto, timón y horquillas), para no confundirlo con el autoelevador. */
+export const StackerIcon = createLucideIcon('Apilador', [
+  ['path', { d: 'M10 3v17', key: 'a' }], ['path', { d: 'M13 3v9', key: 'b' }], ['path', { d: 'M10 3h3', key: 'c' }],
+  ['path', { d: 'M13 12h4a2 2 0 0 1 2 2v6H2', key: 'd' }], ['path', { d: 'M10 14H2', key: 'e' }], ['path', { d: 'M18 12l3-6h-2', key: 'f' }],
+])
 
 export const SYMBOLS: Record<SymbolKind, { label: string; icon: LucideIcon; color: string }> = {
   matafuego: { label: 'Matafuego', icon: FireExtinguisher, color: '#d0202f' },
@@ -16,6 +22,7 @@ export const SYMBOLS: Record<SymbolKind, { label: string; icon: LucideIcon; colo
   tablero: { label: 'Tablero eléctrico', icon: Zap, color: '#c98a00' },
   cargador: { label: 'Carga de autoelevadores', icon: BatteryCharging, color: '#7a3fb8' },
   autoelevador: { label: 'Autoelevador', icon: Forklift, color: '#e07b1f' },
+  apilador: { label: 'Apilador eléctrico', icon: StackerIcon, color: '#c2281a' },
   picking: { label: 'Puesto de picking', icon: PackageSearch, color: '#0f8a8a' },
   anden: { label: 'Dársena / andén', icon: Truck, color: '#7a5230' },
   persona: { label: 'Persona (para ver la escala)', icon: PersonStanding, color: '#2f6fb8' },
@@ -128,7 +135,7 @@ export function PlanAnnotations({ texts, symbols, dims, objects = [], px, select
             <rect x={s.x - S / 2} y={s.y - S / 2} width={S} height={S} rx={S * 0.18} fill="#fff" stroke={sel ? RED : def.color} strokeWidth={S * (sel ? 0.1 : 0.07)} />
             <Icon x={s.x - S * 0.34} y={s.y - S * 0.34} width={S * 0.68} height={S * 0.68} color={def.color} strokeWidth={2.2} />
             {/* personas y autoelevadores: una flechita marca hacia dónde miran */}
-            {(s.kind === 'persona' || s.kind === 'autoelevador') && (
+            {isFigure(s.kind) && (
               <path transform={`rotate(${s.rot ?? 0} ${s.x} ${s.y})`} fill={sel ? RED : def.color}
                 d={`M ${s.x} ${s.y - S * 0.86} L ${s.x - S * 0.2} ${s.y - S * 0.58} L ${s.x + S * 0.2} ${s.y - S * 0.58} Z`} />
             )}

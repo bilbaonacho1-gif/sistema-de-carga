@@ -137,7 +137,10 @@ export const TEXT_COLORS: { id: string; name: string; hex: string }[] = [
 ]
 
 /** Símbolos que se pueden poner en el plano (matafuegos, salidas, baños…). */
-export type SymbolKind = 'matafuego' | 'hidrante' | 'salida' | 'botiquin' | 'banio' | 'tablero' | 'cargador' | 'autoelevador' | 'picking' | 'anden' | 'persona'
+export type SymbolKind = 'matafuego' | 'hidrante' | 'salida' | 'botiquin' | 'banio' | 'tablero' | 'cargador' | 'autoelevador' | 'apilador' | 'picking' | 'anden' | 'persona'
+/** Los símbolos que en el 3D son figuras a escala (se giran para que miren hacia donde van). */
+export const FIGURE_KINDS: SymbolKind[] = ['persona', 'autoelevador', 'apilador']
+export const isFigure = (k: SymbolKind | string | undefined): boolean => !!k && (FIGURE_KINDS as string[]).includes(k)
 /** Forma y medidas de un objeto propio: una caja, un cilindro o una escalera, con su nombre y su color. */
 export interface ObjectShape {
   name: string
@@ -168,8 +171,12 @@ export interface PlanObject extends ObjectShape {
   typeId?: string
 }
 
-/** `rot`: hacia dónde mira, en grados (para las personas y los autoelevadores, que son figuras en el 3D). */
-export interface PlanSymbol { id: string; x: number; y: number; kind: SymbolKind; rot?: number }
+/**
+ * `rot`: hacia dónde mira, en grados (para las figuras: personas, autoelevadores y apiladores).
+ * El apilador lleva además su modelo (con timón o con operador a bordo), hasta dónde levanta, a qué
+ * altura están ahora las horquillas (mm) y el color de la carrocería.
+ */
+export interface PlanSymbol { id: string; x: number; y: number; kind: SymbolKind; rot?: number; model?: 'timon' | 'cabina'; maxLift?: number; lift?: number; color?: string }
 
 /** Cota puesta a mano entre dos puntos (como DIM en AutoCAD); `offset` corre la línea hacia un costado. */
 export interface PlanDim { id: string; a: PlanPoint; b: PlanPoint; offset: number }

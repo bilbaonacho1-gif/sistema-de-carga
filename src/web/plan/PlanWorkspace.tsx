@@ -2,6 +2,7 @@
  * Visor del depósito: el plano (2D, editable) o el depósito en 3D (también editable: se toca y
  * se arrastra), con los racks ubicados si los hay. Lo seleccionado tiene su barra de acciones.
  */
+import { StackerIcon } from './PlanAnnotations'
 import { configFor, moduleList, beamLevelsOf, levelsLabel } from '../../shared/rack/modules'
 import { Camera, Grid3x3, Ruler, AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Box, Crosshair, Lock, LockOpen, ChevronDown, ChevronRight, Combine, Copy, Focus, Footprints, Forklift, Link2, MessageSquare, PersonStanding, Scissors, Map as MapIcon, Maximize2, Package, RotateCw, Trash2 } from 'lucide-react'
 import { rackNames } from './PlanNotes'
@@ -15,6 +16,7 @@ import { placementAngle, placementCenter, placementRect } from '../../shared/pla
 import { metros } from '../../shared/units'
 import { NumberStepper } from '../components/fields'
 import type { Plan, PlanSelection, RackPlacement } from '../../shared/plan/types'
+import { isFigure } from '../../shared/plan/types'
 import { Field, Segmented, Select, Spinner } from '../components/ui'
 import { PlanEditor, type PlanRackLayer } from './PlanEditor'
 import { PlanPanel } from './PlanPanel'
@@ -35,7 +37,7 @@ const MANY_PALLETS = 1500
 export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLayer?: PlanRackLayer; racks?: PlacedRack[]; summary?: ReactNode; /** Píxeles a la derecha que tapa un panel suelto (el plano se encuadra dejándolos libres). */ reserveRight?: number }) {
   const { view3d: want3d, setView3d, plan, isolate, setIsolate, selection, walk, setWalk, tool, setTool, symbolKind, setSymbolKind, lock3d, setLock3d, allDims, setAllDims, showWeights, setShowWeights, showNotes, setShowNotes, photoMode, setPhotoMode } = usePlan()
   // figuras para ver la escala: se elige cuál y se toca el piso (en el plano o en el 3D) donde va
-  const placing = tool === 'symbol' && (symbolKind === 'persona' || symbolKind === 'autoelevador') ? symbolKind : null
+  const placing = tool === 'symbol' && isFigure(symbolKind) ? symbolKind : null
   // herramienta Arriostre: se prende y se tocan racks (del lado del pasillo) para poner o sacar arriostres
   const braceNote = usePlan((s) => s.braceNote)
   // aviso corto arriba del plano: se va solo a los 6 segundos
@@ -49,7 +51,7 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
   // la herramienta Arriostre vive en el paso Arriostres (ahí arranca prendida)
   const flowStep = usePlan((s) => s.flowStep)
   const bracePick = usePlan((s) => s.bracePick)
-  const place = (kind: 'persona' | 'autoelevador') => { if (placing === kind) setTool('select'); else { setSymbolKind(kind); setTool('symbol'); setWalk(null) } }
+  const place = (kind: 'persona' | 'autoelevador' | 'apilador') => { if (placing === kind) setTool('select'); else { setSymbolKind(kind); setTool('symbol'); setWalk(null) } }
   // vista a pie: arranca en un lugar libre (un pasillo) cerca del centro, mirando a lo largo
   const startWalk = () => {
     if (walk) { setWalk(null); return }
@@ -110,6 +112,7 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
             </button>
           )}
           <button type="button" className={`vp-btn vp-btn--icon${placing === 'autoelevador' ? ' is-active' : ''}`} aria-pressed={placing === 'autoelevador'} onClick={() => place('autoelevador')} title="Poner un autoelevador para ver la escala" aria-label="Poner un autoelevador para ver la escala"><Forklift size={16} aria-hidden /></button>
+          <button type="button" className={`vp-btn vp-btn--icon${placing === 'apilador' ? ' is-active' : ''}`} aria-pressed={placing === 'apilador'} onClick={() => place('apilador')} title="Poner un apilador eléctrico (con timón o con operador a bordo)" aria-label="Poner un apilador eléctrico (con timón o con operador a bordo)"><StackerIcon size={16} aria-hidden /></button>
           </>}
         </>}
         {view3d && !walk && !viewOnly && (
@@ -178,7 +181,7 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
           {touchScreen && <TouchPad hold={(k, on) => flyBridge.hold?.(k, on)} label="Moverse por el depósito" />}
           {touchScreen && !isoOn && <TouchCoach id="deposito">Un dedo apunta a dónde mirás · abrí dos dedos para avanzar, cerralos para retroceder · "Apuntar al rack" te lleva hasta él</TouchCoach>}
         </>}
-        {placing && <p className="plan-stage__hint plan-stage__hint--place">Tocá el piso donde va {placing === 'persona' ? 'la persona' : 'el autoelevador'}{view3d ? '' : ' (después miralo en 3D)'} · Esc termina</p>}
+        {placing && <p className="plan-stage__hint plan-stage__hint--place">Tocá el piso donde va {placing === 'persona' ? 'la persona' : placing === 'apilador' ? 'el apilador' : 'el autoelevador'}{view3d ? '' : ' (después miralo en 3D)'} · Esc termina</p>}
         {notice && <p className="plan-stage__notice" role="alert"><AlertTriangle size={15} aria-hidden /> {notice}</p>}
         {tool === 'brace' && <p className="plan-stage__hint plan-stage__hint--place">{braceNote ?? (bracePick ? 'Ahora tocá la otra punta: la columna de enfrente, una columna del edificio o la pared · Esc cancela' : 'Tocá una columna (los puntos marcados): de ahí sale el arriostre. Después tocá la otra punta')}</p>}
         {tool === 'text' && view3d && <p className="plan-stage__hint plan-stage__hint--place">Tocá el piso donde va el comentario: después escribís lo que dice en el panel "Editando" · Esc termina</p>}
