@@ -246,7 +246,8 @@ export function sanitizeLoadCard(c: unknown): LoadCardStyle | undefined {
 
 export type ProtectorType = 'angulo' | 'u' | 'poste' | 'bajo'
 export type GuardrailType = 'baranda' | 'arco'
-export type PaintColor = 'rojo' | 'naranja' | 'amarillo' | 'azul' | 'gris'
+/** Un color de pintura: uno de los de siempre o cualquier otro (#rrggbb). */
+export type PaintColor = 'rojo' | 'naranja' | 'amarillo' | 'azul' | 'gris' | `#${string}`
 /** Las columnas, además, pueden ir galvanizados (sin pintar). */
 export type UprightColor = PaintColor | 'galvanizado'
 

@@ -35,7 +35,7 @@ export const MATERIALS = {
 
 const paintCache = new Map<string, THREE.Material>()
 /** Tono de un color de pintura (o del galvanizado). */
-export const paintHex = (id: string): string => (id === 'galvanizado' ? GALVANIZED.hex : PAINT_COLORS.find((c) => c.id === id)?.hex ?? COLORS.red)
+export const paintHex = (id: string): string => (id === 'galvanizado' ? GALVANIZED.hex : id[0] === '#' ? id : PAINT_COLORS.find((c) => c.id === id)?.hex ?? COLORS.red)
 /** Material de una pieza pintada de ese color; 'galvanizado' y 'rojo' son los de siempre. */
 export function paintMaterial(id: string): THREE.Material {
   if (id === 'galvanizado') return MATERIALS.galvanized
@@ -43,6 +43,11 @@ export function paintMaterial(id: string): THREE.Material {
   let mat = paintCache.get(id)
   if (!mat) { mat = new THREE.MeshStandardMaterial({ color: paintHex(id), metalness: 0.15, roughness: 0.42 }); paintCache.set(id, mat) }
   return mat
+}
+/** ¿Se confunde con el amarillo de la pieza tocada? (vale para el amarillo de siempre y para uno parecido) */
+export const looksYellow = (id: string) => {
+  const a = new THREE.Color(paintHex(id)).getHSL({ h: 0, s: 0, l: 0 }), b = new THREE.Color(COLORS.yellow).getHSL({ h: 0, s: 0, l: 0 })
+  return a.s > 0.4 && Math.abs(a.h - b.h) < 0.06
 }
 /** Diagonales y travesaños del bastidor: galvanizados, o del color de la columna si va pintado. */
 export const braceMaterial = (uprightColor: string): THREE.Material => (uprightColor === 'galvanizado' ? MATERIALS.brace : paintMaterial(uprightColor))

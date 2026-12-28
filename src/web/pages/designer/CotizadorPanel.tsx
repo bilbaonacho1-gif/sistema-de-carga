@@ -12,10 +12,11 @@ import { PRODUCT_TYPES, type ProductGroup } from '../../../shared/catalog'
 import { materialsTotal } from '../../../shared/rack/bom'
 import { beamCapacityForSpan } from '../../../shared/rack/rules'
 import { colorName, DEFAULT_CONFIGURATION, DESIGN_RULES, GALVANIZED, OFFICIAL_REFERENCE, PAINT_COLORS, PALLET_TYPES } from '../../../shared/rack/technicalSpecs'
-import type { AccessoryConfig, ComponentCounts, ConnectorSpec, ConnectorsConfig, LevelAccessories, MaterialLine, RackStructure, RowEnd } from '../../../shared/rack/types'
+import type { AccessoryConfig, ComponentCounts, ConnectorSpec, ConnectorsConfig, LevelAccessories, MaterialLine, RackStructure, RowEnd, UprightColor } from '../../../shared/rack/types'
 import { clawTope, clawDouble, clawOf, DEFAULT_LOAD_CARD, sanitizeLoadCard, type LoadCardStyle } from '../../../shared/rack/types'
 import { deckName, levelBackMesh, levelDecking, levelSlats, slatPieceWidth, levelSupportCount, levelSupports, MAX_SLATS, MAX_SUPPORTS } from '../../../shared/rack/levelAccessories'
 
+import { Colors, SurfaceColor, type ColorOption } from '../../components/Colors'
 import { NumberStepper, Switch } from '../../components/fields'
 import { Badge, Button, Field, KeyValue, Segmented, Select } from '../../components/ui'
 import { fmt, plural } from '../../lib/format'
@@ -276,13 +277,14 @@ export function LoadStep({ s }: { s: RackStructure }) {
   )
 }
 
+const FABRICS: ColorOption[] = ROLL_COLORS.map(([hex, name]) => ({ id: hex, hex, name }))
 /** Colores a elegir para el cartel de peso (el primero es el de siempre de cada parte). */
 const CARD_COLORS = {
-  bg: [['#ffffff', 'Blanco'], ['#fff3b0', 'Amarillo claro'], ['#ffd166', 'Amarillo'], ['#d1fae5', 'Verde claro'], ['#dbeafe', 'Celeste'], ['#fde2e4', 'Rosa'], ['#1b1e22', 'Negro'], ['#be1e30', 'Rojo']],
-  band: [['#be1e30', 'Rojo'], ['#1b1e22', 'Negro'], ['#f59e0b', 'Naranja'], ['#16a34a', 'Verde'], ['#2563eb', 'Azul'], ['#ffffff', 'Blanco']],
-  ink: [['#0d0f11', 'Negro'], ['#be1e30', 'Rojo'], ['#2563eb', 'Azul'], ['#16a34a', 'Verde'], ['#ffffff', 'Blanco']],
-  text: [['#4b5563', 'Gris'], ['#0d0f11', 'Negro'], ['#be1e30', 'Rojo'], ['#2563eb', 'Azul'], ['#ffffff', 'Blanco']],
-} as const
+  bg: [{ id: '#ffffff', hex: '#ffffff', name: 'Blanco' }, { id: '#fff3b0', hex: '#fff3b0', name: 'Amarillo claro' }, { id: '#ffd166', hex: '#ffd166', name: 'Amarillo' }, { id: '#d1fae5', hex: '#d1fae5', name: 'Verde claro' }, { id: '#dbeafe', hex: '#dbeafe', name: 'Celeste' }, { id: '#fde2e4', hex: '#fde2e4', name: 'Rosa' }, { id: '#1b1e22', hex: '#1b1e22', name: 'Negro' }, { id: '#be1e30', hex: '#be1e30', name: 'Rojo' }],
+  band: [{ id: '#be1e30', hex: '#be1e30', name: 'Rojo' }, { id: '#1b1e22', hex: '#1b1e22', name: 'Negro' }, { id: '#f59e0b', hex: '#f59e0b', name: 'Naranja' }, { id: '#16a34a', hex: '#16a34a', name: 'Verde' }, { id: '#2563eb', hex: '#2563eb', name: 'Azul' }, { id: '#ffffff', hex: '#ffffff', name: 'Blanco' }],
+  ink: [{ id: '#0d0f11', hex: '#0d0f11', name: 'Negro' }, { id: '#be1e30', hex: '#be1e30', name: 'Rojo' }, { id: '#2563eb', hex: '#2563eb', name: 'Azul' }, { id: '#16a34a', hex: '#16a34a', name: 'Verde' }, { id: '#ffffff', hex: '#ffffff', name: 'Blanco' }],
+  text: [{ id: '#4b5563', hex: '#4b5563', name: 'Gris' }, { id: '#0d0f11', hex: '#0d0f11', name: 'Negro' }, { id: '#be1e30', hex: '#be1e30', name: 'Rojo' }, { id: '#2563eb', hex: '#2563eb', name: 'Azul' }, { id: '#ffffff', hex: '#ffffff', name: 'Blanco' }],
+} satisfies Record<string, ColorOption[]>
 
 /**
  * El cartel de peso pegado en la carga: qué dice arriba, de qué tamaño, de qué colores, en qué caras
@@ -294,21 +296,7 @@ export function LoadCardEditor() {
   const set = (patch: Partial<LoadCardStyle>) => updateAccessories({ loadCard: sanitizeLoadCard({ ...(config.accessories?.loadCard ?? {}), ...patch }) })
   const custom = !!config.accessories?.loadCard
   const faces = st.faces
-  const swatches = (k: 'bg' | 'band' | 'ink' | 'text', label: string) => (
-    <div className="field">
-      <span className="field__label">{label}</span>
-      <div className="swatches" role="radiogroup" aria-label={label}>
-        {CARD_COLORS[k].map(([hex, name]) => {
-          const on = st[k] === hex
-          return (
-            <button key={hex} type="button" role="radio" aria-checked={on} className={`swatch swatch--dot${on ? ' is-on' : ''}`} title={name} aria-label={name} onClick={() => set({ [k]: hex })}>
-              <i style={{ background: hex, borderColor: hex === '#ffffff' ? '#c8ccd2' : undefined }} aria-hidden />
-            </button>
-          )
-        })}
-      </div>
-    </div>
-  )
+  const colors = (k: keyof typeof CARD_COLORS, label: string) => <Colors label={label} colors={CARD_COLORS[k]} value={st[k]} onChange={(hex) => set({ [k]: hex })} />
   return (
     <AccGroup title="Cartel de peso" summary={custom ? 'a medida' : 'el de siempre'} defaultOpen={custom}>
       <p className="muted small">El cartel que va pegado en cada carga con el peso y el comentario. Se ve con «Pesos» y «Nombres» prendidos en el 3D.</p>
@@ -330,10 +318,10 @@ export function LoadCardEditor() {
             options={[{ value: 'b', label: 'Abajo' }, { value: 'm', label: 'Medio' }, { value: 't', label: 'Arriba' }]} />
         )}</Field>
       </div>
-      {swatches('bg', 'Color del cartel')}
-      {swatches('band', 'Franja del costado y unidad')}
-      {swatches('ink', 'Color del número')}
-      {swatches('text', 'Color del título y el comentario')}
+      {colors('bg', 'Color del cartel')}
+      {colors('band', 'Franja del costado y unidad')}
+      {colors('ink', 'Color del número')}
+      {colors('text', 'Color del título y el comentario')}
       <Switch label="Sin borde" checked={!!st.noBorder} onChange={(v) => set({ noBorder: v })} />
       {custom && <Button variant="ghost" onClick={() => updateAccessories({ loadCard: undefined })}>Volver al cartel de siempre</Button>}
     </AccGroup>
@@ -548,19 +536,7 @@ function LoadEditor({ s, plane, manual = false }: { s: RackStructure; plane: num
             options={[{ value: 'auto', label: 'Como entren más' }, { value: 'front', label: 'A lo ancho' }, { value: 'deep', label: 'A lo fondo' }]} />
         )}</Field>
       </div>
-      <div className="field">
-        <span className="field__label">Color de la tela</span>
-        <div className="swatches" role="radiogroup" aria-label="Color de la tela">
-          {ROLL_COLORS.map(([hex, name]) => {
-            const on = (load.rollColor ?? ROLL_COLORS[0][0]) === hex
-            return (
-              <button key={hex} type="button" role="radio" aria-checked={on} className={`swatch swatch--dot${on ? ' is-on' : ''}`} title={name} aria-label={name} onClick={() => set({ rollColor: hex === ROLL_COLORS[0][0] ? undefined : hex })}>
-                <i style={{ background: hex }} aria-hidden />
-              </button>
-            )
-          })}
-        </div>
-      </div>
+      <SurfaceColor label="Color de la tela" colors={FABRICS} value={load.rollColor} onChange={(rollColor) => set({ rollColor })} />
       <NumberStepper label="Alto máximo de la carga" meters value={load.maxHeight} min={200} max={3000} step={100} typedStep={10} onChange={(maxHeight) => set({ maxHeight })}
         hint={free ? `${plane === null ? 'Cada nivel del rack' : 'Este nivel'} deja ${metros(free)} libres${manual ? '' : ' arriba del pallet'}.` : undefined} />
       <LoadDiagram pallet={{ ...area, height: manual ? 0 : s.pallet.height }} stack={stack} boxH={unit} fitLayers={fitLayers} round />
@@ -953,9 +929,9 @@ export function AccessoriesStep({ s, counts, multiRow, closed }: { s: RackStruct
 
       <AccGroup title="Colores" summary={`vigas ${colorName(a.beamColor).toLowerCase()} · columnas ${colorName(a.uprightColor).toLowerCase()}`}
         defaultOpen={a.beamColor !== 'rojo' || a.uprightColor !== 'galvanizado' || a.protectorColor !== 'rojo'}>
-        <ColorSwatches label={lane ? 'Vigas, ménsulas y guías' : 'Vigas'} value={a.beamColor} options={PAINT_COLORS} onChange={(beamColor) => set({ beamColor })} />
-        <ColorSwatches label="Columnas" value={a.uprightColor} options={[GALVANIZED, ...PAINT_COLORS]} onChange={(uprightColor) => set({ uprightColor })} />
-        <ColorSwatches label="Protecciones" value={a.protectorColor} options={PAINT_COLORS} onChange={(protectorColor) => set({ protectorColor })} />
+        <RackColor label={lane ? 'Vigas, ménsulas y guías' : 'Vigas'} value={a.beamColor} options={PAINT_COLORS} onChange={(beamColor) => set({ beamColor })} />
+        <RackColor label="Columnas" value={a.uprightColor} options={[GALVANIZED, ...PAINT_COLORS]} onChange={(uprightColor) => set({ uprightColor })} />
+        <RackColor label="Protecciones" value={a.protectorColor} options={PAINT_COLORS} onChange={(protectorColor) => set({ protectorColor })} />
       </AccGroup>
       {c.spacers > 0 && <p className="note note--blue">Las filas espalda con espalda llevan {plural(c.spacers, 'distanciador', 'distanciadores')} (se suman solos).</p>}
     </div>
@@ -1202,20 +1178,9 @@ export function AccGroup({ title, summary, defaultOpen = false, children }: { ti
   )
 }
 
-/** Elegir un color: una fila de muestras redondas con su nombre. */
-function ColorSwatches<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { id: T; name: string; hex: string }[]; onChange(v: T): void }) {
-  return (
-    <div className="field">
-      <span className="field__label">{label}</span>
-      <div className="swatches" role="radiogroup" aria-label={label}>
-        {options.map((o) => (
-          <button key={o.id} type="button" role="radio" aria-checked={value === o.id} className={`swatch${value === o.id ? ' is-on' : ''}`} title={o.name} onClick={() => onChange(o.id)}>
-            <i style={{ background: o.hex }} aria-hidden /><span>{o.name}</span>
-          </button>
-        ))}
-      </div>
-    </div>
-  )
+/** Un color de pintura del rack: los de siempre se guardan por su nombre y uno cualquiera, como #rrggbb. */
+function RackColor<T extends UprightColor>({ label, value, options, onChange }: { label: string; value: T; options: { id: T; name: string; hex: string }[]; onChange(v: T): void }) {
+  return <Colors named label={label} colors={options} value={options.find((o) => o.id === value)?.hex ?? value} onChange={(hex) => onChange(options.find((o) => o.hex === hex)?.id ?? (hex as T))} />
 }
 
 /* ------------------------------ 6. Resumen ------------------------------ */

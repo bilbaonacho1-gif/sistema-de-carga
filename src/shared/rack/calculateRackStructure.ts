@@ -45,7 +45,8 @@ const fmt = (n: number) => n.toLocaleString('es-AR')
 const num = (v: unknown) => (typeof v === 'number' ? v : Number(v))
 const range = (v: unknown, r: { min: number; max: number }, fallback = r.min) => clamp(Math.round(num(v)) || fallback, r.min, r.max)
 
-const paint = <T extends string>(v: unknown, fallback: T): PaintColor | T => (PAINT_COLORS.some((c) => c.id === v) ? (v as PaintColor) : fallback)
+const paint = <T extends string>(v: unknown, fallback: T): PaintColor | T =>
+  (PAINT_COLORS.some((c) => c.id === v) ? (v as PaintColor) : typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? (v.toLowerCase() as PaintColor) : fallback)
 
 /** Lo propio de cada pallet, revisado: sólo pesos válidos y comentarios cortos. */
 function sanitizePalletLoads(v: unknown): RackConfiguration['palletLoads'] {

@@ -6,7 +6,7 @@ import type { PaintStyle } from '../../shared/plan/types'
 import { metros } from '../../shared/units'
 import { NumberStepper, Switch } from '../components/fields'
 import { Button, KeyValue, Segmented } from '../components/ui'
-import { Colors } from './PersonFields'
+import { Colors } from '../components/Colors'
 import { usePlan } from './planStore'
 
 export function PaintFields({ style: s, onChange }: { style: PaintStyle; onChange(patch: Partial<PaintStyle>): void }) {

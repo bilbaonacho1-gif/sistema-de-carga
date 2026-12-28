@@ -29,7 +29,7 @@ import { middleAt, tramosOf } from '../../shared/rack/triple'
 import { railReach } from '../../shared/rack/driveIn'
 import { ARM, armsGeometry, laneGuidesGeometry, railsGeometry, type Arm } from './geometry/driveIn'
 import { DEFAULT_LOAD_CARD } from '../../shared/rack/types'
-import { rollMaterial, boxMaterial, braceMaterial, loadCard, MATERIALS, m, paintHex, paintMaterial, perforatedMaterial, PICK_BLUE, STEEL_DECK, wireMeshMaterial } from './materials'
+import { rollMaterial, boxMaterial, braceMaterial, loadCard, looksYellow, MATERIALS, m, paintHex, paintMaterial, perforatedMaterial, PICK_BLUE, STEEL_DECK, wireMeshMaterial } from './materials'
 import { useThree, type ThreeEvent } from '@react-three/fiber'
 import { Html } from '@react-three/drei'
 import { metros } from '../../shared/units'
@@ -724,7 +724,7 @@ function BeamLevel({ structure, mod, plane }: { structure: RackStructure; mod: M
   const left = connectorGeometry(-1, upright, beam, paintHex(acc.beamColor), claw)
   const right = connectorGeometry(1, upright, beam, paintHex(acc.beamColor), claw)
   // la viga tocada se marca en amarillo (o en celeste si las vigas ya son amarillas)
-  const beamMat = picked ? (acc.beamColor === 'amarillo' ? PICK_BLUE : MATERIALS.yellow) : paintMaterial(acc.beamColor)
+  const beamMat = picked ? (looksYellow(acc.beamColor) ? PICK_BLUE : MATERIALS.yellow) : paintMaterial(acc.beamColor)
   // la viga va metida en el fondo de la columna, con la cara del pasillo al ras del frente de la columna
   // (detrás de la chapa de la garra, de 3): plano «Vigas sigma y garras», corte A-A
   const zFront = -bd / 2 - 0.003

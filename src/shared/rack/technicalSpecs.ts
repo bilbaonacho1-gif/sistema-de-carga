@@ -184,7 +184,8 @@ export const OBJECT_COLORS: { id: string; name: string; hex: string }[] = [
   { id: 'madera', name: 'Madera', hex: '#c9a273' }, { id: 'negro', name: 'Negro', hex: '#30353c' }, { id: 'blanco', name: 'Blanco', hex: '#f4f4f2' },
 ]
 export const GALVANIZED = { id: 'galvanizado' as const, name: 'Galvanizado', hex: '#c3c8cd' }
-export const colorName = (id: string) => (id === 'galvanizado' ? GALVANIZED.name : PAINT_COLORS.find((c) => c.id === id)?.name ?? id)
+/** Cómo se nombra un color de pintura; uno elegido de la paleta, por su código (es lo que se le pasa al pintor). */
+export const colorName = (id: string) => (id === 'galvanizado' ? GALVANIZED.name : id[0] === '#' ? `Color ${id}` : PAINT_COLORS.find((c) => c.id === id)?.name ?? id)
 
 /**
  * LISTA DE PRECIOS (vacía hasta que Sistemas de Carga cargue la suya).
