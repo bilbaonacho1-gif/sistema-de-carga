@@ -12,11 +12,26 @@ import { UPRIGHT_PROFILES } from '../rack/technicalSpecs'
 type Rect = { x: number; y: number; w: number; h: number }
 
 /** Medidas del módulo de este rack: las del depósito, o las propias si se cambiaron sus piezas. */
-export function rackDims(p: RackPlacement, size: RackModuleSize): { width: number; depth: number; upright: number } {
+export function rackDims(p: RackPlacement, size: RackModuleSize): { width: number; depth: number; upright: number; mid?: number } {
   const up = p.uprightId && p.uprightId !== 'auto' ? size.uprightWidths?.[p.uprightId] ?? UPRIGHT_PROFILES.find((u) => u.id === p.uprightId)?.faceWidth : undefined
   // las medidas de su módulo (A, B, C…); encima, las que se le cambiaron a este rack
   const t = size.types?.[p.type ?? ''] ?? (size.defaultType ? size.types?.[size.defaultType] : undefined)
-  return { width: p.beamLength ?? t?.width ?? size.width, depth: p.frameDepth ?? t?.depth ?? size.depth, upright: up ?? t?.upright ?? size.upright }
+  const mid = t ? t.mid : size.mid
+  return { width: p.beamLength ?? t?.width ?? size.width, depth: p.frameDepth ?? t?.depth ?? size.depth, upright: up ?? t?.upright ?? size.upright, ...(mid ? { mid } : {}) }
+}
+
+/**
+ * Las filas de un rack visto de arriba: a cuánto del borde empieza cada una (dos en un par) y de qué lado
+ * está su frente. `at(z)` lleva una medida desde el frente de la fila a una medida desde el borde del rack.
+ */
+export function rowBands(p: RackPlacement, size: RackModuleSize): { off: number; at(z: number): number }[] {
+  const D = rackDims(p, size).depth
+  // igual que en el 3D: a lo largo de X el frente de la fila queda abajo; a lo largo de Y, a la izquierda. En
+  // un par, cada fila mira para su lado
+  return (p.pair ? [0, D + size.backToBackGap] : [0]).map((off, i) => {
+    const frontFirst = p.pair ? i === 0 : p.orientation === 'y'
+    return { off, at: (z: number) => off + (frontFirst ? z : D - z) }
+  })
 }
 
 /** El módulo del proyecto con el que está armado un rack (el suyo, o el primero si no dice). */

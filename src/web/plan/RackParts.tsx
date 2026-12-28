@@ -6,6 +6,7 @@
  *  - una columna: su alto (nunca más bajo que las vigas que sostiene).
  * Más abajo, plegado, lo que vale para todo el rack (largo, perfiles, alturas, alto y fondo).
  */
+import { depthLimits } from '../../shared/rack/triple'
 import { AlertTriangle, Focus, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { placementStructure } from '../../shared/plan/depot'
@@ -248,13 +249,13 @@ export function RackParts({ r, rackLayer, config, project = config }: { r: RackP
     const f = row.frames.find((x) => x.key === mine.frame)
     if (f) {
       const k = mine.frame, ownH = r.frameHeights?.[k], op = r.frameParts?.[k]
-      const bases = (f.bases[0] ? 1 : 0) + (f.bases[1] ? 1 : 0)
+      const bases = (f.bases[0] ? 1 : 0) + (f.bases[1] ? 1 : 0) + (f.mid?.base ? 1 : 0)
       pickedCard = (
         <section className="rack-part is-picked" aria-label="Pórtico elegido">
           <h4>Pórtico {k + 1} de {r.modules + 1}</h4>
-          <p className="rack-part__sum">2 columnas ({f.columns[0] === f.columns[1] ? metros(f.columns[0]) : `${metros(f.columns[0])} y ${metros(f.columns[1])}`}) · {bases === 1 ? '1 base' : `${bases} bases`} · {f.diagonals + f.horizontals} riendas</p>
+          <p className="rack-part__sum">{f.mid ? 3 : 2} columnas ({f.columns[0] === f.columns[1] ? metros(f.columns[0]) : `${metros(f.columns[0])} y ${metros(f.columns[1])}`}) · {bases === 1 ? '1 base' : `${bases} bases`} · {(f.diagonals + f.horizontals) * (f.mid ? 2 : 1)} riendas{f.mid && ` · ${f.mid.stubs.length} micro tramos`}</p>
           <NumberStepper label="Alto de las dos columnas" meters value={ownH ?? height} min={L.height.min} max={L.height.max} step={100} typedStep={10}
-            onChange={(v) => { const fh = { ...r.frameHeights, [k]: v }; const one = { ...r.frameParts?.[k] }; delete one.frontHeight; delete one.backHeight; const fp = { ...r.frameParts }; if (Object.keys(one).length) fp[k] = one; else delete fp[k]; set({ frameHeights: fh, frameParts: Object.keys(fp).length ? fp : undefined }) }}
+            onChange={(v) => { const fh = { ...r.frameHeights, [k]: v }; const one = { ...r.frameParts?.[k] }; delete one.frontHeight; delete one.backHeight; delete one.midHeight; const fp = { ...r.frameParts }; if (Object.keys(one).length) fp[k] = one; else delete fp[k]; set({ frameHeights: fh, frameParts: Object.keys(fp).length ? fp : undefined }) }}
             hint={ownH ? 'Propio · no puede quedar más bajo que las vigas que sostiene' : `Como el resto (${metros(height)})`} />
           {/* una columna más alta que la otra (por ejemplo, donde va un arriostre superior) */}
           <div className="plan-xy">
@@ -346,7 +347,7 @@ export function RackParts({ r, rackLayer, config, project = config }: { r: RackP
           <NumberStepper label="Alto de las columnas" meters value={height} min={L.height.min} max={L.height.max} step={500} typedStep={10}
             onChange={(v) => set({ height: v === config.height ? undefined : v })}
             hint={r.height === undefined ? `Como el resto (${metros(config.height)})` : `Propio · el resto tiene ${metros(config.height)}`} />
-          <NumberStepper label="Fondo del pórtico" meters value={depth} min={L.depth.min} max={L.depth.max} step={50} typedStep={10}
+          <NumberStepper label={config.triple ? 'Fondo total del pórtico (triple)' : 'Fondo del pórtico'} meters value={depth} min={depthLimits(config.triple).min} max={depthLimits(config.triple).max} step={50} typedStep={10}
             onChange={(v) => set({ frameDepth: v === config.depth ? undefined : v })}
             hint={r.frameDepth === undefined ? `Como el resto (${metros(config.depth)})` : `Propio · el resto tiene ${metros(config.depth)}`} />
           <Field label="Perfil de la columna" hint={profileHint(r.uprightId, s.upright.name)}>{(id) => (

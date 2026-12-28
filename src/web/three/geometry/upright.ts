@@ -16,7 +16,7 @@ import { VISUAL } from '../../../shared/rack/technicalSpecs'
 import type { UprightProfile } from '../../../shared/rack/types'
 import { m } from '../materials'
 import { customUprightGeometry } from './custom'
-import { cached, merge } from './utils'
+import { cached, hexNut, merge } from './utils'
 
 const H = VISUAL.holes
 
@@ -126,6 +126,40 @@ export function uprightGeometry(profile: UprightProfile, heightMm: number): THRE
     const Hm = m(heightMm), t = m(profile.thickness), rows = holeRows(heightMm)
     return merge(columnSection(profile).map((s) => plateGeometry(s, Hm, t, rows)))
   }, 8)
+}
+
+const stubStore = new Map<string, THREE.BufferGeometry>()
+/**
+ * Los micro tramos de columna de un pórtico triple (ver shared/rack/triple): pedazos cortos de la misma
+ * columna, todos en una sola pieza. Sus ranuras coinciden con las de la columna del medio (la primera, a
+ * 46 de su borde de abajo). `detailed` = con sus agujeros; si no, chapas lisas (con muchos racks).
+ */
+export function stubsGeometry(profile: UprightProfile, stubs: { from: number; to: number }[], detailed: boolean): THREE.BufferGeometry {
+  return cached(stubStore, `micro-${detailed ? 'd' : 'l'}-${keyOf(profile, 0)}-${stubs.map((s) => `${s.from}:${s.to}`).join(',')}`, () => {
+    const parts: THREE.BufferGeometry[] = []
+    for (const st of stubs) {
+      const len = st.to - st.from, rows: number[] = []
+      if (detailed) for (let y = H.startAt - H.pitch; y <= len - H.endMargin; y += H.pitch) rows.push(m(y))
+      const piece = profile.shape ? [customUprightGeometry(profile.shape, len).clone()] : columnSection(profile).map((s) => plateGeometry(s, m(len), m(profile.thickness), rows))
+      for (const g of piece) { g.translate(0, m(st.from), 0); parts.push(g) }
+    }
+    if (!parts.length) parts.push(new THREE.BoxGeometry(0.001, 0.001, 0.001).translate(0, -1, 0))
+    return merge(parts)
+  })
+}
+
+/** Los bulones que toman cada micro tramo a la columna del medio, frente contra frente: en las ranuras, de a cuatro. */
+export function stubBoltsGeometry(profile: UprightProfile, stubs: { from: number; to: number }[]): THREE.BufferGeometry {
+  return cached(stubStore, `micro-bulones-${keyOf(profile, 0)}-${stubs.map((s) => `${s.from}:${s.to}`).join(',')}`, () => {
+    const parts: THREE.BufferGeometry[] = [], x = profile.faceWidth / 2 - H.frontColumnFromEdge, t = profile.thickness
+    for (const st of stubs) for (const y of [st.from + H.startAt - H.pitch, st.to - H.endMargin]) for (const sx of [-1, 1]) {
+      const rod = new THREE.CylinderGeometry(m(4.5), m(4.5), m(2 * t + 14), 8)
+      rod.rotateX(Math.PI / 2); rod.translate(m(sx * x), m(y), 0); parts.push(rod)
+      for (const k of [-1, 1]) { const nut = hexNut([0, 0, 0], m(8), m(6)); nut.rotateX(Math.PI / 2); nut.translate(m(sx * x), m(y), m(k * (t + 3))); parts.push(nut) }
+    }
+    if (!parts.length) parts.push(new THREE.BoxGeometry(0.001, 0.001, 0.001).translate(0, -1, 0))
+    return merge(parts)
+  })
 }
 
 /* ------------------------------ Columna liviana ------------------------------ */

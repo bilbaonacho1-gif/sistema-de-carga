@@ -23,7 +23,8 @@ import { endTieGeometry, guardrailGeometry, spacerGeometry, wallTieGeometry } fr
 import { backToBackGapOf, spacerSpec, wallTieSpec } from '../../shared/rack/connectors'
 import { BRACE, braceLayout, braceRow } from '../../shared/rack/bracingPlan'
 import { detailedBaseGeometry, detailedUprightGeometry, useDetailedParts } from './geometry/detailed'
-import { lightUprightGeometry, slotTexture, uprightGeometry } from './geometry/upright'
+import { lightUprightGeometry, slotTexture, stubBoltsGeometry, stubsGeometry, uprightGeometry } from './geometry/upright'
+import { baysOf, middleAt } from '../../shared/rack/triple'
 import { DEFAULT_LOAD_CARD } from '../../shared/rack/types'
 import { rollMaterial, boxMaterial, braceMaterial, loadCard, MATERIALS, m, paintHex, paintMaterial, perforatedMaterial, PICK_BLUE, STEEL_DECK, wireMeshMaterial } from './materials'
 import { useThree, type ThreeEvent } from '@react-three/fiber'
@@ -157,11 +158,16 @@ function Frame({ frame, row, structure, isNew, delay }: {
   // en el módulo, la columna y la base modeladas con detalle (cuando terminan de bajar)
   const det = useDetailedParts(upright, !light)
   const colGeo = (h: number) => (det ? detailedUprightGeometry(det, upright, h) : uprightGeometry(upright, h))
-  const upGeo = light ? null : colGeo(frame.columns[0])
-  const upGeoBack = light ? null : frame.columns[1] === frame.columns[0] ? upGeo : colGeo(frame.columns[1])
   // las riendas: en el módulo, con los dobleces redondeados y sus bulones; con muchos racks, livianas
-  const braceGeo = light ? bracingGeometry(upright, frame.height, config.depth, frame.diagonals, frame.horizontals, frame.braceNodes) : riendasGeometry(upright, frame.height, config.depth, frame.diagonals, frame.horizontals, true, frame.braceNodes)
-  const boltGeo = light ? null : riendasBoltsGeometry(upright, frame.height, config.depth, frame.diagonals, frame.horizontals, frame.braceNodes)
+  // (un pórtico triple son dos tramos, uno atrás del otro, cada uno con las suyas)
+  const bays = baysOf(config).map((depth, i) => ({
+    z: i === 0 ? 0 : -m(middleAt(config)),
+    braces: light ? bracingGeometry(upright, frame.height, depth, frame.diagonals, frame.horizontals, frame.braceNodes) : riendasGeometry(upright, frame.height, depth, frame.diagonals, frame.horizontals, true, frame.braceNodes),
+    bolts: light ? null : riendasBoltsGeometry(upright, frame.height, depth, frame.diagonals, frame.horizontals, frame.braceNodes),
+  }))
+  // la columna del medio: mira al frente (como la de adelante) o para atrás (como la de atrás)
+  const mid = frame.mid && { ...frame.mid, z: -m(middleAt(config)), turn: config.triple?.middle === 'back' ? Math.PI : 0 }
+  const columns: [number, number, number][] = [[frame.columns[0], 0, 0], ...(mid ? [[mid.height, mid.z, mid.turn] as [number, number, number]] : []), [frame.columns[1], -D, Math.PI]]
   const plateGeo = det ? detailedBaseGeometry(det, upright) : basePlateGeometry(upright)
   const last = row.frames.length - 1
   const isEnd = frame.index === 0 || frame.index === last
@@ -208,10 +214,8 @@ function Frame({ frame, row, structure, isNew, delay }: {
 
   return (
     <Animated position={[m(frame.x), 0, 0]} appear={isNew ? 'grow-y' : 'none'} delay={delay} duration={0.6}>
-      {upGeo && upGeoBack ? <>
-        <mesh geometry={upGeo} material={upMat} castShadow {...pickUp} />
-        <mesh geometry={upGeoBack} material={upMat} position={[0, 0, -D]} rotation-y={Math.PI} castShadow {...pickUp} />
-      </> : ([[frame.columns[0], 0, 0], [frame.columns[1], -D, Math.PI]] as const).map(([h, z, turn], i) => {
+      {columns.map(([h, z, turn], i) => {
+        if (!light) return <mesh key={i} geometry={colGeo(h)} material={upMat} position={[0, 0, z]} rotation-y={turn} castShadow {...pickUp} />
         const g = lightUprightGeometry(upright, h)
         return (
           <group key={i} position={[0, 0, z]} rotation-y={turn}>
@@ -220,12 +224,24 @@ function Frame({ frame, row, structure, isNew, delay }: {
           </group>
         )
       })}
-      <mesh geometry={braceGeo} material={brMat} castShadow {...pickUp} />
-      {boltGeo && <mesh geometry={boltGeo} material={MATERIALS.galvanized} />}
+      {bays.map((b, i) => (
+        <group key={`t${i}`} position-z={b.z}>
+          <mesh geometry={b.braces} material={brMat} castShadow {...pickUp} />
+          {b.bolts && <mesh geometry={b.bolts} material={MATERIALS.galvanized} />}
+        </group>
+      ))}
+      {/* pórtico triple: los micro tramos, frente contra frente con la columna del medio (miran para el otro lado) */}
+      {mid && mid.stubs.length > 0 && (
+        <group position={[0, 0, mid.z]} rotation-y={mid.turn + Math.PI}>
+          <mesh geometry={stubsGeometry(upright, mid.stubs, !light)} material={upMat} castShadow {...pickUp} />
+          {!light && <mesh geometry={stubBoltsGeometry(upright, mid.stubs)} material={MATERIALS.galvanized} />}
+        </group>
+      )}
       {braceNodes && <BraceHandles nodes={braceNodes} height={frame.height} faceWidth={upright.faceWidth} frameKey={frame.key} />}
       {/* las bases del pórtico: una por columna (alguna puede faltar) */}
       {frame.bases[0] && <mesh geometry={plateGeo} material={MATERIALS.painted} />}
       {frame.bases[1] && <mesh geometry={plateGeo} material={MATERIALS.painted} position={[0, 0, -D]} rotation-y={Math.PI} />}
+      {mid?.base && <mesh geometry={plateGeo} material={MATERIALS.painted} position={[0, 0, mid.z]} rotation-y={mid.turn} />}
       {hasProtector && <mesh geometry={protectorGeometry(upright, acc.protectorType, paintHex(acc.protectorColor))} material={MATERIALS.painted} castShadow />}
       {/* conectores entre racks (plano «Conector entre racks»): C de 110 abulonada a las dos columnas */}
       {pairedBehind && wallCtx?.spacers !== false && [...spacer.heights.map((h) => m(h)), ...(acc.topTies && !spacer.manual ? [tieY - m(spacer.width) / 2] : [])].map((y) => (
@@ -314,7 +330,7 @@ function Module({ mod, structure: whole, pallets, slots, isNew, delay, prevLevel
               // tablillas de chapa (selectivo o ranurada): de su medida, de viga a viga, las que entran a lo ancho o las elegidas
               const kind = levelDecking(acc, plane)
               if (kind === 'tablilla' || kind === 'ranurada') {
-                const wMm = slatPieceWidth(acc, kind), count = levelPieces(acc, plane, mod.width, mod.palletsPerModule)
+                const wMm = slatPieceWidth(acc, kind), count = levelPieces(acc, plane, mod.width, mod.palletsAcross)
                 const geo = slatGeometry(kind, wMm, (Dz * 1000), !lightDeck)
                 // pegadas entre sí (encastran una con otra): reparten el ancho de la viga, sin huecos
                 const pitch = W / count, sx = Math.max(0.5, (pitch - (lightDeck && kind === 'ranurada' ? 0.002 : 0.0005)) / m(wMm))
@@ -335,7 +351,8 @@ function Module({ mod, structure: whole, pallets, slots, isNew, delay, prevLevel
               // los que se eligieron para el nivel (donde se los ubicó, o repartidos); si no, dos por pallet
               const n = levelSupportCount(acc, plane)
               const xs = n > 0 ? supportPositions(acc, plane, n).map((f) => f * W)
-                : slots.filter((p) => p.level === lv.index).flatMap((p) => [-1, 1].map((k) => m(p.x - mod.xStart) + k * m(pallet.front) / 3))
+                // (con pórtico triple son los mismos para los dos pallets del fondo: pasan de punta a punta)
+                : slots.filter((p) => p.level === lv.index && p.slot < mod.palletsAcross).flatMap((p) => [-1, 1].map((k) => m(p.x - mod.xStart) + k * m(pallet.front) / 3))
               return <Supports xs={xs} W={W} D={D} plane={plane} kind={mod.own?.kind} />
             })()}
           </Animated>
@@ -389,7 +406,7 @@ function Module({ mod, structure: whole, pallets, slots, isNew, delay, prevLevel
         const pb = lv.hasBeam ? mod.levels.filter((l) => l.hasBeam)[plane]?.beam ?? mod.beam : mod.beam
         const deckLift = lv.hasBeam && levelDecking(acc, plane) !== 'none' ? Math.max(0, m(deckThickness(levelDecking(acc, plane)) - slatDrop(pb))) : 0
         return (
-          <Animated key={p.id} position={[m(p.x - mod.xStart), m(p.elevation) + deckLift, -D / 2]} appear="drop" delay={d} duration={0.45}>
+          <Animated key={p.id} position={[m(p.x - mod.xStart), m(p.elevation) + deckLift, -m(p.depthAt)]} appear="drop" delay={d} duration={0.45}>
             <PalletLoad structure={structure} loadHeight={lv.loadHeight} plane={lv.hasBeam ? plane : -1} slot={p.slot} shelf={lv.manual ? { width: mod.width } : undefined}
               free={lv.clearHeight - pallet.height - deckLift * 1000} />
           </Animated>
@@ -638,6 +655,19 @@ function BeamLevel({ structure, mod, plane }: { structure: RackStructure; mod: M
   // (detrás de la chapa de la garra, de 3): plano «Vigas sigma y garras», corte A-A
   const zFront = -bd / 2 - 0.003
   const zBack = -D + bd / 2 + 0.003
+  // pórtico triple: la viga del medio, enganchada a la columna del medio (del lado para donde mira esa columna).
+  // Si las de los costados son Z, va más abajo: el piso pasa por arriba de ella y termina metido en las Z
+  const midBeam = mod.midBeam
+  const mid = midBeam && (() => {
+    const back = config.triple?.middle === 'back'
+    const own = midBeam.kind && !midBeam.shape
+    return {
+      z: -m(middleAt(config)), back, turn: back ? Math.PI : 0,
+      y: -m(slatDrop(beam)), bh: m(midBeam.height), bd: m(midBeam.depth),
+      geo: own ? kindBeamGeometry(midBeam, back) : beamGeometry(midBeam),
+      left: connectorGeometry(-1, upright, midBeam, paintHex(acc.beamColor), claw), right: connectorGeometry(1, upright, midBeam, paintHex(acc.beamColor), claw),
+    }
+  })()
 
   // mientras se arrastra: a qué altura está quedando y cuánto queda libre arriba y abajo
   const tip = (() => {
@@ -668,6 +698,13 @@ function BeamLevel({ structure, mod, plane }: { structure: RackStructure; mod: M
       {/* atrás: la pieza del lado opuesto girada 180° */}
       <mesh geometry={right} material={MATERIALS.painted} position={[0, 0, -D]} rotation-y={Math.PI} />
       <mesh geometry={left} material={MATERIALS.painted} position={[W, 0, -D]} rotation-y={Math.PI} />
+      {mid && (
+        <group position={[0, mid.y, mid.z]}>
+          <mesh geometry={mid.geo} material={beamMat} position={[W / 2, -mid.bh / 2, (mid.bd / 2 + 0.003) * (mid.back ? 1 : -1)]} scale={[W - 0.01, 1, 1]} castShadow onClick={pick} {...dragHandlers} />
+          <mesh geometry={mid.back ? mid.right : mid.left} material={MATERIALS.painted} rotation-y={mid.turn} />
+          <mesh geometry={mid.back ? mid.left : mid.right} material={MATERIALS.painted} position={[W, 0, 0]} rotation-y={mid.turn} />
+        </group>
+      )}
     </group>
   )
 }

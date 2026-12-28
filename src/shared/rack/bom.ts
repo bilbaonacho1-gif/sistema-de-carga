@@ -8,6 +8,7 @@ import type { MaterialLine, RackStructure } from './types'
 import { clawTope, clawDouble } from './types'
 import { metros } from '../units'
 import { BRACE, braceLayout, diagonalLength, diagonalLengthFor, horizontalLength } from './bracingPlan'
+import { baysOf } from './triple'
 import { backToBackGapOf, spacerSpec, wallTieSpec } from './connectors'
 
 const fmt = (n: number) => n.toLocaleString('es-AR')
@@ -19,22 +20,34 @@ export function buildMaterials(s: RackStructure): MaterialLine[] {
   }
   const { config, upright, counts, accessories: acc } = s
 
+  // el fondo de cada tramo del pórtico (dos, si es triple): de eso sale el largo de las riendas
+  const bays = baysOf(config)
   // pórticos, por sus piezas: columnas (por altura), bases y riendas
   const paint = acc.uprightColor === 'galvanizado' ? 'galvanizada' : `pintada ${colorName(acc.uprightColor).toLowerCase()}`
   const columns = new Map<number, number>()
-  for (const f of s.frames) for (const h of f.columns) columns.set(h, (columns.get(h) ?? 0) + 1)
+  for (const f of s.frames) for (const h of [...f.columns, ...(f.mid ? [f.mid.height] : [])]) columns.set(h, (columns.get(h) ?? 0) + 1)
   for (const [height, qty] of [...columns].sort((a, b) => a[0] - b[0]))
-    add({ code: `COL-${upright.id}-${height}`, group: 'Estructura', qty, name: `Columna de pórtico · ${metros(height)}`, detail: `${upright.name}, ${paint} · para pórticos de ${metros(config.depth)} de fondo` })
+    add({ code: `COL-${upright.id}-${height}`, group: 'Estructura', qty, name: `Columna de pórtico · ${metros(height)}`, detail: `${upright.name}, ${paint} · para pórticos ${config.triple ? `triples de ${metros(config.depth)} de fondo (${bays.map(metros).join(' + ')})` : `de ${metros(config.depth)} de fondo`}` })
   add({ code: `BASE-${upright.id}`, group: 'Estructura', qty: counts.basePlates, name: 'Base de columna', detail: 'Placa base para abulonar al piso' })
   // largos de corte del plano «Riendas de pórticos» (con 1000 de fondo: 1043 + 30 la diagonal y 902 + 30 la horizontal)
-  // las diagonales, por su paso (el de 525 del plano, o el que quedó donde se ubicaron a mano las riendas)
+  // las diagonales, por su paso (el de 525 del plano, o el que quedó donde se ubicaron a mano las riendas);
+  // con pórtico triple, cada tramo tiene las suyas (si los dos miden lo mismo, van juntas)
   const rises = new Map<number, number>()
   for (const f of s.frames) for (const d of braceLayout(f.height, f.diagonals, f.horizontals, f.braceNodes).diagonals) rises.set(d.to - d.from, (rises.get(d.to - d.from) ?? 0) + 1)
-  const counted = [...rises.values()].reduce((n, q) => n + q, 0)
-  if (counted !== counts.diagonals) rises.set(BRACE.pitch, (rises.get(BRACE.pitch) ?? 0) + counts.diagonals - counted)
-  for (const [rise, qty] of [...rises].sort((a, b) => a[0] - b[0]))
-    add({ code: rise === BRACE.pitch ? `RIENDA-D-${config.depth}` : `RIENDA-D-${config.depth}-${rise}`, group: 'Estructura', qty, name: `Rienda diagonal de ${rise === BRACE.pitch ? diagonalLength(config.depth) : diagonalLengthFor(config.depth, rise)} mm`, detail: `Para pórtico de ${metros(config.depth)} de fondo · paso de ${rise}` })
-  add({ code: `RIENDA-H-${config.depth}`, group: 'Estructura', qty: counts.horizontals, name: `Rienda horizontal de ${horizontalLength(config.depth)} mm`, detail: `Para pórtico de ${metros(config.depth)} de fondo` })
+  const counted = [...rises.values()].reduce((n, q) => n + q, 0), perBay = counts.diagonals / bays.length
+  if (counted !== perBay) rises.set(BRACE.pitch, (rises.get(BRACE.pitch) ?? 0) + perBay - counted)
+  for (const depth of new Set(bays)) {
+    const times = bays.filter((x) => x === depth).length
+    const where = config.triple ? `Para tramo de ${metros(depth)} de un pórtico triple` : `Para pórtico de ${metros(depth)} de fondo`
+    for (const [rise, qty] of [...rises].sort((x, y) => x[0] - y[0]))
+      add({ code: rise === BRACE.pitch ? `RIENDA-D-${depth}` : `RIENDA-D-${depth}-${rise}`, group: 'Estructura', qty: qty * times, name: `Rienda diagonal de ${rise === BRACE.pitch ? diagonalLength(depth) : diagonalLengthFor(depth, rise)} mm`, detail: `${where} · paso de ${rise}` })
+    add({ code: `RIENDA-H-${depth}`, group: 'Estructura', qty: (counts.horizontals / bays.length) * times, name: `Rienda horizontal de ${horizontalLength(depth)} mm`, detail: where })
+  }
+  // pórtico triple: los micro tramos de columna donde se agarran las riendas del lado cerrado de la columna del medio
+  const stubs = new Map<number, number>()
+  for (const f of s.frames) for (const x of f.mid?.stubs ?? []) stubs.set(x.to - x.from, (stubs.get(x.to - x.from) ?? 0) + 1)
+  for (const [length, qty] of [...stubs].sort((x, y) => x[0] - y[0]))
+    add({ code: `MICRO-${upright.id}-${length}`, group: 'Estructura', qty, name: `Micro tramo de columna de ${length} mm`, detail: `${upright.name} · suplemento de pórtico triple: va abulonado frente contra frente a la columna del medio, donde llega cada rienda` })
 
   // vigas: por perfil y largo
   const beams = new Map<string, { qty: number; name: string; length: number; id: string; tope?: boolean }>()
@@ -46,10 +59,13 @@ export function buildMaterials(s: RackStructure): MaterialLine[] {
       // con garra tope es otra pieza
       const tope = clawTope(lv.claw), dbl = clawDouble(lv.claw)
       const sfx = `${tope ? '-T' : ''}${dbl ? '-D' : ''}`
-      const key = `${b.id}-${mod.width}${sfx}`
-      const prev = beams.get(key) ?? { qty: 0, name: `${b.name}${tope ? ' · garra tope' : ''}${dbl ? ' · garra doble' : ''}`, length: mod.width, id: `${b.id}${sfx}`, tope }
-      prev.qty += DESIGN_RULES.beamsPerLevel
-      beams.set(key, prev)
+      // el par de los costados y, con pórtico triple, la del medio (que suele ser más grande)
+      for (const [p, qty] of [[b, DESIGN_RULES.beamsPerLevel], ...(mod.midBeam ? [[mod.midBeam, 1]] : [])] as [typeof b, number][]) {
+        const key = `${p.id}-${mod.width}${sfx}`
+        const prev = beams.get(key) ?? { qty: 0, name: `${p.name}${tope ? ' · garra tope' : ''}${dbl ? ' · garra doble' : ''}`, length: mod.width, id: `${p.id}${sfx}`, tope }
+        prev.qty += qty
+        beams.set(key, prev)
+      }
     }
   for (const b of [...beams.values()].sort((a, c) => a.length - c.length))
     add({ code: `VIGA-${b.id}-${b.length}`, group: 'Estructura', qty: b.qty, name: b.tope ? `${b.name.replace(' · garra tope', '')} · ${metros(b.length)} · garra tope` : `${b.name} · ${metros(b.length)}`, detail: `Pintada ${colorName(acc.beamColor).toLowerCase()}, con ${b.tope ? 'garras tope' : 'garras normales'} soldadas en ambos extremos` })
@@ -100,7 +116,7 @@ export function buildMaterials(s: RackStructure): MaterialLine[] {
   add({ code: 'PISO-CHAPA', group: 'Accesorios', qty: counts.deckSteel, name: 'Piso de chapa para nivel', detail: deckDetail })
   // tablillas de chapa (planos «Tablillas picking» y «Tablilla ranurada pasarelas»): de viga a viga, de la profundidad del rack
   const perLevel = (w: number) => Math.max(1, Math.floor(config.width / w))
-  const slatDetail = (w: number) => `Largo ${metros(config.depth)} (de viga a viga) · ${bySlats ? 'las elegidas para cada nivel' : `${perLevel(w)} por nivel en un módulo de ${metros(config.width)}`}`
+  const slatDetail = (w: number) => `Largo ${metros(config.depth)} (${config.triple ? 'de punta a punta, sobre las tres vigas' : 'de viga a viga'}) · ${bySlats ? 'las elegidas para cada nivel' : `${perLevel(w)} por nivel en un módulo de ${metros(config.width)}`}`
   add({ code: 'TABLILLA-150', group: 'Accesorios', qty: counts.deckSlat150, name: 'Tablilla de selectivo 150 × 30 (chapa)', detail: slatDetail(150) })
   add({ code: 'TABLILLA-200', group: 'Accesorios', qty: counts.deckSlat200, name: 'Tablilla de selectivo 200 × 30 (chapa)', detail: slatDetail(200) })
   add({ code: 'TABLILLA-RAN', group: 'Accesorios', qty: counts.deckSlatRan, name: 'Tablilla ranurada 205 × 50 (pasarela)', detail: `${slatDetail(205)} · ranuras de 25 × 175 cada 50 mm` })

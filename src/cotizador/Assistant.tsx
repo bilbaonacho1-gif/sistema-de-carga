@@ -6,6 +6,7 @@
 import { wholeDepotArea } from '../shared/plan/edit'
 import { LifeBuoy, Send, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { toSimple, toTriple, withDepth } from '../shared/rack/triple'
 import { applyShapes, describeOrder, FAQS, findFaq, intentOf, parseOrder, plain, suggestions, withBeams, type Order, type SuggestionAction } from '../shared/assistant'
 import { planChecks } from '../shared/plan/checks'
 import { buildDepot, moduleSize } from '../shared/plan/depot'
@@ -117,7 +118,8 @@ function applyOrder(o: Order, text = ''): string {
 
   // con un rack elegido en el plano, las medidas son para ese rack (salvo que diga "todos")
   const sel = o.depot ? [] : selectedRackIds(usePlan.getState().selection)
-  const one = sel.length > 0 && hasRackChange(o) && !/\btodos\b|todo el deposito|modulo inicial|en general/.test(plain(text))
+  if (sel.length && o.triple !== undefined) notes.push('El pórtico simple o triple es del módulo: lo cambié para todos los racks de ese módulo.')
+  const one = sel.length > 0 && o.triple === undefined && hasRackChange(o) && !/\btodos\b|todo el deposito|modulo inicial|en general/.test(plain(text))
   if (one) {
     const { depot, config } = now()
     const size = moduleSize(config).size
@@ -134,9 +136,13 @@ function applyOrder(o: Order, text = ''): string {
     }))
   } else {
     if (o.modules) notes.push('Para cambiar la cantidad de módulos, primero tocá el rack en el plano y volvé a pedírmelo.')
+    // pórtico simple o triple, y el fondo (el total): en ese orden, para que los tramos salgan bien
+    const change = o.triple !== undefined && o.triple !== !!d.config.triple
+    const kind = { depth: d.config.depth, triple: d.config.triple, ...(change ? (o.triple ? toTriple(d.config) : toSimple(d.config)) : {}) }
+    const frame: Partial<RackConfiguration> = { ...(change ? kind : {}), ...(o.depth ? withDepth(kind, o.depth) : {}) }
     const rack: Partial<RackConfiguration> = {
       ...(o.height ? { height: o.height, beamElevations: undefined } : {}), ...(o.levels ? { levels: o.levels, beamElevations: undefined } : {}),
-      ...(o.width ? { width: o.width } : {}), ...(o.depth ? { depth: o.depth } : {}),
+      ...(o.width ? { width: o.width } : {}), ...frame,
       // un tipo de viga para todo el rack: se van las que se eligieron nivel por nivel
       ...(o.beamId ? { beamId: o.beamId, levelBeamIds: undefined } : {}),
     }

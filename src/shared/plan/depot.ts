@@ -2,6 +2,7 @@
  * EL DEPÓSITO COMPLETO: cada rack ubicado se arma con el mismo motor del cotizador
  * (calculateRackStructure) y se suman posiciones, capacidad y la lista de materiales.
  */
+import { middleAt, withDepth } from '../rack/triple'
 import { activeModuleId, configFor, defaultModuleId, moduleList, specOf } from '../rack/modules'
 import { calculateRackStructure, sanitizeConfiguration } from '../rack/calculateRackStructure'
 import { backToBackGapOf } from '../rack/connectors'
@@ -76,15 +77,15 @@ export function moduleSize(config: RackConfiguration): { size: RackModuleSize; s
   const list = moduleList(config)
   const types = list.length > 1 || config.moduleTypes?.length ? Object.fromEntries(list.map((m) => {
     // cada módulo con su pallet: cuántos entran y de qué medida (para dibujarlos en el plano)
-    const of = (cc: RackConfiguration, s: RackStructure) => ({ width: cc.width, depth: cc.depth, upright: s.upright.faceWidth, name: m.name, pallets: cc.loadKind === 'manual' ? 0 : s.palletsPerModule, palletFront: s.pallet.front, palletDeep: s.pallet.deep, slats: slatsOf(s) })
+    const of = (cc: RackConfiguration, s: RackStructure) => ({ width: cc.width, depth: cc.depth, ...(cc.triple ? { mid: middleAt(cc) / cc.depth } : {}), upright: s.upright.faceWidth, name: m.name, pallets: cc.loadKind === 'manual' ? 0 : s.palletsAcross, palletFront: s.pallet.front, palletDeep: s.pallet.deep, slats: slatsOf(s) })
     if (m.id === activeModuleId(config)) return [m.id, of(c, sample)]
     const mc = sanitizeConfiguration({ ...configFor(config, m.id), sections: [], layout: c.layout })
     return [m.id, of(mc, calculateRackStructure({ ...mc, positions: 1 }))]
   })) : undefined
-  return { sample, size: { width: c.width, depth: c.depth, upright: sample.upright.faceWidth, backToBackGap: backToBackGapOf(c.accessories),
+  return { sample, size: { width: c.width, depth: c.depth, ...(c.triple ? { mid: middleAt(c) / c.depth } : {}), upright: sample.upright.faceWidth, backToBackGap: backToBackGapOf(c.accessories),
     uprightWidths: Object.fromEntries(profilesOf(c).uprights.map((u) => [u.id, u.faceWidth])),
     ...(types ? { types, defaultType: defaultModuleId(config) } : {}),
-    pallets: c.loadKind === 'manual' ? 0 : sample.palletsPerModule, palletFront: sample.pallet.front, palletDeep: sample.pallet.deep, slats: slatsOf(sample) } }
+    pallets: c.loadKind === 'manual' ? 0 : sample.palletsAcross, palletFront: sample.pallet.front, palletDeep: sample.pallet.deep, slats: slatsOf(sample) } }
 }
 
 /** Las tablillas del piso de arriba de un módulo (lo que se ve en el plano, mirando de arriba). */
@@ -138,7 +139,8 @@ export function placementStructure(all: RackConfiguration, p: RackPlacement): Ra
   const c = sanitizeConfiguration({
     ...config, height: p.height ?? config.height, levels: p.levels ?? config.levels,
     // piezas propias: largo de viga, fondo del pórtico, altura de cada viga y perfiles
-    width: p.beamLength ?? config.width, depth: p.frameDepth ?? config.depth,
+    // (con pórtico triple, la columna del medio queda en la misma proporción)
+    width: p.beamLength ?? config.width, ...withDepth(config, p.frameDepth ?? config.depth),
     beamElevations: p.beamElevations ?? config.beamElevations,
     uprightId: p.uprightId ?? config.uprightId, beamId: p.beamId ?? config.beamId,
     // un rack con su propia viga la usa en todos los niveles

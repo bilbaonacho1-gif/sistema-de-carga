@@ -11,9 +11,10 @@
 import { loadAt, manualAt, palletKg, palletOff, palletsAt, shapeOf, stackOf, shelfArea } from './load'
 import { DECK_KINDS, levelBackMesh, levelDecking, levelPieces, levelSupportCount, levelSupports, MAX_SLATS, MAX_SUPPORTS, meshByLevel, sanitizeLevels } from './levelAccessories'
 import { buildMaterials } from './bom'
-import { braceNodeHeights, bracingFromNodes } from './bracingPlan'
+import { braceLayout, braceNodeHeights, bracingFromNodes } from './bracingPlan'
+import { baysOf, depthLimits, loadCenters, loadsDeep, outerShare, sanitizeTriple, stubsOf } from './triple'
 import {
-  BEAM_PROFILES, DEFAULT_ACCESSORIES, DESIGN_RULES, OFFICIAL_REFERENCE, PAINT_COLORS, PALLET_TYPES, UPRIGHT_PROFILES,
+  BEAM_PROFILES, DEFAULT_ACCESSORIES, DESIGN_RULES, VISUAL, OFFICIAL_REFERENCE, PAINT_COLORS, PALLET_TYPES, UPRIGHT_PROFILES,
 } from './technicalSpecs'
 import { beamCapacityForSpan, defaultRules, type StructuralRules } from './rules'
 import { backToBackGapOf, sanitizeConnectors, wallTieSpec } from './connectors'
@@ -23,7 +24,7 @@ import type {
   AccessoryConfig, BeamLayout, BeamProfile, FrameLayout, LevelLayout, ModuleLayout, PaintColor, PalletType, PositionSlot,
   RackConfiguration, RackSection, RackStructure, RackWarning, RowLayout, UprightProfile, ClawKind,
 } from './types'
-import { CLAW_KINDS, sanitizeLoadCard } from './types'
+import { CLAW_KINDS, clawDouble, clawTope, sanitizeLoadCard } from './types'
 
 export interface Catalog {
   pallets: PalletType[]
@@ -122,10 +123,13 @@ export function sanitizeConfiguration(c: RackConfiguration): RackConfiguration {
   const levelBeamIds = Array.isArray(c.levelBeamIds) && c.levelBeamIds.some((id) => typeof id === 'string' && all.beams.some((b) => b.id === id))
     ? c.levelBeamIds.slice(0, L.levels.max).map((id) => (typeof id === 'string' && all.beams.some((b) => b.id === id) ? id : null))
     : undefined
+  const depth = range(c.depth, depthLimits(c.triple))
   const out: RackConfiguration = {
     ...c,
     width: range(c.width, L.width),
-    depth: range(c.depth, L.depth),
+    depth,
+    // (en el medio no va una viga Z: su ala para arriba cortaría el piso, que pasa de punta a punta)
+    triple: sanitizeTriple(c.triple, depth, (id) => all.beams.some((b) => b.id === id && b.kind !== 'zeta')),
     height: range(c.height, L.height),
     levels: range(c.levels, levelRange, minLevels),
     positions: range(c.positions, L.positions, 1),
@@ -195,8 +199,10 @@ function computeLevels(
   manualAtPlane: (plane: number) => boolean = () => false,
   /** Altura de la mercadería elegida para los pallets de ese plano (-1 = el piso); sin valor, llena el nivel. */
   wantedHeight: (plane: number) => number | undefined = () => undefined,
+  /** Alto de la viga del medio (pórtico triple): la luz libre es hasta la más alta de las tres. */
+  midHeight = 0,
 ): { levels: LevelLayout[]; tight: boolean } {
-  const bh = (i: number) => ownBeams?.[i]?.height ?? beamHeight
+  const bh = (i: number) => Math.max(ownBeams?.[i]?.height ?? beamHeight, midHeight)
   const R = DESIGN_RULES
   const beamLevels = floorStorage ? storageLevels - 1 : storageLevels
   const topBeam = height - R.topMargin
@@ -270,8 +276,13 @@ interface SectionCalc {
   cfg: RackConfiguration
   pallet: PalletType
   own: boolean
+  /** Pallets por nivel uno al lado del otro, y cuántas filas hay al fondo (dos con pórtico triple). */
   ppm: number
+  deep: 1 | 2
   levelLoad: number
+  /** Lo que de eso le toca al par de vigas de los costados. */
+  outerLoad: number
+  midBeam?: BeamProfile
   /** Lo que cargan todos los planos de vigas de un módulo juntos (cada uno con su peso). */
   planesTotal: number
   beam: BeamProfile
@@ -306,7 +317,7 @@ export function calculateRackStructure(
     if (!sec.spec) return null
     let o = ownBySpec.get(sec.spec)
     if (!o) {
-      const cfg = sanitizeConfiguration({ ...config, ...sec.spec, depth: config.depth, sections: [] })
+      const cfg = sanitizeConfiguration({ ...config, ...sec.spec, depth: config.depth, triple: config.triple, sections: [] })
       o = { cfg, pallet: palletOf(cfg) }
       ownBySpec.set(sec.spec, o)
     }
@@ -335,7 +346,7 @@ export function calculateRackStructure(
     sections = config.sections!
   } else {
     const ppm = ppmFor(config.width, 0)
-    const modules = rules.modulesForPositions(Math.ceil(config.positions / layout.rows), ppm, config.levels)
+    const modules = rules.modulesForPositions(Math.ceil(config.positions / layout.rows), ppm * loadsDeep(config, pallet), config.levels)
     sections = [{ modules, width: config.width, height: config.height, levels: config.levels }]
   }
 
@@ -354,6 +365,11 @@ export function calculateRackStructure(
     if (shape !== 'block') { const h = stackOf(pallet, load, shape)?.height ?? 0; return h > 0 ? h : undefined }
     return load.height && load.height > 0 ? load.height : undefined
   }
+  /** Los lugares de un nivel: los que van uno al lado del otro y, con pórtico triple, otra fila igual atrás. */
+  const slotsAt = (cfg: RackConfiguration, plane: number, ppm: number, deep: 1 | 2) => {
+    const across = palletsAt(cfg, plane, ppm)
+    return Array.from({ length: across * deep }, (_, i) => ({ slot: Math.floor(i / across) * ppm + (i % across), col: i % across, line: Math.floor(i / across), across }))
+  }
   /** Carga por pallet del plano de vigas k (contando desde abajo). */
   const weightOf = (cfg: RackConfiguration) => (k: number) => cfg.levelWeights?.[k] ?? cfg.palletWeight
   const calcs: SectionCalc[] = sections.map((sec, index) => {
@@ -364,38 +380,55 @@ export function calculateRackStructure(
     // cada tramo puede tener su propio perfil de viga y sus alturas de viga
     const forcedBeam = catalog.beams.find((b) => b.id === (sec.beamId ?? config.beamId))
     const ppm = ppmFor(sec.width, index, config, pallet)
+    // con pórtico triple van dos cargas al fondo, una por tramo (o una sola, si es larga)
+    const deep = loadsDeep(config, pallet), share = outerShare(config, deep)
     const floor = sec.floorStorage ?? config.floorStorage
     const nBeams = floor ? sec.levels - 1 : sec.levels
     // carga de cada plano de vigas (cada nivel puede llevar su peso); las vigas van con el más cargado
     // (un estante de carga manual lleva su carga entera, no por pallet)
     // (cada pallet puede tener su propio peso, y un nivel puede llevar menos pallets: el plano lleva la suma de los suyos)
-    const planeLoads = Array.from({ length: Math.max(1, nBeams) }, (_, k) => (manualAt(config, k) ? weightAt(k) : Array.from({ length: palletsAt(config, k, ppm) }, (_, slot) => palletKg(config, k, slot)).reduce((a, b) => a + b, 0)))
+    const planeLoads = Array.from({ length: Math.max(1, nBeams) }, (_, k) => (manualAt(config, k) ? weightAt(k) : slotsAt(config, k, ppm, deep).map((x) => palletKg(config, k, x.slot)).reduce((a, b) => a + b, 0)))
     const levelLoad = Math.max(...planeLoads)
     const planesTotal = nBeams > 0 ? planeLoads.reduce((a, b) => a + b, 0) : 0
+    const outerLoad = Math.round(levelLoad * share)
+    const carries = config.triple ? 'a las vigas de los costados les tocan' : 'el nivel lleva'
     let beam: BeamProfile, beamCapacity: number, beamOk: boolean
     if (forcedBeam) {
       beam = forcedBeam
       beamCapacity = beamCapacityForSpan(forcedBeam, sec.width)
-      beamOk = beamCapacity >= levelLoad
+      beamOk = beamCapacity >= outerLoad
     } else {
       // estantería de carga manual: primero la viga Z (la del plano «Vigas zetas», con el ángulo para la tablilla); si no alcanza, las del rack
       const auto = catalog.beams.filter((b) => !b.noAuto)
       const pool = config.loadKind === 'manual' ? [...catalog.beams.filter((b) => b.kind === 'zeta' && !b.shape), ...auto] : auto
-      ;({ beam, capacity: beamCapacity, ok: beamOk } = rules.selectBeam(pool, sec.width, levelLoad))
+      ;({ beam, capacity: beamCapacity, ok: beamOk } = rules.selectBeam(pool, sec.width, outerLoad))
+    }
+    // la viga del medio de un pórtico triple: lleva la mitad del nivel ella sola, o sea lo mismo que cada viga de
+    // un par que cargara el nivel entero (el doble que las de los costados)
+    let midBeam: BeamProfile | undefined
+    if (config.triple) {
+      const forced = catalog.beams.find((b) => b.id === config.triple!.beamId)
+      const pick = forced ? { beam: forced, capacity: beamCapacityForSpan(forced, sec.width) } : rules.selectBeam(catalog.beams.filter((b) => !b.noAuto && b.kind !== 'zeta'), sec.width, levelLoad)
+      midBeam = pick.beam
+      if (pick.capacity < levelLoad) warn({
+        code: `beam-mid-${index}`, level: 'validation',
+        message: `${label(index)}la viga del medio (${midBeam.name}) lleva la mitad del nivel ella sola: ${fmt(Math.round(levelLoad / 2))} kg, y aguanta ${fmt(Math.round(pick.capacity / 2))} kg con ${metros(sec.width)} de luz. ${forced ? 'Elegí una mayor o dejala en automática.' : 'Ninguna del catálogo alcanza: bajá la carga o acortá la viga.'}`,
+      })
     }
     // perfil propio de cada plano de vigas (salvo en un tramo o módulo que tiene su propia viga)
     const ownBeams = !sec.beamId && config.levelBeamIds
       ? config.levelBeamIds.map((id) => (id ? catalog.beams.find((b) => b.id === id) : undefined))
       : undefined
-    const { levels, tight } = computeLevels(sec.height, sec.levels, floor, pallet, beam.height, sec.beamElevations ?? config.beamElevations, ownBeams, config.levelClaws, (k) => manualAt(config, k), wantedAt)
+    const { levels, tight } = computeLevels(sec.height, sec.levels, floor, pallet, beam.height, sec.beamElevations ?? config.beamElevations, ownBeams, config.levelClaws, (k) => manualAt(config, k), wantedAt, midBeam?.height)
     // cada plano con perfil propio también tiene que aguantar la carga del nivel
     // (se nombran como en la pantalla: Viga 1 es la más baja)
     levels.filter((lv) => lv.hasBeam).forEach((lv, k) => {
       if (!lv.beam) return
       const cap = beamCapacityForSpan(lv.beam, sec.width)
-      if (cap < planeLoads[k]) warn({
+      const mine = Math.round(planeLoads[k] * share)
+      if (cap < mine) warn({
         code: `beam-${index}-v${k}`, level: 'validation',
-        message: `${label(index)}la viga ${k + 1} (${lv.beam.name}) soporta ${fmt(cap)} kg con ${metros(sec.width)} de luz y el nivel lleva ${fmt(planeLoads[k])} kg. Poné cuánto aguanta o elegí una viga mayor para ese nivel.`,
+        message: `${label(index)}la viga ${k + 1} (${lv.beam.name}) soporta ${fmt(cap)} kg con ${metros(sec.width)} de luz y ${carries} ${fmt(mine)} kg. Poné cuánto aguanta o elegí una viga mayor para ese nivel.`,
       })
     })
     // la mercadería que no entra no se saca: se avisa (y en el 3D se ve en rojo, atravesando la viga)
@@ -408,11 +441,11 @@ export function calculateRackStructure(
       warn({
         code: `beam-${index}`, level: 'validation',
         message: forcedBeam
-          ? `${label(index)}la ${beam.name} soporta ${fmt(beamCapacity)} kg con ${metros(sec.width)} de luz y el nivel lleva ${fmt(levelLoad)} kg. Poné cuánto aguanta (abajo de "Viga"), elegí una viga mayor o dejá la selección automática.`
-          : `${label(index)}ninguna viga del catálogo cubre ${fmt(levelLoad)} kg en una luz de ${metros(sec.width)}. La configuración ingresada requiere validación técnica.`,
+          ? `${label(index)}la ${beam.name} soporta ${fmt(beamCapacity)} kg con ${metros(sec.width)} de luz y ${carries} ${fmt(outerLoad)} kg. Poné cuánto aguanta (abajo de "Viga"), elegí una viga mayor o dejá la selección automática.`
+          : `${label(index)}ninguna viga del catálogo cubre ${fmt(outerLoad)} kg en una luz de ${metros(sec.width)}. La configuración ingresada requiere validación técnica.`,
       })
     }
-    return { index, sec, cfg: config, pallet, own: !!mine, ppm, levelLoad, planesTotal, beam, beamCapacity, beamOk, levels, beamLevels: nBeams }
+    return { index, sec, cfg: config, pallet, own: !!mine, ppm, deep, levelLoad, outerLoad, midBeam, planesTotal, beam, beamCapacity, beamOk, levels, beamLevels: nBeams }
   })
 
   /* ---- 3. Columna: uno para todo el rack, según el pórtico más cargado ---- */
@@ -482,14 +515,17 @@ export function calculateRackStructure(
       // cada columna puede tener su alto (por ejemplo, una más alta para un arriostre superior), nunca por debajo de las vigas
       const col = (v: number | undefined) => (Number.isFinite(v) && (v as number) > 0 ? step(clamp(Math.round(v as number), Math.max(minFrameHeight(key), R.limits.height.min), R.limits.height.max)) : h)
       const columns: [number, number] = [col(own?.frontHeight), col(own?.backHeight)]
-      const low = Math.min(...columns)
+      const midCol = config.triple ? col(own?.midHeight) : undefined
+      const low = Math.min(...columns, midCol ?? Infinity)
       // riendas ubicadas a mano: las cantidades salen de los nudos
       const nodes = Array.isArray(own?.braceNodes) && own!.braceNodes!.filter((v) => Number.isFinite(v)).length >= 2 ? braceNodeHeights(low, 0, own!.braceNodes) : undefined
       const byNodes = nodes ? bracingFromNodes(low, nodes) : undefined
+      const diagonals = byNodes ? byNodes.diagonals.length : count(own?.diagonals, rules.diagonalsPerFrame(low), 60)
+      const horizontals = byNodes ? byNodes.horizontals.length : count(own?.horizontals, rules.horizontalsPerFrame(low), 20)
       return {
-        id: `r${r}-f${i}`, row: r, index: i, key, x, height: low, columns,
-        diagonals: byNodes ? byNodes.diagonals.length : count(own?.diagonals, rules.diagonalsPerFrame(low), 60),
-        horizontals: byNodes ? byNodes.horizontals.length : count(own?.horizontals, rules.horizontalsPerFrame(low), 20),
+        id: `r${r}-f${i}`, row: r, index: i, key, x, height: low, columns, diagonals, horizontals,
+        // pórtico triple: la columna del medio, con sus micro tramos (las riendas son iguales en los dos tramos)
+        ...(midCol ? { mid: { height: midCol, base: !own?.noBaseMid, stubs: stubsOf(braceLayout(low, diagonals, horizontals, nodes), config.triple?.middle) } } : {}),
         ...(nodes ? { braceNodes: nodes } : {}),
         bases: [!own?.noBaseFront, !own?.noBaseBack] as [boolean, boolean],
       }
@@ -498,7 +534,8 @@ export function calculateRackStructure(
       const xStart = fx[m] + uw / 2
       return {
         id: `r${r}-m${m}`, row: r, index: m, key: rev ? totalModules - 1 - m : m, xStart, xEnd: xStart + c.sec.width, leftFrame: m, rightFrame: m + 1,
-        section: c.index, width: c.sec.width, height: c.sec.height, palletsPerModule: c.ppm, levels: c.levels, beam: c.beam,
+        section: c.index, width: c.sec.width, height: c.sec.height, palletsPerModule: c.ppm * c.deep, palletsAcross: c.ppm, levels: c.levels, beam: c.beam,
+        ...(c.midBeam ? { midBeam: c.midBeam } : {}),
         ...(c.own ? { own: { config: c.cfg, pallet: c.pallet, accessories: c.cfg.accessories as AccessoryConfig, kind: c.sec.kind } } : {}),
       }
     })
@@ -511,7 +548,7 @@ export function calculateRackStructure(
     for (const mod of row.modules)
       for (const lv of mod.levels)
         if (lv.hasBeam)
-          for (const side of ['front', 'back'] as const)
+          for (const side of config.triple ? (['front', 'mid', 'back'] as const) : (['front', 'back'] as const))
             beams.push({ id: `${mod.id}-l${lv.index}-${side}`, row: row.index, module: mod.index, level: lv.index, side, length: mod.width, elevation: lv.elevation })
 
   /* ---- 6. Posiciones (orden de llenado: crece hacia la derecha) ---- */
@@ -526,12 +563,14 @@ export function calculateRackStructure(
         const plane = lv.hasBeam ? mod.levels.slice(0, lv.index).filter((l) => l.hasBeam).length : -1
         // un estante de carga manual es un solo lugar, en el medio del módulo; un nivel puede llevar
         // menos pallets que los demás (quedan repartidos a lo ancho igual)
-        const n = lv.manual ? 1 : palletsAt(cfg, plane, mod.palletsPerModule)
-        const gap = (mod.width - n * pallet.front) / (n + 1)
-        for (let s = 0; s < n; s++) {
+        const deep = lv.manual ? 1 : loadsDeep(cfg, pallet), centers = loadCenters(cfg, deep, pallet.deep)
+        const places = lv.manual ? [{ slot: 0, col: 0, line: 0, across: 1 }] : slotsAt(cfg, plane, mod.palletsAcross, deep)
+        for (const { slot: s, col, line, across } of places) {
+          const gap = (mod.width - across * pallet.front) / (across + 1)
           positions.push({
             id: `${mod.id}-l${lv.index}-s${s}`, order, row: row.index, module: m, level: lv.index, slot: s,
-            x: lv.manual ? mod.xStart + mod.width / 2 : mod.xStart + gap + s * (pallet.front + gap) + pallet.front / 2,
+            x: lv.manual ? mod.xStart + mod.width / 2 : mod.xStart + gap + col * (pallet.front + gap) + pallet.front / 2,
+            depthAt: centers[line],
             elevation: lv.elevation,
             // con tramos se dibuja el rack lleno; el uniforme se llena hasta las posiciones pedidas
             // (un pallet que se sacó deja su lugar vacío)
@@ -557,7 +596,8 @@ export function calculateRackStructure(
 
   /* ---- 8. Piezas y accesorios ---- */
   const pairs = layout.backToBack ? Math.floor(layout.rows / 2) : 0
-  const beamCount = allModules.reduce((n, mod) => n + mod.levels.filter((l) => l.hasBeam).length * rules.beamsPerLevel(), 0)
+  const bays = baysOf(config).length
+  const beamCount = allModules.reduce((n, mod) => n + mod.levels.filter((l) => l.hasBeam).length * (rules.beamsPerLevel() + (mod.midBeam ? 1 : 0)), 0)
   // lo de cada nivel de vigas: cuántas posiciones llevan cada piso y travesaños, y cuántas mallas de un nivel
   const byLevel = { wood: 0, mesh: 0, steel: 0, slat150: 0, slat200: 0, ranurada: 0, supports: 0, meshPanels: 0, angles: 0 }
   const rowAcc = acc
@@ -567,13 +607,13 @@ export function calculateRackStructure(
       const acc = mod.own?.accessories ?? rowAcc
       const d = levelDecking(acc, plane)
       // el piso va en las piezas que se eligieron para el nivel; si no, las tablillas que entran a lo ancho, o una por pallet
-      const n = levelPieces(acc, plane, mod.width, mod.palletsPerModule)
+      const n = levelPieces(acc, plane, mod.width, mod.palletsAcross)
       if (d === 'tablilla') byLevel[acc.slatWidth === 150 ? 'slat150' : 'slat200'] += n
       else if (d !== 'none') byLevel[d] += n
       // el ángulo que sujeta la tablilla: en las dos vigas del nivel (la Z no lo lleva: la tablilla va en el escalón)
       if (d !== 'none' && acc.slatAngle && (lv.beam ?? mod.beam).kind !== 'zeta') byLevel.angles += 2
       // travesaños: los que se eligieron para el nivel; si no, dos por pallet
-      if (levelSupports(acc, plane)) byLevel.supports += levelSupportCount(acc, plane) || mod.palletsPerModule * R.supportsPerPallet
+      if (levelSupports(acc, plane)) byLevel.supports += levelSupportCount(acc, plane) || mod.palletsAcross * R.supportsPerPallet
       if (levelBackMesh(acc, plane)) byLevel.meshPanels++
     })
   const rowBlocks = layout.backToBack ? Math.ceil(layout.rows / 2) : layout.rows
@@ -582,15 +622,16 @@ export function calculateRackStructure(
   // van solo en los pórticos del medio (en U, en V, poste o bajo: cualquiera chocaría con la defensa)
   const guardedEnds = acc.guardrails ? Math.min(2, framesPerRow) : 0
   const protectorsPerRow = acc.protectors === 'all' ? framesPerRow - guardedEnds : acc.protectors === 'ends' ? Math.min(2, framesPerRow) - guardedEnds : 0
-  const basePlates = allFrames.reduce((n, f) => n + (f.bases[0] ? 1 : 0) + (f.bases[1] ? 1 : 0), 0)
+  const basePlates = allFrames.reduce((n, f) => n + (f.bases[0] ? 1 : 0) + (f.bases[1] ? 1 : 0) + (f.mid?.base ? 1 : 0), 0)
   const counts = {
     frames: allFrames.length,
-    uprights: allFrames.length * 2,
+    uprights: allFrames.length * (bays + 1),
+    stubs: allFrames.reduce((n, f) => n + (f.mid?.stubs.length ?? 0), 0),
     beams: beamCount,
     connectors: beamCount * 2,
     safetyPins: beamCount * 2,
-    diagonals: allFrames.reduce((n, f) => n + f.diagonals, 0),
-    horizontals: allFrames.reduce((n, f) => n + f.horizontals, 0),
+    diagonals: allFrames.reduce((n, f) => n + f.diagonals * bays, 0),
+    horizontals: allFrames.reduce((n, f) => n + f.horizontals * bays, 0),
     basePlates: basePlates,
     anchorBolts: basePlates * R.anchorBoltsPerPlate,
     protectors: layout.rows * protectorsPerRow,
@@ -623,8 +664,10 @@ export function calculateRackStructure(
   const heaviest = Math.max(config.palletWeight, ...(config.levelWeights ?? []).map((w) => w ?? 0))
   if (!manual && heaviest > OFFICIAL_REFERENCE.maxPalletWeight)
     warn({ code: 'pallet-weight', level: 'validation', message: `Peso por pallet de ${fmt(heaviest)} kg: supera la referencia publicada de ${fmt(OFFICIAL_REFERENCE.maxPalletWeight)} kg. ${VALIDATION}` })
-  if (levelLoad > OFFICIAL_REFERENCE.maxLevelLoad)
-    warn({ code: 'level-load', level: 'validation', message: `Carga por plano de ${fmt(levelLoad)} kg: supera la referencia publicada de ${fmt(OFFICIAL_REFERENCE.maxLevelLoad)} kg por plano. ${VALIDATION}` })
+  // (la referencia publicada es de un pórtico simple: con triple, se compara lo que lleva cada tramo)
+  const outerLoad = Math.max(...calcs.map((c) => c.outerLoad))
+  if (outerLoad > OFFICIAL_REFERENCE.maxLevelLoad)
+    warn({ code: 'level-load', level: 'validation', message: `Carga por plano${config.triple ? ' en cada tramo' : ''} de ${fmt(outerLoad)} kg: supera la referencia publicada de ${fmt(OFFICIAL_REFERENCE.maxLevelLoad)} kg por plano. ${VALIDATION}` })
   if (config.height > OFFICIAL_REFERENCE.maxHeight)
     warn({ code: 'height', level: 'validation', message: `Altura de ${metros(config.height)}: supera la altura máxima publicada de ${metros(OFFICIAL_REFERENCE.maxHeight)}. ${VALIDATION}` })
   if (!uprightOk)
@@ -638,10 +681,36 @@ export function calculateRackStructure(
   const overhang = (pallet.deep - config.depth) / 2
   const beamDepth = Math.max(...calcs.flatMap((c) => [c.beam.depth, ...c.levels.map((l) => l.beam?.depth ?? 0)]))
   if (manual) { /* sin pallet no hay voladizo que revisar */ }
+  else if (config.triple && loadsDeep(config, pallet) === 2) {
+    // dos pallets al fondo, uno por tramo: se juntan sobre la viga del medio
+    const [near, far] = loadCenters(config, 2, pallet.deep)
+    const out = Math.max(pallet.deep / 2 - near, far + pallet.deep / 2 - config.depth)
+    if (pallet.deep < Math.max(...baysOf(config)) - 2 * beamDepth)
+      warn({ code: 'depth', level: 'validation', message: `El pallet (${metros(pallet.deep)}) no llega a apoyar sobre las dos vigas de su tramo (${baysOf(config).map(metros).join(' + ')} de fondo).` })
+    else if (out > R.palletOverhang.max)
+      warn({ code: 'overhang', level: 'warning', message: `Dos pallets de ${metros(pallet.deep)} al fondo salen ${metros(Math.round(out))} por lado en un pórtico triple de ${metros(config.depth)}. Se recomienda que cada tramo mida ${metros(pallet.deep)}.` })
+    const bare = calcs.some((c) => c.levels.filter((l) => l.hasBeam && !l.manual).some((_, k) => { const a = c.cfg.accessories as AccessoryConfig; return levelDecking(a, k) === 'none' && !levelSupports(a, k) }))
+    if (bare) warn({ code: 'triple-deck', level: 'warning', message: 'Con pórtico triple, los dos pallets se juntan arriba de la viga del medio y casi no apoyan en ella: poné piso o travesaños en los niveles (en Accesorios).' })
+  }
   else if (pallet.deep < config.depth - 2 * beamDepth)
     warn({ code: 'depth', level: 'validation', message: `El pallet (${metros(pallet.deep)}) no llega a apoyar sobre las dos vigas con una profundidad de ${metros(config.depth)}.` })
   else if (overhang > R.palletOverhang.max)
     warn({ code: 'overhang', level: 'warning', message: `Voladizo del pallet de ${metros(overhang)} por lado. Se recomienda un pórtico más profundo.` })
+
+  // los micro tramos y las garras de la viga del medio van en la misma cara de la columna: si coinciden, chocan
+  if (config.triple) {
+    const claw = VISUAL.connectorHeight
+    const clash = new Map<number, number>()
+    for (const row of rows.slice(0, 1)) for (const mod of row.modules) for (const lv of mod.levels) {
+      if (!lv.hasBeam || !mod.midBeam) continue
+      const top = lv.elevation - mod.midBeam.height / 2 + (claw * (clawDouble(lv.claw) ? 2 : 1)) / 2 + (clawTope(lv.claw) ? 150 : 0), bottom = top - claw * (clawDouble(lv.claw) ? 2 : 1)
+      for (const f of [row.frames[mod.leftFrame], row.frames[mod.rightFrame]]) for (const st of f?.mid?.stubs ?? []) if (st.from < top && st.to > bottom) clash.set(lv.elevation, Math.round((st.from + st.to) / 2))
+    }
+    if (clash.size) warn({
+      code: 'triple-claw', level: 'warning',
+      message: `Pórtico triple: ${[...clash].map(([beam, at]) => `la garra de la viga del medio a ${metros(beam)} cae sobre el micro tramo de la rienda a ${metros(at)}`).join('; ')}. Corré esa viga o esa rienda para que no se toquen.`,
+    })
+  }
 
   if (!multi && positionsAvailable > config.positions)
     warn({ code: 'free-positions', level: 'info', message: `Los módulos se completan enteros: la estructura ofrece ${positionsAvailable} posiciones (${positionsAvailable - config.positions} libres para crecer).` })
@@ -658,8 +727,8 @@ export function calculateRackStructure(
     config, pallet, upright, beam: first.beam, sections, accessories: acc,
     rows, frames: allFrames, modules: allModules, beams, levels: first.levels, positions, pallets,
     modulesPerRow: totalModules,
-    palletsPerModule: first.ppm,
-    palletsPerLevel: calcs.reduce((n, c) => n + c.ppm * c.sec.modules, 0) * layout.rows,
+    palletsPerModule: first.ppm * first.deep, palletsAcross: first.ppm,
+    palletsPerLevel: calcs.reduce((n, c) => n + c.ppm * c.deep * c.sec.modules, 0) * layout.rows,
     storageLevels: Math.max(...calcs.map((c) => c.sec.levels)),
     beamLevels: Math.max(...calcs.map((c) => c.beamLevels)),
     positionsAvailable,
@@ -674,7 +743,7 @@ export function calculateRackStructure(
       const plane = lv.slice(0, p.level).filter((l) => l.hasBeam).length
       return n + (lv[p.level].manual ? weightOf(cfg)(plane) : palletKg(cfg, plane, p.slot))
     }, 0),
-    levelLoad, maxFrameLoad,
+    levelLoad, outerLoad, maxFrameLoad,
     beamCapacity: Math.min(...calcs.map((c) => c.beamCapacity)),
     counts, materials: [], warnings,
   }

@@ -5,10 +5,10 @@
  */
 import type { FrameParts, RackStructure } from '../../../shared/rack/types'
 import { profilesOf } from '../../../shared/rack/profiles'
-import { DEFAULT_CONFIGURATION, DESIGN_RULES } from '../../../shared/rack/technicalSpecs'
-import { metros } from '../../../shared/units'
+import { DESIGN_RULES } from '../../../shared/rack/technicalSpecs'
 import { NumberStepper, Switch } from '../../components/fields'
 import { Field, Select } from '../../components/ui'
+import { FrameKindFields } from './FrameKindFields'
 import { useDesigner } from './designerStore'
 
 const L = DESIGN_RULES.limits
@@ -30,8 +30,7 @@ export function PickedFrameCard({ s }: { s: RackStructure }) {
       <h2 className="section-label">Estructura · pórticos del módulo</h2>
       <p className="muted small">Vale para todos los pórticos de este módulo. Para cambiar un pórtico solo, andá a Distribución y tocá el rack.</p>
       <NumberStepper label="Altura" meters value={config.height} min={L.height.min} max={L.height.max} step={100} typedStep={10} onChange={(height) => update({ height })} />
-      <NumberStepper label="Profundidad del pórtico" meters value={config.depth} min={L.depth.min} max={L.depth.max} step={50} typedStep={10} onChange={(depth) => update({ depth })}
-        hint={config.depth === DEFAULT_CONFIGURATION.depth ? `Estándar: ${metros(DEFAULT_CONFIGURATION.depth)}` : <><span className="late">No es el estándar.</span> <button type="button" className="link-btn" onClick={() => update({ depth: DEFAULT_CONFIGURATION.depth })}>Poner {metros(DEFAULT_CONFIGURATION.depth)}</button></>} />
+      <FrameKindFields s={s} />
       <Field label="Columna" hint={`Ahora: ${s.upright.name}`}>{(id) => (
         <Select id={id} value={config.uprightId ?? 'auto'} onChange={(e) => update({ uprightId: e.target.value })}>
           <option value="auto">Automático (el que alcanza)</option>
@@ -41,12 +40,14 @@ export function PickedFrameCard({ s }: { s: RackStructure }) {
       <div className="picked-frame__two">
         <NumberStepper label="Columna de adelante" meters value={f.columns[0]} min={L.height.min} max={L.height.max} step={100} typedStep={10} onChange={(frontHeight) => set({ frontHeight })} />
         <NumberStepper label="Columna de atrás" meters value={f.columns[1]} min={L.height.min} max={L.height.max} step={100} typedStep={10} onChange={(backHeight) => set({ backHeight })} />
+        {f.mid && <NumberStepper label="Columna del medio" meters value={f.mid.height} min={L.height.min} max={L.height.max} step={100} typedStep={10} onChange={(midHeight) => set({ midHeight })} />}
       </div>
       <div className="picked-frame__two">
         <NumberStepper label="Riendas diagonales" value={f.diagonals} min={0} max={60} step={1} onChange={(diagonals) => set({ diagonals })} />
         <NumberStepper label="Riendas horizontales" value={f.horizontals} min={0} max={20} step={1} onChange={(horizontals) => set({ horizontals })} />
       </div>
       <Switch label="Base de adelante" checked={f.bases[0]} onChange={(v) => set({ noBaseFront: v ? undefined : true })} />
+      {f.mid && <Switch label="Base del medio" checked={f.mid.base} onChange={(v) => set({ noBaseMid: v ? undefined : true })} />}
       <Switch label="Base de atrás" checked={f.bases[1]} onChange={(v) => set({ noBaseBack: v ? undefined : true })} />
       <Switch label="Columnas galvanizadas" checked={galv} onChange={(v) => updateAccessories({ uprightColor: v ? 'galvanizado' : 'azul' })}
         hint={galv ? 'Sin pintar.' : 'Pintados (el color se cambia en Accesorios → Colores).'} />

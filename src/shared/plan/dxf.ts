@@ -6,7 +6,7 @@
 import { dxfBulge, edges } from './geometry'
 import { doorEdge, doorLabel } from './doors'
 import { placementAngle, placementCenter, placementRect, rotateAround, type RackModuleSize } from './layout'
-import { frameCenters, rackDims } from './racks'
+import { frameCenters, rackDims, rowBands } from './racks'
 import type { Plan, PlanPoint, RackPlacement } from './types'
 import { metros } from '../units'
 
@@ -74,6 +74,9 @@ export function planToDxf(plan: Plan, racks: RackPlacement[] = [], size?: RackMo
       const x = horizontal ? b.x : b.x + off, y = horizontal ? b.y + off : b.y
       const rw = horizontal ? r.length : D, rh = horizontal ? D : r.length
       if (ang) poly('RACKS', [{ x, y }, { x: x + rw, y }, { x: x + rw, y: y + rh }, { x, y: y + rh }].map(R)); else rect('RACKS', x, y, rw, rh)
+      // pórtico triple: la línea de la viga del medio
+      const mid = size && dims?.mid ? rowBands(r, size).find((q) => Math.abs(q.off - off) < 1)?.at(D * dims.mid) : undefined
+      if (mid !== undefined) line('RACKS', R(horizontal ? { x: b.x, y: b.y + mid } : { x: b.x + mid, y: b.y }), R(horizontal ? { x: b.x + rw, y: b.y + mid } : { x: b.x + mid, y: b.y + rh }))
       const fc = size ? frameCenters(r, size) : []
       if (dims) for (let k = 0; k <= r.modules; k++) {
         const f = fc[k]

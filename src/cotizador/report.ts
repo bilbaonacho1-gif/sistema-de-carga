@@ -10,7 +10,9 @@ import { metros } from '../shared/units'
 const n = (v: number) => v.toLocaleString('es-AR')
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!))
 /** "6 m" o, si las dos columnas del pórtico son distintas, "6 m / 4,5 m". */
-const cols = (g: { front: number; back: number }) => (g.front === g.back ? metros(g.front) : `${metros(g.front)} / ${metros(g.back)}`)
+const cols = (g: { front: number; back: number; mid?: number }) => { const hs = [g.front, ...(g.mid ? [g.mid] : []), g.back]; return new Set(hs).size === 1 ? metros(g.front) : hs.map((h) => metros(h)).join(' / ') }
+/** El fondo del pórtico; con triple, también el de cada tramo. */
+const deep = (g: { depth: number; bays: number[] }) => (g.bays.length > 1 ? `${metros(g.depth)} (triple: ${g.bays.map((x) => metros(x)).join(' + ')})` : metros(g.depth))
 
 export interface ReportInput {
   project: string
@@ -29,6 +31,7 @@ function totals(b: Breakdown): [string, string][] {
     ['Bases', n(b.bases)],
     ['Riendas diagonales', n(b.diagonals)],
     ['Riendas horizontales', n(b.horizontals)],
+    ...(b.stubs ? [['Micro tramos de columna', n(b.stubs)] as [string, string]] : []),
     ['Vigas', n(b.beams)],
     ['Pasadores de seguridad', n(b.safetyPins)],
     ['Anclajes al piso', n(b.anchorBolts)],
@@ -81,7 +84,7 @@ ${b.byModule.length > 1 ? `<h2>Por módulo</h2>${table(['Módulo', 'Filas', 'Mó
 
 <h2>Pórticos por medida</h2>
 ${table(['Pórtico (alto de columnas × fondo, perfil)', 'Pórticos', 'Columnas', 'Bases', 'Riendas diag.', 'Riendas horiz.'],
-    b.frameGroups.map((g) => [`${cols(g)} × ${metros(g.depth)} · ${g.upright}`, n(g.frames), n(g.columns), n(g.bases), n(g.diagonals), n(g.horizontals)]),
+    b.frameGroups.map((g) => [`${cols(g)} × ${deep(g)} · ${g.upright}`, n(g.frames), n(g.columns), n(g.bases), n(g.diagonals), n(g.horizontals)]),
     ['Total', n(b.frames), n(b.columns), n(b.bases), n(b.diagonals), n(b.horizontals)])}
 
 <h2>Vigas por largo</h2>
@@ -117,7 +120,7 @@ export function reportCsv({ project, breakdown: b, materials }: ReportInput): st
     ['RESUMEN'], ...totals(b).map(([k, v]) => [k, v]), [],
     ...(b.byModule.length > 1 ? [['POR MÓDULO'], ['Módulo', 'Filas', 'Módulos', 'Pórticos', 'Posiciones'], ...b.byModule.map((m) => [`Módulo ${m.name}`, String(m.rows), String(m.modules), String(m.frames), String(m.positions)]), []] : []),
     ['PÓRTICOS POR MEDIDA'], ['Alto de columnas', 'Fondo', 'Perfil', 'Pórticos', 'Columnas', 'Bases', 'Riendas diagonales', 'Riendas horizontales'],
-    ...b.frameGroups.map((g) => [cols(g), metros(g.depth), g.upright, String(g.frames), String(g.columns), String(g.bases), String(g.diagonals), String(g.horizontals)]),
+    ...b.frameGroups.map((g) => [cols(g), deep(g), g.upright, String(g.frames), String(g.columns), String(g.bases), String(g.diagonals), String(g.horizontals)]),
     ['Total', '', '', String(b.frames), String(b.columns), String(b.bases), String(b.diagonals), String(b.horizontals)], [],
     ['VIGAS POR LARGO'], ['Viga', 'Largo', 'Cantidad'], ...b.beamGroups.map((g) => [g.beam, metros(g.length), String(g.beams)]), ['Total', '', String(b.beams)], [],
     ['LISTA DE MATERIALES'], ['Grupo', 'Código', 'Pieza', 'Detalle', 'Cantidad'], ...materials.map((l) => [l.group, l.code, l.name, l.detail ?? '', String(l.qty)]),

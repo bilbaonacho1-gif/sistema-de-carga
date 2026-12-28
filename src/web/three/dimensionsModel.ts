@@ -2,6 +2,7 @@
  * Cotas como DATOS: qué se mide, desde dónde y con qué rótulo.
  * Las líneas las dibuja <Dimensions> en el 3D y los rótulos <DimensionLabels> en HTML.
  */
+import { middleAt } from '../../shared/rack/triple'
 import * as THREE from 'three'
 import type { RackStructure } from '../../shared/rack/types'
 import type { CameraView } from './types'
@@ -50,7 +51,7 @@ export function expandForDimensions(box: THREE.Box3, s: RackStructure): THREE.Bo
  */
 const HIDDEN_IN: Record<CameraView, (id: string) => boolean> = {
   top: (id) => id.startsWith('height') || id.startsWith('level-'),
-  front: (id) => id.startsWith('depth') || id === 'aisle',
+  front: (id) => id.startsWith('depth') || id.startsWith('bay-') || id === 'aisle',
   side: (id) => id === 'width' || id === 'module',
   iso: () => false,
   free: () => false,
@@ -93,6 +94,13 @@ function allDimensions(s: RackStructure, view: CameraView): DimSpec[] {
       : { id: 'depth', a: [L, 0.002, m(zMax)], b: [L, 0.002, m(zMax) - D], offset: [g, 0, 0], value: config.depth, caption: 'PROFUNDIDAD', arrow, tone: 'main' },
     { id: 'module', a: [m(first.xStart), H, 0], b: [m(first.xEnd), H, 0], offset: [0, g * 0.55, 0], value: first.width, caption: 'ANCHO ÚTIL (VIGA)', arrow, tone: 'accent' },
   ]
+
+  // pórtico triple: el fondo de cada tramo, más cerca del rack que la profundidad entera
+  if (config.triple) {
+    const mid = middleAt(config), z0 = rows[0].zFront
+    dims.push({ id: 'bay-1', a: [L, H, m(z0)], b: [L, H, m(z0 - mid)], offset: [0, g * (multiRow ? 0.25 : 0.4), 0], value: mid, caption: 'TRAMO 1', arrow: arrow * 0.8, tone: 'accent' })
+    dims.push({ id: 'bay-2', a: [L, H, m(z0 - mid)], b: [L, H, m(z0 - config.depth)], offset: [0, g * (multiRow ? 0.25 : 0.4), 0], value: config.depth - mid, caption: 'TRAMO 2', arrow: arrow * 0.8, tone: 'accent' })
+  }
 
   // con tramos de distinta altura, se acota también el bastidor más alto
   const tallest = rows[0].frames.reduce((a, f) => (f.height > a.height ? f : a), firstFrame)

@@ -7,7 +7,8 @@
  * (vector-effect), y los bastidores aparecen recién al acercarse. El rack elegido va aparte, encima.
  */
 import { moduleColor } from '../../shared/rack/modules'
-import { typeOf } from '../../shared/plan/racks'
+import { rowBands, typeOf } from '../../shared/plan/racks'
+import { loadCenters, loadsDeep } from '../../shared/rack/triple'
 import { memo, useMemo } from 'react'
 import { placementAngle, placementCenter, placementRect, type RackModuleSize, type RackPlacement } from '../../shared/plan/layout'
 import { frameCenters, moduleTypeAt, moduleWidths, rackDims } from '../../shared/plan/racks'
@@ -34,18 +35,20 @@ function palletShapes(r: RackPlacement, size: RackModuleSize): string {
   const b = placementRect(r)
   const horizontal = r.orientation === 'x'
   const d = rackDims(r, size)
-  const offsets = r.pair ? [0, d.depth + size.backToBackGap] : [0]
   const fc = frameCenters(r, size), ws = moduleWidths(r, size)
+  const triple = d.mid ? { first: d.depth * d.mid } : undefined
   let out = ''
-  for (const off of offsets) for (let k = 0; k < r.modules; k++) {
+  for (const band of rowBands(r, size)) for (let k = 0; k < r.modules; k++) {
     // el pallet del módulo del proyecto con el que está armado este módulo (el de la fila, o el suyo)
     const t = size.types?.[moduleTypeAt(r, k, size) ?? ''] ?? size
     const n = t.pallets ?? 0, pf = t.palletFront ?? 0, pd = t.palletDeep ?? 0
     if (!n || !pf || !pd) continue
-    for (let i = 0; i < n; i++) {
+    // con pórtico triple, dos al fondo (uno por tramo)
+    const frame = { depth: d.depth, triple }
+    for (const z of loadCenters(frame, loadsDeep(frame, { deep: pd }), pd)) for (let i = 0; i < n; i++) {
     const slot = ws[k] / n
     const along = fc[k] + d.upright / 2 + i * slot + (slot - pf) / 2
-    const across = off + (d.depth - pd) / 2
+    const across = band.at(z) - pd / 2
     const x = Math.round(horizontal ? b.x + along : b.x + across), y = Math.round(horizontal ? b.y + across : b.y + along)
     const w = Math.round(horizontal ? pf : pd), h = Math.round(horizontal ? pd : pf)
     out += `M${x} ${y}h${w}v${h}h${-w}Z`
@@ -108,6 +111,11 @@ function rackShapes(r: RackPlacement, size: RackModuleSize, withFrames: boolean)
   const offsets = r.pair ? [0, d.depth + size.backToBackGap] : [0]
   const fc = withFrames ? frameCenters(r, size) : []
   let rows = '', frames = ''
+  // pórtico triple: la línea de la viga del medio, de punta a punta de la fila
+  if (d.mid) for (const band of rowBands(r, size)) {
+    const at = Math.round(band.at(d.depth * d.mid))
+    rows += horizontal ? `M${Math.round(b.x)} ${Math.round(b.y) + at}h${Math.round(r.length)}` : `M${Math.round(b.x) + at} ${Math.round(b.y)}v${Math.round(r.length)}`
+  }
   for (const off of offsets) {
     const x = Math.round(horizontal ? b.x : b.x + off), y = Math.round(horizontal ? b.y + off : b.y)
     const w = Math.round(horizontal ? r.length : d.depth), h = Math.round(horizontal ? d.depth : r.length)

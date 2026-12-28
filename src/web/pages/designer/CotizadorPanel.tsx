@@ -23,6 +23,7 @@ import { metros } from '../../../shared/units'
 import { PIECE_LIMITS, profilesOf, tableCapacity } from '../../../shared/rack/profiles'
 import { DEFAULT_LOAD, loadAt, loadOf, PALLET_TARE, ROLL_COLORS, rollOverhang, shapeOf, shelfArea, stackBoxes, stackOf, unitHeight, WHOLE_LOAD, palletKey, palletNote } from '../../../shared/rack/load'
 import { patchLoad, pickedScope, removePickedBox, setOwnLoad, setPickedBoxKg, setPalletOwn, removePicked, restorePallets, setGroupNote } from './boxEdit'
+import { FrameKindFields } from './FrameKindFields'
 import { BeamSelect } from './BeamOptions'
 import { CONNECTOR_DEFAULTS, CONNECTOR_LIMITS, spacerSpec, wallTieSpec } from '../../../shared/rack/connectors'
 
@@ -139,7 +140,7 @@ function DimensionsStep({ s }: { s: RackStructure }) {
   }
   return (
     <div className="cot-fields">
-      <NumberStepper label="Profundidad del pórtico" meters value={config.depth} min={L.depth.min} max={L.depth.max} step={50} typedStep={10} slider onChange={(depth) => update({ depth })} />
+      <FrameKindFields s={s} />
       <Switch label="Tramos con medidas distintas" checked={multi} onChange={toggleSections}
         hint="Partes del rack con otra altura, otro largo de viga u otra cantidad de niveles." />
       {multi ? <Sections s={s} /> : <>
@@ -776,10 +777,10 @@ function LevelLoad({ s, plane }: { s: RackStructure; plane: number }) {
     {mode === 'manual' && <LoadEditor s={s} plane={plane} manual />}
     {mode === 'block' && <LoadHeight s={s} plane={plane} />}
     {mode !== 'manual' && config.loadKind !== 'manual' && (
-      <Field label={`Pallets en el nivel ${plane + 1}`} hint={own?.pallets ? `Sólo este nivel lleva ${plural(Math.min(s.palletsPerModule, own.pallets), 'pallet', 'pallets')}; los demás, ${s.palletsPerModule}.` : `Como los demás niveles: ${plural(s.palletsPerModule, 'pallet', 'pallets')} por módulo (se cambia en Todos).`}>{() => (
-        <Segmented label={`Pallets en el nivel ${plane + 1}`} value={own?.pallets ? String(Math.min(s.palletsPerModule, own.pallets)) : 'igual'}
+      <Field label={`Pallets en el nivel ${plane + 1}`} hint={own?.pallets ? `Sólo este nivel lleva ${plural(Math.min(s.palletsAcross, own.pallets), 'pallet', 'pallets')}; los demás, ${s.palletsAcross}.` : `Como los demás niveles: ${plural(s.palletsAcross, 'pallet', 'pallets')} por módulo (se cambia en Todos).`}>{() => (
+        <Segmented label={`Pallets en el nivel ${plane + 1}`} value={own?.pallets ? String(Math.min(s.palletsAcross, own.pallets)) : 'igual'}
           onChange={(v) => { const pallets = v === 'igual' ? undefined : Number(v); if (own) patchLoad(plane, { pallets }); else setOwnLoad(plane, true, undefined, { pallets }) }}
-          options={[{ value: 'igual', label: 'Como los demás' }, ...Array.from({ length: s.palletsPerModule }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }))]} />
+          options={[{ value: 'igual', label: 'Como los demás' }, ...Array.from({ length: s.palletsAcross }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }))]} />
       )}</Field>
     )}
     {(mode === 'block' || (mode === 'manual' && shapeOf(loadAt(config, plane), true) === 'block')) && (

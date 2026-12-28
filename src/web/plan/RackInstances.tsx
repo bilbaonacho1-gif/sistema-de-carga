@@ -16,6 +16,7 @@ import type { PlacedRack } from '../../shared/plan/depot'
 import type { RackPlacement } from '../../shared/plan/types'
 import { placementAngle, placementCenter } from '../../shared/plan/layout'
 import type { RackStructure } from '../../shared/rack/types'
+import { baysOf, middleAt } from '../../shared/rack/triple'
 import { braceMaterial, MATERIALS, m, paintMaterial } from '../three/materials'
 import { loadOf, stackOf, shapeOf, unitHeight } from '../../shared/rack/load'
 
@@ -48,6 +49,8 @@ function partsFor(s: RackStructure): Parts {
   if (hit) return hit
   const parts: Parts = { upright: [], brace: [], beam: [], pallet: [], load: [], unit: [] }
   const D = m(s.config.depth)
+  // pórtico triple: dónde va la columna del medio y para qué lado queda su cuerpo (atrás de su frente)
+  const bays = baysOf(s.config).map(m), midZ = -m(middleAt(s.config)), midSide = s.config.triple?.middle === 'back' ? 1 : -1
   const uw = m(s.upright.faceWidth), ud = m(s.upright.depth)
   const rowLength = m(s.totalWidth)
   const dir = new THREE.Vector3()
@@ -66,14 +69,16 @@ function partsFor(s: RackStructure): Parts {
       const Hf = m(f.columns[0]), Hb = m(f.columns[1])
       put('upright', x, Hf / 2, -ud / 2, uw, Hf, ud)
       put('upright', x, Hb / 2, -D + ud / 2, uw, Hb, ud)
+      if (f.mid) put('upright', x, m(f.mid.height) / 2, midZ + (midSide * ud) / 2, uw, m(f.mid.height), ud)
       const n = f.diagonals
       const y0 = 0.15, y1 = H - 0.15
-      for (let i = 0; i < n; i++) {
+      for (const [k, B] of bays.entries()) for (let i = 0; i < n; i++) {
+        const off = k === 0 ? 0 : midZ
         const ya = y0 + ((y1 - y0) * i) / n, yb = y0 + ((y1 - y0) * (i + 1)) / n
-        const za = i % 2 === 0 ? -ud : -D + ud, zb = i % 2 === 0 ? -D + ud : -ud
+        const za = i % 2 === 0 ? -ud : -B + ud, zb = i % 2 === 0 ? -B + ud : -ud
         dir.set(0, yb - ya, zb - za)
         const len = dir.length()
-        put('brace', x, (ya + yb) / 2, (za + zb) / 2, 0.03, len, 0.02, new THREE.Quaternion().setFromUnitVectors(UP, dir.normalize()))
+        put('brace', x, (ya + yb) / 2, off + (za + zb) / 2, 0.03, len, 0.02, new THREE.Quaternion().setFromUnitVectors(UP, dir.normalize()))
       }
     }
     for (const mod of row.modules) {
@@ -85,6 +90,7 @@ function partsFor(s: RackStructure): Parts {
         const y = m(lv.elevation) - bh / 2
         put('beam', x0 + W / 2, y, -bd / 2, W, bh, bd)
         put('beam', x0 + W / 2, y, -D + bd / 2, W, bh, bd)
+        if (mod.midBeam) put('beam', x0 + W / 2, m(lv.elevation) - m(mod.midBeam.height) / 2, midZ + (midSide * m(mod.midBeam.depth)) / 2, W, m(mod.midBeam.height), m(mod.midBeam.depth))
       }
     }
     const pal = s.pallet
@@ -99,10 +105,10 @@ function partsFor(s: RackStructure): Parts {
       if (!lv) continue
       const y = m(p.elevation)
       const lh = loadH(lv.loadHeight)
-      put('pallet', m(p.x), y + m(pal.height) / 2, -D / 2, m(pal.front), m(pal.height), m(pal.deep))
-      if (lh > 0) put('load', m(p.x), y + m(pal.height) + m(lh) / 2, -D / 2, m(pal.front) * 0.96, m(lh), m(pal.deep) * 0.96)
+      put('pallet', m(p.x), y + m(pal.height) / 2, -m(p.depthAt), m(pal.front), m(pal.height), m(pal.deep))
+      if (lh > 0) put('load', m(p.x), y + m(pal.height) + m(lh) / 2, -m(p.depthAt), m(pal.front) * 0.96, m(lh), m(pal.deep) * 0.96)
       const h = m(pal.height) + m(lh)
-      put('unit', m(p.x), y + h / 2, -D / 2, m(pal.front), h, m(pal.deep))
+      put('unit', m(p.x), y + h / 2, -m(p.depthAt), m(pal.front), h, m(pal.deep))
     }
   }
   partsCache.set(s, parts)

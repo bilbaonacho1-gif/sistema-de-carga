@@ -85,12 +85,14 @@ export interface RackConfiguration {
   frameParts?: Record<number, FrameParts>
   /** Cómo son TODOS los pórticos mientras no tengan piezas propias (se elige en el módulo inicial). */
   frameDefault?: FrameParts
+  /** Pórtico triple: con una tercera columna (ver shared/rack/triple). Sin esto, pórtico simple. `depth` es el fondo total en los dos. */
+  triple?: TripleFrame
   /**
    * Los módulos del proyecto (A, B, C…): ver shared/rack/modules. Los campos de arriba (width, height,
    * levels…) son los del módulo que se está editando (`moduleId`); los demás esperan acá.
    */
   moduleTypes?: { id: string; name: string; spec: Pick<RackConfiguration, 'width' | 'depth' | 'height' | 'levels' | 'floorStorage' | 'beamElevations' | 'uprightId' | 'beamId' | 'frameDefault' | 'accessories'>
-    & Partial<Pick<RackConfiguration, 'levelBeamIds' | 'levelClaws' | 'beamLoads'>>
+    & Partial<Pick<RackConfiguration, 'levelBeamIds' | 'levelClaws' | 'beamLoads' | 'triple'>>
     // el pallet y la carga de ese módulo (los guardados antes de esto no los traen: usan los del que se edita)
     & Partial<Pick<RackConfiguration, 'palletTypeId' | 'customPallet' | 'palletWeight' | 'palletsPerModule' | 'load' | 'levelWeights' | 'loadKind' | 'levelLoads' | 'palletLoads' | 'levelNotes'>> }[]
   moduleId?: string
@@ -316,6 +318,16 @@ export type Facing = 1 | -1
  * Las piezas de un pórtico que se pueden cambiar: cuántas riendas lleva (diagonales y horizontales)
  * y si le falta alguna base. Las dos columnas van siempre.
  */
+/** Un pórtico triple: dónde va la columna del medio, para dónde mira y qué viga lleva. */
+export interface TripleFrame {
+  /** Fondo del tramo de adelante (mm). Sin esto, la mitad del total: los dos tramos iguales. */
+  first?: number
+  /** Para dónde mira la columna del medio: al frente (como la de adelante) o para atrás. Sin esto, al frente. */
+  middle?: 'front' | 'back'
+  /** Perfil de la viga del medio. Sin esto, la más liviana que alcanza para lo que le toca (el doble). */
+  beamId?: string
+}
+
 export interface FrameParts {
   diagonals?: number
   horizontals?: number
@@ -332,6 +344,9 @@ export interface FrameParts {
   /** Alto propio de la columna de adelante o de la de atrás (mm): una puede ser más alta que la otra. */
   frontHeight?: number
   backHeight?: number
+  /** En un pórtico triple: el alto de la columna del medio y si va sin su base. */
+  midHeight?: number
+  noBaseMid?: boolean
 }
 
 export interface FrameLayout {
@@ -353,6 +368,8 @@ export interface FrameLayout {
   bases: [boolean, boolean]
   /** Alto de la columna de adelante y de la de atrás (pueden ser distintas). `height` es la más baja: hasta ahí llegan las riendas. */
   columns: [number, number]
+  /** Pórtico triple: la columna del medio y los micro tramos donde se agarran las riendas del lado cerrado. */
+  mid?: { height: number; base: boolean; stubs: { from: number; to: number }[] }
 }
 
 export interface ModuleLayout {
@@ -371,9 +388,14 @@ export interface ModuleLayout {
   section: number
   width: number
   height: number
+  /** Pallets por nivel del módulo (con pórtico triple, los de los dos tramos). */
   palletsPerModule: number
+  /** Cuántos de esos van uno al lado del otro. */
+  palletsAcross: number
   levels: LevelLayout[]
   beam: BeamProfile
+  /** Pórtico triple: el perfil de la viga del medio. */
+  midBeam?: BeamProfile
   /** Si el módulo está armado con otro módulo del proyecto: su configuración, su pallet y sus accesorios. */
   own?: { config: RackConfiguration; pallet: PalletType; accessories: AccessoryConfig; kind?: string }
 }
@@ -402,7 +424,7 @@ export interface BeamLayout {
   row: number
   module: number
   level: number
-  side: 'front' | 'back'
+  side: 'front' | 'mid' | 'back'
   length: number
   elevation: number
 }
@@ -417,6 +439,8 @@ export interface PositionSlot {
   slot: number
   /** Centro del pallet en X local de la fila. */
   x: number
+  /** Centro del pallet a lo largo del fondo (mm desde el frente). */
+  depthAt: number
   elevation: number
   occupied: boolean
 }
@@ -455,6 +479,8 @@ export interface LevelAccessories {
 }
 
 export interface ComponentCounts {
+  /** Pórtico triple: micro tramos de columna abulonados a la del medio. */
+  stubs: number
   frames: number
   uprights: number
   beams: number
@@ -510,6 +536,8 @@ export interface RackStructure {
 
   modulesPerRow: number
   palletsPerModule: number
+  /** Cuántos de esos van uno al lado del otro (con pórtico triple hay dos filas al fondo). */
+  palletsAcross: number
   palletsPerLevel: number
   storageLevels: number
   beamLevels: number
@@ -527,6 +555,8 @@ export interface RackStructure {
   maxFrameLoad: number
   /** Capacidad del par de vigas elegido para la luz configurada. */
   beamCapacity: number
+  /** Lo que le toca al par de vigas de los costados en cada nivel (con pórtico simple, todo el nivel). */
+  outerLoad: number
 
   counts: ComponentCounts
   materials: MaterialLine[]

@@ -5,6 +5,7 @@
  * cuántos racks entran en ESE depósito (filas, pasillos, columnas y zonas) y todo lo demás
  * (materiales, presupuesto) sale del depósito completo.
  */
+import { FrameKindFields } from '../web/pages/designer/FrameKindFields'
 import { BeamSelect } from '../web/pages/designer/BeamOptions'
 import { useDesignerHistory } from '../web/pages/designer/designerHistory'
 import { BraceEditor } from '../web/plan/BraceEditor'
@@ -50,6 +51,8 @@ import { metros, metrosNum } from '../shared/units'
 const L = DESIGN_RULES.limits
 const mm = metros
 const kg = (n: number) => `${fmt(n)} kg`
+/** El largo de la rienda de cada tramo del pórtico (uno solo si los dos miden lo mismo). */
+const lengthsOf = (bays: number[], len: (depth: number) => number) => [...new Set(bays.map(len))].join(' y ')
 
 const META: Record<FlowStep, { title: string; short: string; help: string }> = {
   deposito: { title: 'Tu depósito', short: 'Depósito', help: 'Dibujá el lugar: contorno, columnas, portones y las zonas donde no van racks. Si ya sabés dónde van los racks y los pasillos, marcalos con "Zona de racks" y "Pasillo". Todo lo demás se calcula a partir de este plano.' },
@@ -358,11 +361,10 @@ function RackStep({ s }: { s: RackStructure }) {
     <div className="cot-fields">
       <ProductPicker />
       <ModuleTabs />
+      {/* de las primeras cosas que se deciden: pórtico simple (dos columnas) o triple (tres) */}
+      <FrameKindFields s={s} />
       <NumberStepper label="Largo de viga (ancho del módulo)" meters value={config.width} min={L.width.min} max={L.width.max} step={50} typedStep={10} slider onChange={(width) => update({ width })}
         hint={<>{config.loadKind === 'manual' ? 'El largo de cada estante' : `${plural(s.palletsPerModule, 'pallet', 'pallets')} por nivel en cada módulo`}{config.width !== DEFAULT_CONFIGURATION.width && <> · <button type="button" className="link-btn" onClick={() => update({ width: DEFAULT_CONFIGURATION.width })}>Poner el estándar ({mm(DEFAULT_CONFIGURATION.width)})</button></>}</>} />
-      {/* el fondo estándar es 1 m: si este módulo tiene otro, se avisa y se vuelve con un toque */}
-      <NumberStepper label="Profundidad del pórtico" meters value={config.depth} min={L.depth.min} max={L.depth.max} step={50} typedStep={10} slider onChange={(depth) => update({ depth })}
-        hint={config.depth === DEFAULT_CONFIGURATION.depth ? `Estándar: ${mm(DEFAULT_CONFIGURATION.depth)}` : <><span className="late">No es el estándar ({mm(DEFAULT_CONFIGURATION.depth)}).</span> <button type="button" className="link-btn" onClick={() => update({ depth: DEFAULT_CONFIGURATION.depth })}>Poner {mm(DEFAULT_CONFIGURATION.depth)}</button></>} />
       <NumberStepper label="Altura" meters value={config.height} min={L.height.min} max={L.height.max} step={75} typedStep={75} slider onChange={(height) => update({ height })}
         hint={config.height > OFFICIAL_REFERENCE.maxHeight ? <span className="late">Supera los {mm(OFFICIAL_REFERENCE.maxHeight)} publicados.</span> : undefined} />
       {/* los niveles son los planos de vigas: el piso no cuenta (se dice "piso + 2 niveles") */}
@@ -397,7 +399,7 @@ function RackStep({ s }: { s: RackStructure }) {
             <button type="button" className="link-btn" onClick={toPieces}>Nombre y forma, en "Mis piezas"…</button>
           </div>
         )}
-        <Field label="Viga" hint={autoBeam ? `Automática: ${s.beam.name} para ${kg(s.levelLoad)} por nivel.` : `Carga por nivel: ${kg(s.levelLoad)}.`}>{(id) => (
+        <Field label="Viga" hint={autoBeam ? `Automática: ${s.beam.name} para ${kg(s.outerLoad)} por nivel${config.triple ? ', lo que les toca a las de los costados' : ''}.` : config.triple ? `A las de los costados les tocan ${kg(s.outerLoad)} por nivel.` : `Carga por nivel: ${kg(s.levelLoad)}.`}>{(id) => (
           <BeamSelect id={id} value={config.beamId ?? 'auto'} onChange={(v) => (v === 'nueva' ? newBeam() : update({ beamId: v }))} beams={all.beams}
             text={(b) => b.name}
             after={<option value="nueva">+ Poner las medidas yo…</option>}>
@@ -615,11 +617,12 @@ function FrameDefaults({ s }: { s: RackStructure }) {
     for (const k of Object.keys(next) as (keyof FrameParts)[]) if (next[k] === undefined || next[k] === false) delete next[k]
     update({ frameDefault: Object.keys(next).length ? next : undefined })
   }
-  const bases = (f.bases[0] ? 1 : 0) + (f.bases[1] ? 1 : 0)
-  const cols = f.columns[0] === f.columns[1] ? mm(f.columns[0]) : `${mm(f.columns[0])} y ${mm(f.columns[1])}`
+  const bases = (f.bases[0] ? 1 : 0) + (f.bases[1] ? 1 : 0) + (f.mid?.base ? 1 : 0)
+  const heights = [f.columns[0], ...(f.mid ? [f.mid.height] : []), f.columns[1]], times = f.mid ? 2 : 1
+  const cols = new Set(heights).size === 1 ? mm(heights[0]) : heights.map((h) => mm(h)).join(f.mid ? ', ' : ' y ')
   return (
-    <AccGroup title="Pórticos" summary={`2 columnas (${cols}) · ${bases === 1 ? '1 base' : `${bases} bases`} · ${f.diagonals + f.horizontals} riendas`} defaultOpen={!!d}>
-      <p className="muted small">Cada pórtico son dos columnas, sus bases y sus riendas. Lo que elijas acá vale para todos; después, en el plano, podés cambiar un pórtico solo.</p>
+    <AccGroup title="Pórticos" summary={`${f.mid ? 3 : 2} columnas (${cols}) · ${bases === 1 ? '1 base' : `${bases} bases`} · ${(f.diagonals + f.horizontals) * times} riendas${f.mid ? ` · ${f.mid.stubs.length} micro tramos` : ''}`} defaultOpen={!!d}>
+      <p className="muted small">Cada pórtico son {f.mid ? 'tres' : 'dos'} columnas, sus bases y sus riendas{f.mid ? ' (las mismas en los dos tramos)' : ''}. Lo que elijas acá vale para todos; después, en el plano, podés cambiar un pórtico solo.</p>
       <p className="muted small"><b>Arriostre sobre el pasillo:</b> une dos racks enfrentados, así que se pone en <b>Distribución</b>: tocá un rack, elegí un número de "Pórtico" y abajo de su tarjeta tocá "Poner arriostre".</p>
       <div className="own-fields">
         <NumberStepper label="Riendas diagonales" value={f.diagonals} min={0} max={60} step={1} onChange={(diagonals) => set({ diagonals })}
@@ -632,9 +635,12 @@ function FrameDefaults({ s }: { s: RackStructure }) {
           onChange={(frontHeight) => set({ frontHeight })} hint={d?.frontHeight === undefined ? 'El alto del rack' : 'Propia'} />
         <NumberStepper label="Columna de atrás" meters value={f.columns[1]} min={L.height.min} max={L.height.max} step={75} typedStep={75}
           onChange={(backHeight) => set({ backHeight })} hint={d?.backHeight === undefined ? 'El alto del rack' : 'Propia'} />
+        {f.mid && <NumberStepper label="Columna del medio" meters value={f.mid.height} min={L.height.min} max={L.height.max} step={75} typedStep={75}
+          onChange={(midHeight) => set({ midHeight })} hint={d?.midHeight === undefined ? 'El alto del rack' : 'Propia'} />}
       </div>
       <p className="muted small">Una columna puede ser más alta que la otra, por ejemplo donde va un arriostre superior. La de adelante es la del lado del pasillo.</p>
       <Switch label="Base de adelante" checked={f.bases[0]} onChange={(v) => set({ noBaseFront: v ? undefined : true })} hint="La de la columna del lado del pasillo." />
+      {f.mid && <Switch label="Base del medio" checked={f.mid.base} onChange={(v) => set({ noBaseMid: v ? undefined : true })} />}
       <Switch label="Base de atrás" checked={f.bases[1]} onChange={(v) => set({ noBaseBack: v ? undefined : true })} />
       {d && <button type="button" className="link-btn" onClick={() => update({ frameDefault: undefined })}>Volver a los pórticos de siempre</button>}
     </AccGroup>
@@ -892,6 +898,7 @@ function SummaryStep({ depot }: { depot: Depot }) {
         ['Bases', fmt(b.bases)],
         ['Riendas diagonales', fmt(b.diagonals)],
         ['Riendas horizontales', fmt(b.horizontals)],
+        ...(b.stubs ? [['Micro tramos de columna', fmt(b.stubs)] as [string, string]] : []),
         ['Vigas', b.beamGroups.length > 1 ? `${fmt(b.beams)} en ${b.beamGroups.length} largos` : fmt(b.beams)],
         ['Pasadores de seguridad', fmt(b.safetyPins)],
         ['Anclajes al piso', fmt(b.anchorBolts)],
@@ -905,9 +912,9 @@ function SummaryStep({ depot }: { depot: Depot }) {
           <span className="field__label">Pórticos por medida</span>
           <ul>
             {b.frameGroups.map((g) => (
-              <li key={`${g.front}-${g.back}-${g.depth}-${g.upright}`}>
-                <strong>{fmt(g.frames)} × {g.front === g.back ? mm(g.front) : `${mm(g.front)} / ${mm(g.back)}`} de alto · {mm(g.depth)} de fondo</strong>
-                <span>{g.upright} · {fmt(g.columns)} columnas · {fmt(g.bases)} bases · {fmt(g.diagonals)} riendas diagonales de {diagonalLength(g.depth)} mm · {fmt(g.horizontals)} horizontales de {horizontalLength(g.depth)} mm</span>
+              <li key={`${g.front}-${g.back}-${g.mid ?? ''}-${g.bays.join('+')}-${g.upright}`}>
+                <strong>{fmt(g.frames)} × {g.front === g.back ? mm(g.front) : `${mm(g.front)} / ${mm(g.back)}`} de alto · {mm(g.depth)} de fondo{g.bays.length > 1 && ` · triple (${g.bays.map(mm).join(' + ')})`}</strong>
+                <span>{g.upright} · {fmt(g.columns)} columnas · {fmt(g.bases)} bases · {fmt(g.diagonals)} riendas diagonales de {lengthsOf(g.bays, diagonalLength)} mm · {fmt(g.horizontals)} horizontales de {lengthsOf(g.bays, horizontalLength)} mm{g.stubs > 0 && ` · ${fmt(g.stubs)} micro tramos`}</span>
               </li>
             ))}
           </ul>

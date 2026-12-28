@@ -12,6 +12,7 @@ import type { Plan, SymbolKind } from './plan/types'
 import { BEAM_PROFILES, CAJON_HEIGHTS, DESIGN_RULES, OBJECT_COLORS } from './rack/technicalSpecs'
 import type { AccessoryConfig, FrameParts, RackConfiguration } from './rack/types'
 import { deckName } from './rack/levelAccessories'
+import { depthLimits } from './rack/triple'
 import { metros } from './units'
 
 const L = DESIGN_RULES.limits
@@ -44,6 +45,8 @@ export interface Order {
   levels?: number
   width?: number
   depth?: number
+  /** Pórtico triple (tres columnas) o simple. */
+  triple?: boolean
   palletWeight?: number
   floorStorage?: boolean
   aisle?: number
@@ -187,7 +190,10 @@ export function parseOrder(text: string): Order {
   if (width) o.width = clamp(mm(width), L.width)
 
   const depth = first(t, [`(?:profundidad|fondo)\\s*(?:de\\s*)?${NUM}`, `${NUM}${UNIT}\\s*de\\s*(?:fondo|profundidad)`])
-  if (depth) o.depth = clamp(mm(depth), L.depth)
+  // con tres columnas el fondo es el total de los dos tramos: el tope es otro
+  if (/porticos?\s+triples?|(?:tres|3)\s+columnas\s+por\s+portico/.test(t)) o.triple = true
+  else if (/porticos?\s+simples?/.test(t)) o.triple = false
+  if (depth) o.depth = clamp(mm(depth), o.triple ? depthLimits(true) : L.depth)
 
   const tons = first(t, [`${NUM}\\s*(?:toneladas?|tn|t)\\b`])
   const kilos = first(t, [`${NUM}\\s*(?:kg|kilos?|kgs)\\b`])
@@ -316,6 +322,7 @@ export function describeOrder(o: Order): string[] {
   if (o.frame?.backHeight) out.push(`Columna de atrás de ${metros(o.frame.backHeight)}`)
   if (o.width) out.push(`Vigas de ${metros(o.width)}`)
   if (o.beamId) out.push(beamName(o.beamId))
+  if (o.triple !== undefined) out.push(o.triple ? 'Pórtico triple (tres columnas)' : 'Pórtico simple (dos columnas)')
   if (o.depth) out.push(`Profundidad de ${metros(o.depth)}`)
   if (o.palletWeight) out.push(`Pallets de ${o.palletWeight.toLocaleString('es-AR')} kg`)
   if (o.floorStorage !== undefined) out.push(o.floorStorage ? 'Con pallets en el piso' : 'Sin pallets en el piso')

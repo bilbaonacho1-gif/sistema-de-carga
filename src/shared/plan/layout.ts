@@ -43,6 +43,8 @@ export interface RackModuleSize {
   width: number
   /** Profundidad del bastidor. */
   depth: number
+  /** Pórtico triple: a qué parte del fondo va la columna del medio, desde el frente (0,5 = al medio). */
+  mid?: number
   /** Ancho de la columna (lo que ocupa cada bastidor a lo largo de la fila). */
   upright: number
   /** Separación entre las dos filas de un par espalda con espalda. */
@@ -50,7 +52,7 @@ export interface RackModuleSize {
   /** Ancho de cada tipo de columna (id → mm), para los racks que eligen el suyo. */
   uprightWidths?: Record<string, number>
   /** Medidas de cada módulo del proyecto (id → medidas): un rack usa las de su módulo. */
-  types?: Record<string, { width: number; depth: number; upright: number; name?: string; pallets?: number; palletFront?: number; palletDeep?: number; slats?: number }>
+  types?: Record<string, { width: number; depth: number; mid?: number; upright: number; name?: string; pallets?: number; palletFront?: number; palletDeep?: number; slats?: number }>
   /** El módulo de los racks que no dicen cuál usan. */
   defaultType?: string
   /** Para dibujar los pallets en el plano: cuántos por módulo y su medida (frente y fondo). */
