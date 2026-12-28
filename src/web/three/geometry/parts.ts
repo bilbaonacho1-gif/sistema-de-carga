@@ -261,10 +261,10 @@ export function palletGeometry(p: PalletType) {
 }
 
 /* ---------- Carga (caja de cartón) ---------- */
-export function loadGeometry(p: PalletType, heightMm: number) {
+export function loadGeometry(p: PalletType, heightMm: number, light = false) {
   const h = Math.round(heightMm / 10) * 10
-  return cached(store, `load-${p.id}-${h}`, () => {
-    const g = new RoundedBoxGeometry(m(p.front) - 0.04, m(h), m(p.deep) - 0.1, 2, 0.012)
+  return cached(store, `load-${p.id}-${h}${light ? '-l' : ''}`, () => {
+    const g = new RoundedBoxGeometry(m(p.front) - 0.04, m(h), m(p.deep) - 0.1, light ? 1 : 2, 0.012)
     g.translate(0, m(h) / 2, 0)
     return g
   }, 40)

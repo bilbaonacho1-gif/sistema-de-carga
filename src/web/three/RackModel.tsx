@@ -13,6 +13,7 @@ import * as THREE from 'three'
 import { DESIGN_RULES, VISUAL } from '../../shared/rack/technicalSpecs'
 import type { BeamProfile, DeckKind, FrameLayout, LevelLayout, ModuleLayout, PositionSlot, RackStructure, RowLayout, RowEnd, LoadCardStyle, PalletType } from '../../shared/rack/types'
 import { Animated, LightModel, StillModel } from './Animated'
+import { lightBoxesGeometry, lightRollsGeometry } from './geometry/light'
 import {
   basePlateGeometry, beamGeometry, bracingGeometry, connectorGeometry, boxCenter, boxesGeometry, loadGeometry, palletGeometry, protectorGeometry, rollsGeometry,
 } from './geometry/parts'
@@ -642,9 +643,10 @@ function BeamLevel({ structure, mod, plane }: { structure: RackStructure; mod: M
   const D = m(config.depth)
   const bh = m(beam.height)
   const bd = m(beam.depth)
+  const still = useContext(StillModel)
   // las vigas de Sistemas de Carga (cajón, sigma, Z) con su corte; la de atrás, espejada (lo de adentro mira al frente)
-  const geo = beam.kind && !beam.shape ? kindBeamGeometry(beam) : beamGeometry(beam)
-  const geoBack = beam.kind && !beam.shape ? kindBeamGeometry(beam, true) : geo
+  const geo = beam.kind && !beam.shape ? kindBeamGeometry(beam, false, still) : beamGeometry(beam)
+  const geoBack = beam.kind && !beam.shape ? kindBeamGeometry(beam, true, still) : geo
   const acc = structure.accessories
   const claw = mod.levels.filter((l) => l.hasBeam)[plane]?.claw ?? 'normal'
   const left = connectorGeometry(-1, upright, beam, paintHex(acc.beamColor), claw)
@@ -664,7 +666,7 @@ function BeamLevel({ structure, mod, plane }: { structure: RackStructure; mod: M
     return {
       z: -m(middleAt(config)), back, turn: back ? Math.PI : 0,
       y: -m(slatDrop(beam)), bh: m(midBeam.height), bd: m(midBeam.depth),
-      geo: own ? kindBeamGeometry(midBeam, back) : beamGeometry(midBeam),
+      geo: own ? kindBeamGeometry(midBeam, back, still) : beamGeometry(midBeam),
       left: connectorGeometry(-1, upright, midBeam, paintHex(acc.beamColor), claw), right: connectorGeometry(1, upright, midBeam, paintHex(acc.beamColor), claw),
     }
   })()
@@ -791,6 +793,8 @@ function PalletLoad({ structure, loadHeight: fullHeight, plane, slot = 0, shelf,
 }) {
   const c = structure.config
   const show = useContext(ShowLoadContext)
+  // en el depósito (el modelo que se funde en pocas mallas), la carga liviana: se ve igual, sin lo que queda tapado
+  const still = useContext(StillModel)
   const pick = useContext(BoxPickContext)
   // los carteles de peso: en el módulo (donde además se tocan) y en el depósito
   const cards = useContext(LoadCardsContext) || !!pick
@@ -821,7 +825,8 @@ function PalletLoad({ structure, loadHeight: fullHeight, plane, slot = 0, shelf,
     <group>
       {!manual && <mesh geometry={palletGeometry(pallet)} material={MATERIALS.wood} castShadow />}
       {stack && [...groups].map(([kg, list]) => {
-        const geo = shape === 'rolls' ? rollsGeometry(pallet, stack, unitH, list) : boxesGeometry(pallet, stack, unitH, list)
+        const geo = still ? (shape === 'rolls' ? lightRollsGeometry : lightBoxesGeometry)(stack, unitH, list, drawn)
+          : shape === 'rolls' ? rollsGeometry(pallet, stack, unitH, list) : boxesGeometry(pallet, stack, unitH, list)
         return (
           <mesh key={kg} geometry={geo} material={unitMat(kg)} position={[0, m(pallet.height), 0]} castShadow
             onClick={pick ? (e) => {
@@ -838,7 +843,7 @@ function PalletLoad({ structure, loadHeight: fullHeight, plane, slot = 0, shelf,
         </mesh>
       )}
       {!stack && loadHeight > 0 && (
-        <mesh geometry={loadGeometry(pallet, loadHeight)} material={!manual && loadHeight > free ? LOAD_OVER : MATERIALS.cardboard} position={[0, m(pallet.height), 0]} castShadow
+        <mesh geometry={loadGeometry(pallet, loadHeight, still)} material={!manual && loadHeight > free ? LOAD_OVER : MATERIALS.cardboard} position={[0, m(pallet.height), 0]} castShadow
           onClick={pick ? (e) => { if (e.delta > 5) return; e.stopPropagation(); pick.onPick({ plane, n: WHOLE_LOAD, slot }, new THREE.Box3().setFromObject(e.object).getCenter(new THREE.Vector3())) } : undefined} />
       )}
       {/* el bloque dice cuánto pesa y lleva su comentario; con cajas, sólo el comentario (cada caja ya dice su peso) */}

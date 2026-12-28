@@ -32,7 +32,7 @@ import type { RackConfiguration } from '../../shared/rack/types'
 const Plan3D = lazy(() => import('./Plan3D').then((x) => ({ default: x.Plan3D })))
 
 /** Con muchos pallets el 3D se pone pesado: arriba de este número arrancan ocultos. */
-const MANY_PALLETS = 1500
+const MANY_PALLETS = 5000
 
 export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLayer?: PlanRackLayer; racks?: PlacedRack[]; summary?: ReactNode; /** Píxeles a la derecha que tapa un panel suelto (el plano se encuadra dejándolos libres). */ reserveRight?: number }) {
   const { view3d: want3d, setView3d, plan, isolate, setIsolate, selection, walk, setWalk, tool, setTool, symbolKind, setSymbolKind, lock3d, setLock3d, allDims, setAllDims, showWeights, setShowWeights, showNotes, setShowNotes, photoMode, setPhotoMode } = usePlan()

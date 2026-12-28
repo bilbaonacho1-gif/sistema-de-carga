@@ -17,7 +17,7 @@ export type P = [number, number]
 const SEG_ARC = 4
 
 /** Redondea las esquinas de una polilínea abierta con un radio. */
-function fillet(pts: P[], r: number): P[] {
+function fillet(pts: P[], r: number, light = false): P[] {
   const out: P[] = [pts[0]]
   for (let i = 1; i < pts.length - 1; i++) {
     const [p0, p, p1] = [pts[i - 1], pts[i], pts[i + 1]]
@@ -32,7 +32,7 @@ function fillet(pts: P[], r: number): P[] {
     const side = cross > 0 ? 1 : -1
     const c: P = [t1[0] - d1[1] * rr * side, t1[1] + d1[0] * rr * side]
     const a0 = Math.atan2(t1[1] - c[1], t1[0] - c[0])
-    const steps = Math.max(2, Math.ceil((Math.abs(turn) / (Math.PI / 2)) * SEG_ARC))
+    const steps = light ? 1 : Math.max(2, Math.ceil((Math.abs(turn) / (Math.PI / 2)) * SEG_ARC))
     for (let k = 0; k <= steps; k++) { const a = a0 + (turn * k) / steps; out.push([c[0] + Math.cos(a) * rr, c[1] + Math.sin(a) * rr]) }
   }
   out.push(pts[pts.length - 1])
@@ -57,8 +57,8 @@ function offset(pts: P[], dist: number): P[] {
 }
 
 /** El contorno cerrado de una chapa doblada: `chain` es una cara de la chapa (mm) y el espesor va a su izquierda. */
-export function sheetOutline(chain: P[], t: number, innerR = t): P[] {
-  const mid = fillet(offset(chain, t / 2), innerR + t / 2)
+export function sheetOutline(chain: P[], t: number, innerR = t, light = false): P[] {
+  const mid = fillet(offset(chain, t / 2), innerR + t / 2, light)
   return [...offset(mid, t / 2), ...offset(mid, -t / 2).reverse()]
 }
 
@@ -71,8 +71,22 @@ function extrude(outline: P[]): THREE.BufferGeometry {
   return g
 }
 
+/** Sólo la cara de afuera de la chapa (la de `chain`), a lo largo de 1 m sobre X: para la viga cajón, que es cerrada y por dentro no se ve. */
+function skin(chain: P[], t: number, r: number): THREE.BufferGeometry {
+  const line = offset(fillet(offset(chain, t / 2), r + t / 2, true), -t / 2), pos: number[] = []
+  for (let i = 0; i < line.length - 1; i++) {
+    const [z0, y0] = line[i].map(m), [z1, y1] = line[i + 1].map(m)
+    // la chapa queda a la izquierda del recorrido: la cara mira a la derecha
+    pos.push(-0.5, y0, z0, 0.5, y1, z1, -0.5, y1, z1, -0.5, y0, z0, 0.5, y0, z0, 0.5, y1, z1)
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g.computeVertexNormals()
+  return g
+}
+
 /** Los cortes de chapa de cada tipo (mm; u = hacia el pasillo, v = arriba; centrados). Cada cadena es la cara de afuera y el espesor va a su izquierda (hacia adentro). */
-function sections(beam: BeamProfile): { chain: P[]; t: number; r?: number }[] {
+function sections(beam: BeamProfile, light = false): { chain: P[]; t: number; r?: number }[] {
   const h = beam.height / 2, d = beam.depth / 2
   if (beam.kind === 'sigma') {
     // plano «Vigas sigma»: pestañas de 16 adentro; afuera (pasillo) el alma entra 14 en diagonal (18°) a lo largo
@@ -92,7 +106,8 @@ function sections(beam: BeamProfile): { chain: P[]; t: number; r?: number }[] {
   const groove = (cx: number, y: number, dir: 1 | -1, from: number): P[] => {
     // de un lado al otro de la canaleta, en el sentido en que se recorre el ala (from = signo del avance en x)
     const pts: P[] = []
-    for (let k = 0; k <= 8; k++) { const a = (Math.PI * k) / 8; pts.push([cx - from * gr * Math.cos(a), y - dir * gr * Math.sin(a)]) }
+    const n = light ? 4 : 8
+    for (let k = 0; k <= n; k++) { const a = (Math.PI * k) / n; pts.push([cx - from * gr * Math.cos(a), y - dir * gr * Math.sin(a)]) }
     return pts
   }
   const ribs = (x: number, inward: 1 | -1): P[] => [rib.at, -rib.at].flatMap((yc): P[] => [
@@ -120,11 +135,13 @@ const store = new Map<string, THREE.BufferGeometry>()
 /**
  * La viga del tipo que sea (1 m sobre X). back = la de atrás del módulo: espejada, así el lado de
  * adentro del rack (donde abre la sigma o está el escalón de la Z) mira hacia el frente.
+ * light = la del depósito: los dobleces en menos pasos y, en la cajón, sin el lado de adentro.
  */
-export function kindBeamGeometry(beam: BeamProfile, back = false): THREE.BufferGeometry {
-  return cached(store, `kbeam-${beam.kind}-${beam.height}x${beam.depth}-${back ? 'b' : 'f'}`, () => {
-    const parts = sections(beam).map(({ chain, t, r }) => {
-      const outline = sheetOutline(chain, t, r ?? t)
+export function kindBeamGeometry(beam: BeamProfile, back = false, light = false): THREE.BufferGeometry {
+  return cached(store, `kbeam-${beam.kind}-${beam.height}x${beam.depth}-${back ? 'b' : 'f'}${light ? 'l' : ''}`, () => {
+    const parts = sections(beam, light).map(({ chain, t, r }) => {
+      if (light && beam.kind === 'cajon') return mergeVertices(skin(chain, t, r ?? t), 1e-6)
+      const outline = sheetOutline(chain, t, r ?? t, light)
       const g = extrude(outline)
       g.deleteAttribute('uv')
       return mergeVertices(g, 1e-6)

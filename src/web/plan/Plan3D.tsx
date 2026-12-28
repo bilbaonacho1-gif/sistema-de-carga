@@ -28,6 +28,7 @@ import { withSupportPositions } from '../../shared/rack/levelAccessories'
 import { defaultModuleId, patchModuleAccessories } from '../../shared/rack/modules'
 import { LightModel } from '../three/Animated'
 import { BakedRacks } from './BakedRacks'
+import { ShadowKeeper } from './ShadowKeeper'
 import { aisleGaps } from './PlanNotes'
 import { Door3D, Puerta3D } from './Door3D'
 import { doorEdge, doorKind, doorSpan, doorWall } from '../../shared/plan/doors'
@@ -46,7 +47,7 @@ import { SignPost } from './Signs3D'
 import { boxInMeters, useSurfaceMap } from './textures'
 import { flyBridge, isFlying as flyingNow, type FlyKey } from './fly'
 import { photoBridge, photoFrame, photoSpots } from './photos'
-import { attachTouchNav } from '../three/touchNav'
+import { attachTouchNav, isTouchScreen } from '../three/touchNav'
 import { useDock } from '../components/dock'
 
 const m = (mm: number) => mm / 1000
@@ -696,7 +697,10 @@ interface Props { plan: Plan; racks?: PlacedRack[]; showLoads?: boolean; issues?
  * simplificados (cajas, en lote) en vez de con todo el detalle. Lo que pesa son los módulos, no la
  * cantidad de racks: 40 racks cortos van con detalle; 20 filas larguísimas, no.
  */
-const MANY_MODULES = 320
+const MANY_MODULES = 640
+/** En un celular o una tablet, antes: la placa de video es más chica. También es desde donde se dibuja con menos puntos por pantalla. */
+const SOME_MODULES = 320
+const tooMany = (n: number) => n > (isTouchScreen() ? SOME_MODULES : MANY_MODULES)
 const modulesIn = (racks: PlacedRack[] | undefined) => (racks ?? []).reduce((n, r) => n + r.structure.rows.length * r.structure.modulesPerRow, 0)
 
 /** En una pantalla angosta (un celular parado) la cámara arranca más lejos, para que entre todo el depósito. */
@@ -722,14 +726,14 @@ export function Plan3D(props: Props) {
   const { center, span, half } = view
   const [stats, setStats] = useState<InstanceStats | null>(null)
   const zoomRef = useRef<((k: number) => void) | null>(null)
-  const many = modulesIn(props.racks) > MANY_MODULES
+  const modules = modulesIn(props.racks), many = tooMany(modules)
   const walking = usePlan((s) => !!s.walk)
   const photo = usePlan((s) => s.photo), photoGrid = usePlan((s) => s.photoGrid)
   useEffect(() => { if (!many) setStats(null) }, [many])
   return (
     <div className="plan3d">
     {/* frameloop "demand": se dibuja sólo cuando algo cambia o se mueve la cámara (depósitos grandes) */}
-    <Canvas shadows frameloop="demand" dpr={[1, many ? 1.25 : 2]} camera={{ fov: 40, near: 0.1, far: Math.max(2000, span * 10), position: homeSpot(center, span, startK) }}
+    <Canvas shadows frameloop="demand" dpr={[1, modules > SOME_MODULES ? 1.25 : 2]} camera={{ fov: 40, near: 0.1, far: Math.max(2000, span * 10), position: homeSpot(center, span, startK) }}
       onPointerMissed={() => { const s = usePlan.getState(); s.select(null); s.setPiece(null) }}>
       <color attach="background" args={['#eef0f2']} />
       <hemisphereLight args={['#ffffff', '#cfd3d8', 1]} />
@@ -744,6 +748,7 @@ export function Plan3D(props: Props) {
         shadow-mapSize={[2048, 2048]} shadow-camera-left={-span} shadow-camera-right={span} shadow-camera-top={span} shadow-camera-bottom={-span} />
       {(!photo || photoGrid) && <Grid position={[0, -0.002, 0]} infiniteGrid cellSize={1} sectionSize={5} cellColor="#dfe2e6" sectionColor="#c9cdd2" fadeDistance={span * 4} />}
       <Scene {...props} span={span} onStats={setStats} />
+      <ShadowKeeper />
       {/* la rueda acerca hacia donde está el puntero y el clic derecho corre la vista sobre el piso: así se llega a cualquier rincón */}
       <OrbitControls makeDefault target={center} enableDamping zoomToCursor screenSpacePanning={false} maxPolarAngle={Math.PI / 2 - 0.02} minDistance={2} maxDistance={span * 6} />
       <FlyControls center={center} span={span} half={half} racks={props.racks} />
@@ -842,7 +847,7 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
   }, [racks, isolate])
   const shownPlacements = useMemo(() => shown.map((r) => r.placement), [shown])
   // con muchísimos módulos a la vista, van simplificados
-  const simple = modulesIn(shown) > MANY_MODULES
+  const simple = tooMany(modulesIn(shown))
   const isSel = (kind: string, id: string | number) => (!!selection && selection.kind === kind && ('id' in selection ? selection.id : 'index' in selection ? selection.index : undefined) === id)
     || (selection?.kind === 'many' && typeof id === 'string' && isPicked(selection, kind, id))
   const selRacks = useMemo(() => new Set(selectedRackIds(selection)), [selection])
