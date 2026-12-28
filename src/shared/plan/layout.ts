@@ -41,6 +41,8 @@ export const DEFAULT_LAYOUT: LayoutOptions = {
   orientation: 'x', aisle: 3000, backToBack: true, wallGap: 200, endGap: 3000, obstacleGap: 150,
 }
 
+export interface LaneSize { deep: number; through: boolean; porticos: { at: number; depth: number }[] }
+
 export interface RackModuleSize {
   /** Largo de viga (luz libre del módulo). */
   width: number
@@ -48,6 +50,8 @@ export interface RackModuleSize {
   depth: number
   /** Pórtico triple: a qué parte del fondo va la columna del medio, desde el frente (0,5 = al medio). */
   mid?: number
+  /** Rack penetrable: cuántos pallets van al fondo de la calle, si se entra por los dos lados y dónde van los pórticos. */
+  lane?: LaneSize
   /** Ancho de la columna (lo que ocupa cada bastidor a lo largo de la fila). */
   upright: number
   /** Separación entre las dos filas de un par espalda con espalda. */
@@ -55,7 +59,7 @@ export interface RackModuleSize {
   /** Ancho de cada tipo de columna (id → mm), para los racks que eligen el suyo. */
   uprightWidths?: Record<string, number>
   /** Medidas de cada módulo del proyecto (id → medidas): un rack usa las de su módulo. */
-  types?: Record<string, { width: number; depth: number; mid?: number; upright: number; name?: string; pallets?: number; palletFront?: number; palletDeep?: number; slats?: number }>
+  types?: Record<string, { width: number; depth: number; mid?: number; lane?: LaneSize; upright: number; name?: string; pallets?: number; palletFront?: number; palletDeep?: number; slats?: number }>
   /** El módulo de los racks que no dicen cuál usan. */
   defaultType?: string
   /** Para dibujar los pallets en el plano: cuántos por módulo y su medida (frente y fondo). */
@@ -227,10 +231,10 @@ function layoutRegion(plan: Plan, size: RackModuleSize, opt: LayoutOptions, area
     if (mid - half - lo >= 2 * size.width + 3 * size.upright) obstacles.push({ x0: mid - half, y0: -Infinity, x1: mid + half, y1: Infinity })
   }
   along.sort((a, b) => a.y0 - b.y0)
-  const segments: { y0: number; y1: number; afterAisle: boolean }[] = []
+  const segments: { y0: number; y1: number; afterAisle: boolean; beforeAisle?: boolean }[] = []
   let from = top, afterAisle = false
   for (const a of along) {
-    if (a.y0 - g > from) segments.push({ y0: from, y1: a.y0 - g, afterAisle })
+    if (a.y0 - g > from) segments.push({ y0: from, y1: a.y0 - g, afterAisle, beforeAisle: true })
     from = Math.max(from, a.y1 + g)
     afterAisle = true
   }
@@ -239,10 +243,20 @@ function layoutRegion(plan: Plan, size: RackModuleSize, opt: LayoutOptions, area
   // franjas: profundidad de cada una (fila simple o par) separadas por pasillos
   const D = size.depth
   const pairDepth = 2 * D + size.backToBackGap
-  const bands: { y: number; depth: number; pair: boolean }[] = []
+  // `turn`: una fila de penetrable tiene un solo frente, así que se da vuelta si el pasillo le queda del otro lado
+  const bands: { y: number; depth: number; pair: boolean; turn?: boolean }[] = []
+  const lane = size.lane
   for (const seg of segments) {
     let y = seg.y0
     const push = (depth: number, pair: boolean) => { bands.push({ y, depth, pair }); y += depth }
+    if (lane?.through) {
+      // penetrable con dos entradas: siempre simple y con pasillo de los dos lados
+      y = seg.afterAisle ? seg.y0 : seg.y0 + opt.aisle
+      const end = seg.beforeAisle ? seg.y1 : seg.y1 - opt.aisle
+      for (; y + D <= end; y += opt.aisle) push(D, false)
+      continue
+    }
+    const first = bands.length
     if (opt.backToBack) {
       // contra una pared o el borde de la zona va una fila simple; pegado a un pasillo, un par
       // (el pasillo ya le da acceso)
@@ -254,6 +268,12 @@ function layoutRegion(plan: Plan, size: RackModuleSize, opt: LayoutOptions, area
       if (y + D <= seg.y1) push(D, false)
       while (y + opt.aisle + D <= seg.y1) { y += opt.aisle; push(D, false) }
     }
+    if (lane) bands.slice(first).forEach((b, i, all) => {
+      if (b.pair) return
+      const above = i > 0 || seg.afterAisle, below = i < all.length - 1 || !!seg.beforeAisle
+      // (derecha, la fila mira para abajo; en vertical, para la izquierda, que espejada es arriba)
+      b.turn = flip ? !above && below : above && !below
+    })
   }
 
   const placements: RackPlacement[] = []
@@ -271,7 +291,7 @@ function layoutRegion(plan: Plan, size: RackModuleSize, opt: LayoutOptions, area
       const pos = flip ? swap(corner) : corner
       placements.push({
         id: `${prefix}r${bi + 1}-${ii + 1}`, x: pos.x, y: pos.y, orientation: opt.orientation,
-        modules, length, depth: band.depth, pair: band.pair, ...(type ? { type } : {}),
+        modules, length, depth: band.depth, pair: band.pair, ...(type ? { type } : {}), ...(band.turn ? { angle: 180 } : {}),
       })
     })
   })

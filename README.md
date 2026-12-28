@@ -70,8 +70,8 @@ Referencia medida (compilación de producción): depósito de 300 × 300 m con c
 - **Lista de materiales** por medida, descargable en CSV y guardada con cada pedido de presupuesto.
   Los **precios** se cargan en `PRICE_LIST` (`src/shared/rack/technicalSpecs.ts`) por código de pieza;
   con todos los precios cargados, muestra el total.
-- Catálogo de productos en `src/shared/catalog.ts`: por ahora sólo el rack selectivo está habilitado;
-  los demás (pasarela, penetrable, estanterías, entrepisos, carros móviles, lockers) figuran como
+- Catálogo de productos en `src/shared/catalog.ts`: están habilitados el rack selectivo y el penetrable
+  (`src/shared/rack/driveIn.ts`: calles, ménsulas, rieles, una o dos entradas); los demás (pasarela, estanterías, entrepisos, carros móviles, lockers) figuran como
   "Próximamente". Un rack con varios tramos todavía no se puede agregar al mapa del almacén.
 
 Todo está conectado: aprobar un pedido reserva stock en posiciones concretas, entregarlo lo

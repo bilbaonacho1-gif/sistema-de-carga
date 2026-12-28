@@ -5,19 +5,21 @@
  */
 import { newId } from './edit'
 import { edges, outlinePolygon, pointInPolygon } from './geometry'
-import { autoLayout, depotBox, placementAngle, placementBounds, placementCenter, placementPolygon, placementRect, rotateAround, type LayoutOptions, type LayoutResult, type RackModuleSize } from './layout'
+import { autoLayout, depotBox, placementAngle, placementBounds, placementCenter, placementPolygon, placementRect, rotateAround, type LaneSize, type LayoutOptions, type LayoutResult, type RackModuleSize } from './layout'
 import type { ModulePieces, Plan, PlanPoint, PlanSelection, RackPlacement } from './types'
 import { UPRIGHT_PROFILES } from '../rack/technicalSpecs'
 
 type Rect = { x: number; y: number; w: number; h: number }
 
 /** Medidas del módulo de este rack: las del depósito, o las propias si se cambiaron sus piezas. */
-export function rackDims(p: RackPlacement, size: RackModuleSize): { width: number; depth: number; upright: number; mid?: number } {
+export function rackDims(p: RackPlacement, size: RackModuleSize): { width: number; depth: number; upright: number; mid?: number; lane?: LaneSize } {
   const up = p.uprightId && p.uprightId !== 'auto' ? size.uprightWidths?.[p.uprightId] ?? UPRIGHT_PROFILES.find((u) => u.id === p.uprightId)?.faceWidth : undefined
   // las medidas de su módulo (A, B, C…); encima, las que se le cambiaron a este rack
   const t = size.types?.[p.type ?? ''] ?? (size.defaultType ? size.types?.[size.defaultType] : undefined)
   const mid = t ? t.mid : size.mid
-  return { width: p.beamLength ?? t?.width ?? size.width, depth: p.frameDepth ?? t?.depth ?? size.depth, upright: up ?? t?.upright ?? size.upright, ...(mid ? { mid } : {}) }
+  // (el fondo de un penetrable sale de sus pallets: no se cambia rack por rack)
+  const lane = t ? t.lane : size.lane
+  return { width: p.beamLength ?? t?.width ?? size.width, depth: (lane ? undefined : p.frameDepth) ?? t?.depth ?? size.depth, upright: up ?? t?.upright ?? size.upright, ...(mid ? { mid } : {}), ...(lane ? { lane } : {}) }
 }
 
 /**
@@ -72,10 +74,12 @@ export function fitPlacement(p: RackPlacement, size: RackModuleSize): RackPlacem
   const modules = Math.max(1, Math.round(p.modules))
   const d = rackDims(p, size)
   const widths = moduleWidths(p, size)
+  // un penetrable con dos entradas necesita pasillo de los dos lados: no va espalda con espalda
+  const pair = p.pair && !d.lane?.through
   return {
-    ...p, modules,
+    ...p, modules, pair,
     length: widths.reduce((n, w) => n + w, 0) + (modules + 1) * d.upright,
-    depth: p.pair ? 2 * d.depth + size.backToBackGap : d.depth,
+    depth: pair ? 2 * d.depth + size.backToBackGap : d.depth,
   }
 }
 
@@ -545,6 +549,13 @@ export function removeRackModule(plan: Plan, id: string, m: number, size: RackMo
   return { plan: { ...plan, racks: (plan.racks ?? []).flatMap((x) => (x.id === id ? out : [x])) }, ids: out.map((x) => x.id) }
 }
 
+/** Si dos racks pueden compartir pórticos: los dos selectivos, o los dos penetrables con el mismo fondo y la entrada del mismo lado. */
+function sameLanes(a: RackPlacement, b: RackPlacement, size: RackModuleSize): boolean {
+  const la = rackDims(a, size).lane, lb = rackDims(b, size).lane
+  if (!la || !lb) return !la === !lb
+  return JSON.stringify(la) === JSON.stringify(lb) && placementAngle(a) === placementAngle(b)
+}
+
 /**
  * Une racks que están en la misma fila, uno a continuación del otro (tocándose o casi), en uno solo.
  * Tienen que ser del mismo tipo (simple o doble) y del mismo fondo y columna. Si son de distinto módulo
@@ -561,7 +572,7 @@ export function joinRacks(plan: Plan, ids: string[], size: RackModuleSize): { pl
   const f = rs[0]
   // de distinto módulo del proyecto (A, B, C…) también se unen: cada módulo conserva el suyo y comparten el pórtico
   const sameType = (r: RackPlacement) => typeOf(r, size) === typeOf(f, size)
-  const same = (r: RackPlacement) => r.orientation === o && r.pair === f.pair && Math.abs(across(r) - across(f)) <= 50
+  const same = (r: RackPlacement) => sameLanes(r, f, size) && r.orientation === o && r.pair === f.pair && Math.abs(across(r) - across(f)) <= 50
     && (sameType(r) ? r.height === f.height && r.levels === f.levels && r.frameDepth === f.frameDepth : rackDims(r, size).depth === rackDims(f, size).depth && r.levels === undefined && f.levels === undefined && r.height === f.height)
     && (r.uprightId ?? 'auto') === (f.uprightId ?? 'auto')
   if (!rs.every(same)) return null
@@ -633,7 +644,7 @@ export function attachRack(plan: Plan, id: string, size: RackModuleSize, reach =
   let best: { other: RackPlacement; before: boolean; gap: number } | null = null
   for (const x of plan.racks ?? []) {
     // también se unen los de distinto módulo del proyecto (A con B…): comparten el pórtico de la unión en vez de duplicarlo
-    if (x.id === id || x.orientation !== o || x.pair !== me.pair || placementAngle(x) !== placementAngle(me)) continue
+    if (x.id === id || x.orientation !== o || x.pair !== me.pair || placementAngle(x) !== placementAngle(me) || !sameLanes(x, me, size)) continue
     const other = fitPlacement(x, size)
     if (Math.abs(across(other) - across(me)) > 400) continue
     // yo después del otro, o yo antes del otro (se permite que se pisen hasta medio módulo)

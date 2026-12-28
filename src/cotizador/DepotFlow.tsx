@@ -12,7 +12,7 @@ import { BraceEditor } from '../web/plan/BraceEditor'
 import { loadTopOf } from '../shared/plan/braces'
 import { AlertTriangle, BookmarkPlus, Check, Eye, LayoutGrid, Lock, Printer, Save, ChevronLeft, ClipboardPaste, ChevronRight, Download, Lightbulb, Mail, Phone, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { buildDepot, moduleSize, type Depot } from '../shared/plan/depot'
+import { buildDepot, depotProducts, moduleSize, type Depot } from '../shared/plan/depot'
 import { planArea } from '../shared/plan/geometry'
 import { placementRect } from '../shared/plan/layout'
 import { addRack, freezeRacks, rackSelection, moduleTypeAt } from '../shared/plan/racks'
@@ -21,7 +21,7 @@ import { beamCapacityForSpan } from '../shared/rack/rules'
 import { diagonalLength, horizontalLength } from '../shared/rack/bracingPlan'
 import { CONTACT, DEFAULT_CONFIGURATION, DESIGN_RULES, OFFICIAL_REFERENCE } from '../shared/rack/technicalSpecs'
 import { moduleKits } from '../shared/rack/kits'
-import { activeModuleId, addModule, addSavedModule, defaultModuleId, MAX_MODULES, moduleColor, moduleList, packModule, readSavedModule, removeModule, renameModule, selectModule, beamLevelsOf, levelsLabel } from '../shared/rack/modules'
+import { activeModuleId, addModule, addProduct, asProduct, productOf, type RackProduct, addSavedModule, defaultModuleId, MAX_MODULES, moduleColor, moduleList, packModule, readSavedModule, removeModule, renameModule, selectModule, beamLevelsOf, levelsLabel } from '../shared/rack/modules'
 import { typeOf } from '../shared/plan/racks'
 import { beamName, PIECE_LIMITS as P, profilesOf, uprightName, isAutoUprightName } from '../shared/rack/profiles'
 import type { BeamProfile, FrameParts, RackStructure, UprightProfile } from '../shared/rack/types'
@@ -60,7 +60,7 @@ const lengthsOf = (bays: number[], len: (depth: number) => number) => [...new Se
 
 const META: Record<FlowStep, { title: string; short: string; help: string }> = {
   deposito: { title: 'Tu depósito', short: 'Depósito', help: 'Dibujá el lugar: contorno, columnas, portones y las zonas donde no van racks. Si ya sabés dónde van los racks y los pasillos, marcalos con "Zona de racks" y "Pasillo". Todo lo demás se calcula a partir de este plano.' },
-  rack: { title: 'Los productos', short: 'Productos', help: 'Acá elegís qué producto armar (por ahora, rack selectivo; penetrables y estanterías vienen después) y creás sus módulos (A, B, C…), cada uno con sus medidas, sus vigas, sus pórticos, sus perfiles, su pallet y su carga (cada nivel puede llevar la suya). Quedan guardados en el proyecto. Después, en Distribución, elegís cuál va en cada lugar y los copiás.' },
+  rack: { title: 'Los productos', short: 'Productos', help: 'Acá elegís qué producto armar (rack selectivo o penetrable; las estanterías vienen después) y creás sus módulos (A, B, C…), cada uno con sus medidas, sus vigas, sus pórticos, sus perfiles, su pallet y su carga (cada nivel puede llevar la suya). Quedan guardados en el proyecto. Después, en Distribución, elegís cuál va en cada lugar y los copiás.' },
   distribucion: { title: 'Cuántos racks entran', short: 'Distribución', help: 'Primero marcá la zona de racks: los racks sólo se ubican adentro de una. Después armalos desde un módulo inicial (lo ponés, le sumás módulos, lo copiás y pegás) o dejá que el sistema llene la zona solo.' },
   arriostres: { title: 'Arriostres superiores', short: 'Arriostres', help: 'Los arriostres van arriba de todo: una columna de rack acostada, de la columna de un pórtico a la del rack de enfrente (o a una columna del edificio, o a la pared). El programa marca los puntos donde pueden apoyar: tocá uno y después el otro. También se reparten solos, uno cada tantos pórticos, y cada uno se edita desde la lista.' },
   resumen: { title: 'Resumen y materiales', short: 'Resumen', help: 'El depósito completo: racks, posiciones y todas las piezas. Acá se baja la lista de materiales; el plano sale del panel "Exportar".' },
@@ -133,7 +133,7 @@ export function DepotFlow() {
   }), [plan, depot, showRacks, layoutOpts.aisle])
   // datos del rótulo de la lámina
   const sheet = {
-    title: 'Plano de depósito · rack selectivo',
+    title: `Plano de depósito · ${depotProducts(depot)}`,
     rows: [
       ['Fecha', new Date().toLocaleDateString('es-AR')],
       ['Superficie', `${fmt(Math.round(area))} m²`],
@@ -362,6 +362,8 @@ function RackStep({ s }: { s: RackStructure }) {
     const next = { ...u, ...patch }
     return isAutoUprightName(u) ? { ...next, name: uprightName(next) } : next
   }) } })
+  const lane = config.driveIn
+  const planes = lane ? plural(s.beamLevels, 'nivel de riel', 'niveles de riel') : plural(s.beamLevels, 'viga', 'vigas')
   const toPieces = () => usePlan.getState().setSection('piezas')
   return (
     <div className="cot-fields">
@@ -369,20 +371,21 @@ function RackStep({ s }: { s: RackStructure }) {
       <ModuleTabs />
       {/* de las primeras cosas que se deciden: pórtico simple (dos columnas) o triple (tres) */}
       <FrameKindFields s={s} />
-      <NumberStepper label="Largo de viga (ancho del módulo)" meters value={config.width} min={L.width.min} max={L.width.max} step={50} typedStep={10} slider onChange={(width) => update({ width })}
-        hint={<>{config.loadKind === 'manual' ? 'El largo de cada estante' : `${plural(s.palletsPerModule, 'pallet', 'pallets')} por nivel en cada módulo`}{config.width !== DEFAULT_CONFIGURATION.width && <> · <button type="button" className="link-btn" onClick={() => update({ width: DEFAULT_CONFIGURATION.width })}>Poner el estándar ({mm(DEFAULT_CONFIGURATION.width)})</button></>}</>} />
+      {/* (el ancho de la calle de un penetrable va con lo de la calle, arriba) */}
+      {!lane && <NumberStepper label="Largo de viga (ancho del módulo)" meters value={config.width} min={L.width.min} max={L.width.max} step={50} typedStep={10} slider onChange={(width) => update({ width })}
+        hint={<>{config.loadKind === 'manual' ? 'El largo de cada estante' : `${plural(s.palletsPerModule, 'pallet', 'pallets')} por nivel en cada módulo`}{config.width !== DEFAULT_CONFIGURATION.width && <> · <button type="button" className="link-btn" onClick={() => update({ width: DEFAULT_CONFIGURATION.width })}>Poner el estándar ({mm(DEFAULT_CONFIGURATION.width)})</button></>}</>} />}
       <NumberStepper label="Altura" meters value={config.height} min={L.height.min} max={L.height.max} step={75} typedStep={75} slider onChange={(height) => update({ height })}
         hint={config.height > OFFICIAL_REFERENCE.maxHeight ? <span className="late">Supera los {mm(OFFICIAL_REFERENCE.maxHeight)} publicados.</span> : undefined} />
       {/* los niveles son los planos de vigas: el piso no cuenta (se dice "piso + 2 niveles") */}
       <NumberStepper label="Niveles por módulo" value={beamLevelsOf(config.levels, config.floorStorage)} min={Math.max(1, beamLevelsOf(minLevels, config.floorStorage))} max={L.levels.max - (config.floorStorage ? 1 : 0)} step={1} slider
-        onChange={(v) => update({ levels: v + (config.floorStorage ? 1 : 0) })} hint={config.loadKind === 'manual' ? undefined : <>Este módulo: <strong>{levelsLabel(config.levels, config.floorStorage)}</strong>. El piso no cuenta.</>} />
+        onChange={(v) => update({ levels: v + (config.floorStorage ? 1 : 0) })} hint={config.loadKind === 'manual' ? undefined : <>Este módulo: <strong>{levelsLabel(config.levels, config.floorStorage, lane)}</strong>. El piso no cuenta.</>} />
       {/* al sacar o poner el piso, las vigas quedan como están: sólo cambia si hay pallets abajo */}
       {config.loadKind === 'manual'
         ? <p className="muted small">Estantería de carga manual: {plural(s.beamLevels, 'estante', 'estantes')} por módulo, cada uno con su piso. Se elige en "Pallet y carga".</p>
         : <Switch label="Pallets en el piso" checked={config.floorStorage}
         onChange={(floorStorage) => update({ floorStorage, levels: floorStorage ? Math.min(L.levels.max, config.levels + 1) : Math.max(1, config.levels - 1) })}
-        hint={config.floorStorage ? `Piso + ${plural(s.beamLevels, 'viga', 'vigas')}: abajo también van pallets` : `Abajo queda libre · ${plural(s.beamLevels, 'viga', 'vigas')}`} />}
-      <AccGroup title="Columna y viga" summary={`${autoUpright ? 'columna automática' : s.upright.name} · ${autoBeam ? 'viga automática' : s.beam.name}`}>
+        hint={config.floorStorage ? `Piso + ${planes}: abajo también van pallets` : `Abajo queda libre · ${planes}`} />}
+      <AccGroup title={lane ? 'Columna' : 'Columna y viga'} summary={`${autoUpright ? 'columna automática' : s.upright.name}${lane ? '' : ` · ${autoBeam ? 'viga automática' : s.beam.name}`}`}>
         <Field label="Columna" hint={autoUpright ? `Automático: ${s.upright.name}.` : undefined}>{(id) => (
           <Select id={id} value={config.uprightId ?? 'auto'} onChange={(e) => (e.target.value === 'nuevo' ? newUpright() : update({ uprightId: e.target.value }))}>
             <option value="auto">Automática (la más liviana que alcanza)</option>
@@ -405,14 +408,14 @@ function RackStep({ s }: { s: RackStructure }) {
             <button type="button" className="link-btn" onClick={toPieces}>Nombre y forma, en "Mis piezas"…</button>
           </div>
         )}
-        <Field label="Viga" hint={autoBeam ? `Automática: ${s.beam.name} para ${kg(s.outerLoad)} por nivel${config.triple ? ', lo que les toca a las de los costados' : ''}.` : config.triple ? `A las de los costados les tocan ${kg(s.outerLoad)} por nivel.` : `Carga por nivel: ${kg(s.levelLoad)}.`}>{(id) => (
+        {!lane && <Field label="Viga" hint={autoBeam ? `Automática: ${s.beam.name} para ${kg(s.outerLoad)} por nivel${config.triple ? ', lo que les toca a las de los costados' : ''}.` : config.triple ? `A las de los costados les tocan ${kg(s.outerLoad)} por nivel.` : `Carga por nivel: ${kg(s.levelLoad)}.`}>{(id) => (
           <BeamSelect id={id} value={config.beamId ?? 'auto'} onChange={(v) => (v === 'nueva' ? newBeam() : update({ beamId: v }))} beams={all.beams}
             text={(b) => b.name}
             after={<option value="nueva">+ Poner las medidas yo…</option>}>
             <option value="auto">Automática (la más liviana que alcanza)</option>
           </BeamSelect>
-        )}</Field>
-        {myBeam && (
+        )}</Field>}
+        {myBeam && !lane && (
           <div className="own-piece">
             <strong>Tu viga</strong>
             {myBeam.shape
@@ -434,13 +437,30 @@ function RackStep({ s }: { s: RackStructure }) {
   )
 }
 
+/**
+ * Qué producto se arma. Tocar otro pasa al módulo que ya haya de ese producto; si no hay ninguno, el que
+ * está a la vista cambia de producto, salvo que ya tenga racks puestos: ahí se crea un módulo nuevo.
+ */
 function ProductPicker() {
+  const config = useDesigner((st) => st.config)
+  const racks = usePlan((st) => st.plan.racks)
+  const toast = useToast()
+  const now = productOf(config), active = activeModuleId(config)
+  const choose = (product: RackProduct) => {
+    if (product === now) return
+    const there = moduleList(config).find((m) => productOf(m.spec) === product)
+    const used = (racks ?? []).some((r) => (r.type ?? defaultModuleId(config)) === active || Object.values(r.mods ?? {}).some((o) => o.type === active))
+    if (!there && used && moduleList(config).length >= MAX_MODULES) { toast.error(`Ya hay ${MAX_MODULES} módulos: borrá uno para sumar otro.`); return }
+    const next = there ? selectModule(config, there.id) : used ? addProduct(config, product) : asProduct(config, product)
+    useDesigner.setState({ config: next })
+    if (!there && used) toast.ok(`Se creó el módulo ${moduleList(next).find((m) => m.id === activeModuleId(next))?.name}: ${product}. Los racks que ya pusiste quedan como estaban.`)
+  }
   return (
     <div className="prod-pick" role="radiogroup" aria-label="Qué producto armar">
       {PRODUCTS.map((pr) => (
-        <button key={pr.id} type="button" role="radio" aria-checked={pr.ready} className={`prod-pick__item${pr.ready ? ' is-on' : ' is-locked'}`} disabled={!pr.ready}
-          title={pr.ready ? 'Es el producto que estás armando' : 'Todavía no está: viene en una próxima versión'}>
-          <span className="prod-pick__mark">{pr.ready ? <Check size={14} aria-hidden /> : <Lock size={13} aria-hidden />}</span>
+        <button key={pr.id} type="button" role="radio" aria-checked={pr.id === now} className={`prod-pick__item${pr.id === now ? ' is-on' : pr.ready ? '' : ' is-locked'}`} disabled={!pr.ready} onClick={() => choose(pr.id as RackProduct)}
+          title={pr.id === now ? 'Es el producto que estás armando' : pr.ready ? `Armar un ${pr.name.toLowerCase()}` : 'Todavía no está: viene en una próxima versión'}>
+          <span className="prod-pick__mark">{pr.id === now ? <Check size={14} aria-hidden /> : pr.ready ? <Plus size={14} aria-hidden /> : <Lock size={13} aria-hidden />}</span>
           <strong>{pr.name}</strong>
           <span className="prod-pick__note">{pr.ready ? pr.note : 'Próximamente'}</span>
         </button>
@@ -481,10 +501,10 @@ function ModuleTabs() {
       <div className="mods__row" role="tablist" aria-label="Módulos del proyecto">
         {list.map((m, i) => (
           <button key={m.id} type="button" role="tab" aria-selected={m.id === active} className={`mods__tab${m.id === active ? ' is-on' : ''}`} onClick={() => setConfig(selectModule(config, m.id))}
-            title={`Módulo ${m.name}: viga de ${mm(m.spec.width)}, ${mm(m.spec.depth)} de fondo, ${mm(m.spec.height)} de alto, ${levelsLabel(m.spec.levels, m.spec.floorStorage)}`}>
+            title={`Módulo ${m.name} (${productOf(m.spec)}): ${m.spec.driveIn ? 'calle' : 'viga'} de ${mm(m.spec.width)}, ${mm(m.spec.depth)} de fondo, ${mm(m.spec.height)} de alto, ${levelsLabel(m.spec.levels, m.spec.floorStorage, m.spec.driveIn)}`}>
             <i style={{ background: moduleColor(i).fill, borderColor: moduleColor(i).stroke }} aria-hidden />
             <strong>{m.name}</strong>
-            <span>{metrosNum(m.spec.width)} × {metrosNum(m.spec.depth)} × {mm(m.spec.height)}</span>
+            <span>{m.spec.driveIn ? 'Penetrable ' : ''}{metrosNum(m.spec.width)} × {metrosNum(m.spec.depth)} × {mm(m.spec.height)}</span>
           </button>
         ))}
         <button type="button" className="mods__add" disabled={list.length >= MAX_MODULES} onClick={() => setConfig(addModule(config))} title="Crea un módulo nuevo, copia del que estás viendo">
@@ -593,7 +613,7 @@ function Kits() {
   const count = (lines: { qty: number }[]) => lines.reduce((n, l) => n + l.qty, 0)
   return (
     <AccGroup title="Qué lleva cada módulo" summary={`inicial ${fmt(count(kits.initial))} piezas · adicional ${fmt(count(kits.extra))}`}>
-      <p className="muted small">Cada fila arranca con un <b>módulo inicial</b> (dos pórticos y sus vigas: se sostiene solo) y sigue con <b>módulos adicionales</b> (un pórtico y sus vigas: se enganchan al anterior).</p>
+      <p className="muted small">Cada fila arranca con un <b>módulo inicial</b> ({config.driveIn ? 'una calle entre dos líneas de pórticos' : 'dos pórticos y sus vigas'}: se sostiene solo) y sigue con <b>módulos adicionales</b> ({config.driveIn ? 'otra calle: suma una sola línea de pórticos' : 'un pórtico y sus vigas: se enganchan al anterior'}).</p>
       <h4 className="kit__t">Módulo inicial</h4>
       <MaterialsList lines={kits.initial} bare />
       <h4 className="kit__t">Cada módulo adicional suma</h4>
@@ -748,7 +768,7 @@ function LayoutStep({ depot }: { depot: Depot }) {
               {mods.map((m, i) => (
                 <button key={m.id} type="button" role="radio" aria-checked={m.id === pick} className={`mods__tab${m.id === pick ? ' is-on' : ''}`} onClick={() => setRackType(m.id)}>
                   <i style={{ background: moduleColor(i).fill, borderColor: moduleColor(i).stroke }} aria-hidden /><strong>{m.name}</strong>
-                  <span>{metrosNum(m.spec.width)} × {metrosNum(m.spec.depth)} × {mm(m.spec.height)}</span>
+                  <span>{m.spec.driveIn ? 'Penetrable ' : ''}{metrosNum(m.spec.width)} × {metrosNum(m.spec.depth)} × {mm(m.spec.height)}</span>
                 </button>
               ))}
             </div>
@@ -757,8 +777,10 @@ function LayoutStep({ depot }: { depot: Depot }) {
         <Button icon={Plus} variant={tool === 'rackdraw' ? 'primary' : undefined} onClick={() => setTool(tool === 'rackdraw' ? 'select' : 'rackdraw')} block>
           {tool === 'rackdraw' ? 'Tocá el plano… (Esc termina)' : mods.length > 1 ? `Poner un módulo ${mods.find((m) => m.id === pick)?.name ?? ''}` : 'Poner un módulo inicial'}
         </Button>
-        <Segmented label="Simple o doble" value={rackDrawPair ? 'doble' : 'simple'} onChange={(v) => setRackDrawPair(v === 'doble')}
-          options={[{ value: 'simple', label: 'Simple' }, { value: 'doble', label: 'Doble (espalda con espalda)' }]} />
+        {mods.find((m) => m.id === pick)?.spec.driveIn?.through
+          ? <p className="muted small">Con dos entradas va siempre simple: necesita un pasillo de cada lado.</p>
+          : <Segmented label="Simple o doble" value={rackDrawPair ? 'doble' : 'simple'} onChange={(v) => setRackDrawPair(v === 'doble')}
+          options={[{ value: 'simple', label: 'Simple' }, { value: 'doble', label: 'Doble (espalda con espalda)' }]} />}
         {!!clipRacks?.length && (
           <Button icon={ClipboardPaste} variant={tool === 'rackpaste' ? 'primary' : undefined} onClick={() => setTool(tool === 'rackpaste' ? 'select' : 'rackpaste')} block>
             {tool === 'rackpaste' ? 'Tocá donde va la copia… (Esc termina)' : 'Pegar lo copiado'}
@@ -794,7 +816,7 @@ function LayoutStep({ depot }: { depot: Depot }) {
                 <button key={m.id} type="button" role="radio" aria-checked={m.id === picked.id} className={`mods__tab${m.id === picked.id ? ' is-on' : ''}`}
                   onClick={() => { setRackType(m.id); if (marking) markArea(m.id) }}>
                   <i style={{ background: moduleColor(i).fill, borderColor: moduleColor(i).stroke }} aria-hidden /><strong>{m.name}</strong>
-                  <span>{metrosNum(m.spec.width)} × {metrosNum(m.spec.depth)} × {mm(m.spec.height)}</span>
+                  <span>{m.spec.driveIn ? 'Penetrable ' : ''}{metrosNum(m.spec.width)} × {metrosNum(m.spec.depth)} × {mm(m.spec.height)}</span>
                 </button>
               ))}
             </div>
@@ -884,6 +906,7 @@ function SummaryStep({ depot }: { depot: Depot }) {
         ['Riendas diagonales', fmt(b.diagonals)],
         ['Riendas horizontales', fmt(b.horizontals)],
         ...(b.stubs ? [['Micro tramos de columna', fmt(b.stubs)] as [string, string]] : []),
+        ...(b.arms ? [['Ménsulas de penetrable', fmt(b.arms)], ['Rieles de penetrable', fmt(b.rails)]] as [string, string][] : []),
         ['Vigas', b.beamGroups.length > 1 ? `${fmt(b.beams)} en ${b.beamGroups.length} largos` : fmt(b.beams)],
         ['Pasadores de seguridad', fmt(b.safetyPins)],
         ['Anclajes al piso', fmt(b.anchorBolts)],
@@ -994,12 +1017,12 @@ export function DepotPlate({ depot, area, compact }: { depot: Depot; area: numbe
     <div className={`plate${compact ? ' plate--compact' : ''}`}>
       <span className="plate__rivet plate__rivet--tl" aria-hidden /><span className="plate__rivet plate__rivet--tr" aria-hidden />
       <span className="plate__rivet plate__rivet--bl" aria-hidden /><span className="plate__rivet plate__rivet--br" aria-hidden />
-      <div className="plate__band"><span>Tu depósito</span><span className="plate__band-sub">Rack selectivo</span></div>
+      <div className="plate__band"><span>Tu depósito</span><span className="plate__band-sub">{depotProducts(depot).replace('rack', 'Rack')}</span></div>
       <div className="plate__grid">
         <div className="plate__figure"><span className="plate__figure-value">{fmt(depot.positions)}</span><span className="plate__figure-label">Posiciones</span></div>
         <div className="plate__figure"><span className="plate__figure-value">{fmt(depot.layout.rows)}</span><span className="plate__figure-label">Filas de rack</span></div>
         <div className="plate__figure"><span className="plate__figure-value">{fmt(depot.layout.modules)}</span><span className="plate__figure-label">Módulos</span></div>
-        <div className="plate__figure"><span className="plate__figure-value">{fmt(s.beamLevels)}</span><span className="plate__figure-label">{s.config.floorStorage ? 'Vigas + piso' : 'Vigas'}</span></div>
+        <div className="plate__figure"><span className="plate__figure-value">{fmt(s.beamLevels)}</span><span className="plate__figure-label">{s.driveIn ? (s.config.floorStorage ? 'Niveles + piso' : 'Niveles') : s.config.floorStorage ? 'Vigas + piso' : 'Vigas'}</span></div>
       </div>
       <dl className="plate__rows">
         <div className="plate__row"><dt>Superficie</dt><dd>{fmt(Math.round(area))} m²</dd></div>

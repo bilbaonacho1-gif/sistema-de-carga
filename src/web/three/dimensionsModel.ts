@@ -2,6 +2,7 @@
  * Cotas como DATOS: qué se mide, desde dónde y con qué rótulo.
  * Las líneas las dibuja <Dimensions> en el 3D y los rótulos <DimensionLabels> en HTML.
  */
+import { DRIVE_IN } from '../../shared/rack/driveIn'
 import { middleAt } from '../../shared/rack/triple'
 import * as THREE from 'three'
 import type { RackStructure } from '../../shared/rack/types'
@@ -68,6 +69,8 @@ function allDimensions(s: RackStructure, view: CameraView): DimSpec[] {
   const firstFrame = rows[0].frames[0]
   const lastModule = rows[0].modules[rows[0].modules.length - 1]
   const levels = lastModule.levels
+  // penetrable: la calle en vez de la viga, y niveles de riel en vez de planos de vigas
+  const lane = !!s.driveIn
   const H = m(firstFrame.height)
   const D = m(config.depth)
   const size = Math.max(L, H, m(totalDepth))
@@ -79,12 +82,12 @@ function allDimensions(s: RackStructure, view: CameraView): DimSpec[] {
   const first = rows[0].modules[0]
   const supports = levels.map((l) => l.elevation)
   const topSupport = supports[supports.length - 1] ?? 0
-  const levelName = (i: number) => (levels[i].hasBeam ? `VIGA ${levels.slice(0, i + 1).filter((l) => l.hasBeam).length}` : 'PISO')
+  const levelName = (i: number) => (levels[i].hasBeam ? `${lane ? 'NIVEL' : 'VIGA'} ${levels.slice(0, i + 1).filter((l) => l.hasBeam).length}` : 'PISO')
 
   const multiRow = rows.length > 1
   const dims: DimSpec[] = [
     { id: 'width', a: [0, 0.002, 0], b: [L, 0.002, 0], offset: [0, 0, g], value: totalWidth, caption: 'ANCHO ENTERO', arrow, tone: 'main' },
-    { id: 'height', a: [0, 0, 0], b: [0, H, 0], offset: [-g, 0, 0], value: firstFrame.height, caption: 'ALTURA ENTERA', arrow, tone: 'main', ...(topSupport > 0 ? { useful: { caption: 'ÚLTIMA VIGA', value: topSupport } } : {}) },
+    { id: 'height', a: [0, 0, 0], b: [0, H, 0], offset: [-g, 0, 0], value: firstFrame.height, caption: 'ALTURA ENTERA', arrow, tone: 'main', ...(topSupport > 0 ? { useful: { caption: lane ? 'ÚLTIMO NIVEL' : 'ÚLTIMA VIGA', value: topSupport } } : {}) },
     // con varias filas, la profundidad del bastidor va arriba y la total queda en el piso
     // (vista superior: las dos quedan en el piso, una más afuera que la otra)
     multiRow && view === 'top'
@@ -92,7 +95,7 @@ function allDimensions(s: RackStructure, view: CameraView): DimSpec[] {
       : multiRow
       ? { id: 'depth', a: [L, H, m(zMax)], b: [L, H, m(zMax) - D], offset: [0, g * 0.55, 0], value: config.depth, caption: 'PROFUNDIDAD', arrow, tone: 'main' }
       : { id: 'depth', a: [L, 0.002, m(zMax)], b: [L, 0.002, m(zMax) - D], offset: [g, 0, 0], value: config.depth, caption: 'PROFUNDIDAD', arrow, tone: 'main' },
-    { id: 'module', a: [m(first.xStart), H, 0], b: [m(first.xEnd), H, 0], offset: [0, g * 0.55, 0], value: first.width, caption: 'ANCHO ÚTIL (VIGA)', arrow, tone: 'accent' },
+    { id: 'module', a: [m(first.xStart), H, 0], b: [m(first.xEnd), H, 0], offset: [0, g * 0.55, 0], value: first.width, caption: lane ? 'ANCHO DE CALLE' : 'ANCHO ÚTIL (VIGA)', arrow, tone: 'accent' },
   ]
 
   // pórtico triple: el fondo de cada tramo, más cerca del rack que la profundidad entera
@@ -118,7 +121,7 @@ function allDimensions(s: RackStructure, view: CameraView): DimSpec[] {
   }
 
   // el alto de la viga de cada nivel (la propia del nivel, o la del módulo)
-  const beamH = (i: number) => levels[i].beam?.height ?? lastModule.beam.height
+  const beamH = (i: number) => lane ? DRIVE_IN.drop : levels[i].beam?.height ?? lastModule.beam.height
   supports.slice(1).forEach((e, i) => {
     // la cota de cada nivel es la LUZ LIBRE: de arriba de la viga de abajo (o del piso) hasta abajo de la
     // viga de arriba; la medida de viga a viga (arriba de una a arriba de la otra) va como dato aparte
@@ -134,7 +137,7 @@ function allDimensions(s: RackStructure, view: CameraView): DimSpec[] {
       arrow: arrow * 0.8,
       tone: 'accent',
       mainCaption: 'LUZ LIBRE',
-      useful: { caption: 'VIGA A VIGA', value: e - supports[i] },
+      useful: { caption: lane ? 'NIVEL A NIVEL' : 'VIGA A VIGA', value: e - supports[i] },
     })
   })
   return dims

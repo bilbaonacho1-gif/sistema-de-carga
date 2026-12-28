@@ -1,15 +1,15 @@
 /**
- * QUÉ VA EN CADA ZONA DE RACKS: un producto solo o varios combinados. Cada parte es un módulo de rack
- * selectivo del proyecto (A, B, C…) o un producto que todavía no se arma (penetrable, estanterías): ese
+ * QUÉ VA EN CADA ZONA DE RACKS: un producto solo o varios combinados. Cada parte es un módulo del
+ * proyecto (A, B, C…: selectivo o penetrable) o un producto que todavía no se arma (estanterías): ese
  * deja su lugar reservado. Combinados, se reparten la zona uno al lado del otro o uno arriba del otro,
  * con un pasillo en el medio.
  */
 import type { PlanRackArea, PlanZonePart } from './types'
 
-/** Los productos que se pueden armar. Por ahora sólo el rack selectivo; los otros dos se ven, pero con candado. */
+/** Los productos: el rack selectivo y el penetrable se arman; las estanterías se ven, pero con candado. */
 export const PRODUCTS = [
   { id: 'selectivo', name: 'Rack selectivo', short: 'Selectivo', note: 'Pallets por nivel, con acceso directo a cada uno', ready: true },
-  { id: 'penetrable', name: 'Rack penetrable', short: 'Penetrable', note: 'El autoelevador entra en las calles (drive-in)', ready: false },
+  { id: 'penetrable', name: 'Rack penetrable', short: 'Penetrable', note: 'El autoelevador entra en las calles: más pallets en el mismo lugar', ready: true },
   { id: 'estanteria', name: 'Estanterías', short: 'Estanterías', note: 'Carga manual, estantes con piso', ready: false },
 ] as const
 
@@ -80,9 +80,8 @@ export function dropModule(a: PlanRackArea, module: string): PlanRackArea {
   return a.parts?.some((p) => p.module === module) ? { ...a, ...withParts(a.parts.filter((p) => p.module !== module)) } : a
 }
 
-/** "Selectivo A + Penetrable": qué va en la zona. `name` da el nombre de cada módulo; con uno solo en el proyecto va sin letra. */
+/** "Selectivo A + Penetrable B": qué va en la zona. `name` da el nombre de cada módulo con su producto. */
 export function partLabel(p: PlanZonePart, name?: (id: string) => string | undefined): string {
   if (p.product) return productShort(p.product)
-  const n = p.module && name?.(p.module)
-  return n ? `Selectivo ${n}` : 'Selectivo'
+  return (p.module && name?.(p.module)) || 'Selectivo'
 }

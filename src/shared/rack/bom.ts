@@ -25,9 +25,10 @@ export function buildMaterials(s: RackStructure): MaterialLine[] {
   // pórticos, por sus piezas: columnas (por altura), bases y riendas
   const paint = acc.uprightColor === 'galvanizado' ? 'galvanizada' : `pintada ${colorName(acc.uprightColor).toLowerCase()}`
   const columns = new Map<number, number>()
-  for (const f of s.frames) for (const h of [...f.columns, ...(f.mid ? [f.mid.height] : [])]) columns.set(h, (columns.get(h) ?? 0) + 1)
+  const perLine = s.driveIn ? s.driveIn.porticos.length : 1
+  for (const f of s.frames) for (const h of [...f.columns, ...(f.mid ? [f.mid.height] : [])]) columns.set(h, (columns.get(h) ?? 0) + perLine)
   for (const [height, qty] of [...columns].sort((a, b) => a[0] - b[0]))
-    add({ code: `COL-${upright.id}-${height}`, group: 'Estructura', qty, name: `Columna de pórtico · ${metros(height)}`, detail: `${upright.name}, ${paint} · para pórticos ${config.triple ? `triples de ${metros(config.depth)} de fondo (${bays.map(metros).join(' + ')})` : `de ${metros(config.depth)} de fondo`}` })
+    add({ code: `COL-${upright.id}-${height}`, group: 'Estructura', qty, name: `Columna de pórtico · ${metros(height)}`, detail: `${upright.name}, ${paint} · para pórticos ${config.triple ? `triples de ${metros(config.depth)} de fondo (${bays.map(metros).join(' + ')})` : `de ${metros(bays[0])} de fondo`}` })
   add({ code: `BASE-${upright.id}`, group: 'Estructura', qty: counts.basePlates, name: 'Base de columna', detail: 'Placa base para abulonar al piso' })
   // largos de corte del plano «Riendas de pórticos» (con 1000 de fondo: 1043 + 30 la diagonal y 902 + 30 la horizontal)
   // las diagonales, por su paso (el de 525 del plano, o el que quedó donde se ubicaron a mano las riendas);
@@ -51,7 +52,13 @@ export function buildMaterials(s: RackStructure): MaterialLine[] {
 
   // vigas: por perfil y largo
   const beams = new Map<string, { qty: number; name: string; length: number; id: string; tope?: boolean }>()
-  for (const mod of s.modules)
+  // penetrable: las que atan las columnas arriba y, con una sola entrada, atrás en cada nivel de riel
+  if (s.driveIn) for (const mod of s.modules) {
+    const key = `${mod.beam.id}-${mod.width}`, prev = beams.get(key) ?? { qty: 0, name: mod.beam.name, length: mod.width, id: mod.beam.id }
+    prev.qty += s.driveIn.topBeams.length + (s.driveIn.through ? 0 : mod.levels.filter((l) => l.hasBeam).length)
+    beams.set(key, prev)
+  }
+  else for (const mod of s.modules)
     for (const lv of mod.levels) {
       if (!lv.hasBeam) continue
       // cada nivel con su perfil (el propio, o el del módulo)
@@ -70,6 +77,12 @@ export function buildMaterials(s: RackStructure): MaterialLine[] {
   for (const b of [...beams.values()].sort((a, c) => a.length - c.length))
     add({ code: `VIGA-${b.id}-${b.length}`, group: 'Estructura', qty: b.qty, name: b.tope ? `${b.name.replace(' · garra tope', '')} · ${metros(b.length)} · garra tope` : `${b.name} · ${metros(b.length)}`, detail: `Pintada ${colorName(acc.beamColor).toLowerCase()}, con ${b.tope ? 'garras tope' : 'garras normales'} soldadas en ambos extremos` })
 
+  if (s.driveIn) {
+    const depth = metros(config.depth), each = `una por columna y nivel, abulonada a la columna · pintada ${colorName(acc.beamColor).toLowerCase()}`
+    add({ code: 'MENSULA-DOBLE', group: 'Estructura', qty: counts.armsDouble, name: 'Ménsula doble de penetrable', detail: `Entre dos calles: ${each}` })
+    add({ code: 'MENSULA-SIMPLE', group: 'Estructura', qty: counts.armsSingle, name: 'Ménsula simple de penetrable', detail: `En las puntas: ${each}` })
+    add({ code: `RIEL-PEN-${config.depth}`, group: 'Estructura', qty: counts.rails, name: `Riel de penetrable · ${depth}`, detail: `Galvanizado, dos por calle y nivel, de punta a punta de la calle (${metros(counts.rails * config.depth)} en total)` })
+  }
   add({ code: 'PAS-SEG', group: 'Fijación', qty: counts.safetyPins, name: 'Pasador de seguridad', detail: '2 por viga' })
   add({ code: 'ANC-M12', group: 'Fijación', qty: counts.anchorBolts, name: 'Anclaje al piso M12', detail: `${DESIGN_RULES.anchorBoltsPerPlate} por placa base` })
   const sp = spacerSpec(acc, Math.max(0, ...s.rows.flatMap((r) => r.frames.map((f) => f.height))))
@@ -81,7 +94,7 @@ export function buildMaterials(s: RackStructure): MaterialLine[] {
   }[acc.protectorType]
   add({
     code: prot[0], group: 'Accesorios', qty: counts.protectors, name: prot[1],
-    detail: `${acc.protectors === 'ends' ? 'En los extremos de cada fila' : 'En cada columna del lado del pasillo'} · ${colorName(acc.protectorColor).toLowerCase()}`,
+    detail: `${acc.protectors === 'ends' ? 'En los extremos de cada fila' : s.driveIn ? `En la boca de cada calle${s.driveIn.through ? ', en las dos entradas' : ''}` : 'En cada columna del lado del pasillo'} · ${colorName(acc.protectorColor).toLowerCase()}`,
   })
   // los protectores en V y en U van al piso con 4 brocas de 12 × 70 cada uno
   if (acc.protectorType === 'angulo' || acc.protectorType === 'u')
@@ -97,7 +110,8 @@ export function buildMaterials(s: RackStructure): MaterialLine[] {
     add({ code: `GUARD-${pairLen}`, group: 'Accesorios', qty: pairs * 2, name: `Guardarraíl de ${pairLen} mm`, detail: `300 de alto: ${config.depth} + ${gap} + ${config.depth}, con apoyo en el medio, en cada cabecera del par espalda con espalda` })
   }
   add({ code: 'CART-FILA', group: 'Accesorios', qty: counts.rowSigns, name: 'Cartel de fila', detail: 'Uno en cada cabecera' })
-  add({ code: 'GUIA-PISO', group: 'Accesorios', qty: counts.floorGuides, name: 'Guía de piso para autoelevador', detail: `Una por fila, de ${metros(s.totalWidth)}` })
+  if (s.driveIn) add({ code: `GUIA-PEN-${config.depth}`, group: 'Accesorios', qty: counts.floorGuides, name: `Guía de piso de penetrable · ${metros(config.depth)}`, detail: 'Dos por calle, abulonadas al piso' })
+  else add({ code: 'GUIA-PISO', group: 'Accesorios', qty: counts.floorGuides, name: 'Guía de piso para autoelevador', detail: `Una por fila, de ${metros(s.totalWidth)}` })
   const cell = `cuadrícula de ${Math.round((acc.meshCell ?? 50) / 10)} × ${Math.round((acc.meshCell ?? 50) / 10)} cm`
   add({ code: 'MALLA-FONDO-NIVEL', group: 'Accesorios', qty: counts.backMeshLevels, name: 'Malla de fondo anticaída (de un nivel)', detail: `${cell} · ` + 'Una por módulo en cada nivel que la lleva, en la cara de atrás' })
   add({ code: 'MALLA-FONDO', group: 'Accesorios', qty: counts.backMesh, name: 'Malla de fondo anticaída', detail: `Una por módulo, en la cara de atrás · ${cell}` })

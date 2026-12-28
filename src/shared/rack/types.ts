@@ -87,12 +87,14 @@ export interface RackConfiguration {
   frameDefault?: FrameParts
   /** Pórtico triple: con una tercera columna (ver shared/rack/triple). Sin esto, pórtico simple. `depth` es el fondo total en los dos. */
   triple?: TripleFrame
+  /** Rack penetrable (drive-in): cada módulo es una calle (ver shared/rack/driveIn). `depth` sale solo de los pallets que van al fondo. */
+  driveIn?: DriveIn
   /**
    * Los módulos del proyecto (A, B, C…): ver shared/rack/modules. Los campos de arriba (width, height,
    * levels…) son los del módulo que se está editando (`moduleId`); los demás esperan acá.
    */
   moduleTypes?: { id: string; name: string; spec: Pick<RackConfiguration, 'width' | 'depth' | 'height' | 'levels' | 'floorStorage' | 'beamElevations' | 'uprightId' | 'beamId' | 'frameDefault' | 'accessories'>
-    & Partial<Pick<RackConfiguration, 'levelBeamIds' | 'levelClaws' | 'beamLoads' | 'triple'>>
+    & Partial<Pick<RackConfiguration, 'levelBeamIds' | 'levelClaws' | 'beamLoads' | 'triple' | 'driveIn'>>
     // el pallet y la carga de ese módulo (los guardados antes de esto no los traen: usan los del que se edita)
     & Partial<Pick<RackConfiguration, 'palletTypeId' | 'customPallet' | 'palletWeight' | 'palletsPerModule' | 'load' | 'levelWeights' | 'loadKind' | 'levelLoads' | 'palletLoads' | 'levelNotes'>> }[]
   moduleId?: string
@@ -328,6 +330,30 @@ export interface TripleFrame {
   beamId?: string
 }
 
+/** Un rack penetrable: cuántos pallets van uno detrás del otro y por dónde se entra. */
+export interface DriveIn {
+  deep: number
+  /** Dos entradas (FIFO: se carga por un lado y se saca por el otro). Sin esto, una sola (LIFO). */
+  through?: true
+  /** El pallet entra con el lado corto atravesado en la calle. Sin esto, con el largo. */
+  narrow?: true
+  /** Aire entre un pallet y el que sigue (mm). */
+  gap?: number
+  /** Fondo de cada pórtico (mm) y cuántos van en cada línea de columnas. Sin esto, los que hacen falta. */
+  frame?: number
+  frames?: number
+}
+
+/** El penetrable resuelto: con qué se dibuja y se cuenta. */
+export interface DriveInLayout {
+  deep: number
+  through: boolean
+  /** Los pórticos de cada línea de columnas, de adelante hacia atrás. */
+  porticos: { at: number; depth: number }[]
+  /** Dónde van las vigas de arriba (mm desde el frente): una por pórtico y la de la última columna. */
+  topBeams: number[]
+}
+
 export interface FrameParts {
   diagonals?: number
   horizontals?: number
@@ -514,6 +540,10 @@ export interface ComponentCounts {
   backMeshLevels: number
   rowSigns: number
   floorGuides: number
+  /** Penetrable: ménsulas (dobles entre dos calles, simples en las puntas) y rieles de toda la calle. */
+  armsDouble: number
+  armsSingle: number
+  rails: number
 }
 
 export interface RackStructure {
@@ -525,6 +555,8 @@ export interface RackStructure {
   /** Tramos resueltos (un rack uniforme tiene uno solo). */
   sections: RackSection[]
   accessories: AccessoryConfig
+  /** Si es un rack penetrable. */
+  driveIn?: DriveInLayout
 
   rows: RowLayout[]
   frames: FrameLayout[]

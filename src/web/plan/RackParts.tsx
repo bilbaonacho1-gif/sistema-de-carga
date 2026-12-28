@@ -12,7 +12,7 @@ import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { placementStructure } from '../../shared/plan/depot'
 import { wallTieStatus } from '../../shared/plan/wallTies'
 import { dropBraces } from '../../shared/plan/edit'
-import { freezeRacks, guarded, mapRacks, moduleTypeAt, rackSelection, removeRackModule, setModuleType } from '../../shared/plan/racks'
+import { freezeRacks, guarded, mapRacks, moduleTypeAt, rackSelection, removeRackModule, setModuleType, typeOf } from '../../shared/plan/racks'
 import { moduleColor, moduleList } from '../../shared/rack/modules'
 import { isColumnEnd, isRackEnd, isWallEnd, type BraceFarEnd, type ModulePieces, type RackPlacement } from '../../shared/plan/types'
 import { profilesOf } from '../../shared/rack/profiles'
@@ -141,6 +141,10 @@ export function RackParts({ r, rackLayer, config, project = config }: { r: RackP
   // los módulos del proyecto: con más de uno, cada módulo de la fila puede ir con uno distinto
   const kinds = moduleList(project)
   const size = rackLayer.size
+  // penetrable: sus "vigas" son niveles de riel, y el fondo sale de los pallets
+  const lane = config.driveIn, Viga = lane ? 'Nivel' : 'Viga'
+  // sólo se mezclan los que pueden compartir pórticos: selectivos entre sí, o penetrables del mismo fondo
+  const mixable = kinds.filter((k) => JSON.stringify(size.types?.[k.id]?.lane ?? null) === JSON.stringify(size.types?.[typeOf(r, size) ?? '']?.lane ?? null))
   const kindAt = (m: number) => moduleTypeAt(r, m, size) ?? kinds[0].id
   const mine = piece?.rack === r.id ? piece : null
   const all = profilesOf(config)
@@ -195,11 +199,12 @@ export function RackParts({ r, rackLayer, config, project = config }: { r: RackP
         <section className="rack-part is-picked" aria-label="Módulo elegido">
           <h4>Módulo {m + 1} de {r.modules}</h4>
           {/* con qué módulo del proyecto está armado ESTE módulo: se puede ir variando a lo largo de la fila */}
-          {kinds.length > 1 && (
+          {mixable.length > 1 && (
             <div className="mod-kind" role="group" aria-label="Con qué módulo del proyecto está armado este módulo">
               <span>Armado con el módulo</span>
               <div className="mod-kind__list">
-                {kinds.map((k, i) => {
+                {mixable.map((k) => {
+                  const i = kinds.indexOf(k)
                   const on = kindAt(m) === k.id
                   return (
                     <button key={k.id} type="button" className={`mod-kind__b${on ? ' is-on' : ''}`} aria-pressed={on}
@@ -211,15 +216,15 @@ export function RackParts({ r, rackLayer, config, project = config }: { r: RackP
               <p className="muted small">Comparte los pórticos con los módulos de al lado (no se duplican). El fondo y la columna son los de la fila.</p>
             </div>
           )}
-          <p className="rack-part__sub">Sus vigas, de abajo hacia arriba</p>
+          <p className="rack-part__sub">{lane ? 'Sus niveles' : 'Sus vigas'}, de abajo hacia arriba</p>
           {mbeams.map((b, i) => (
             <div key={b.index} className={`rack-part__row rack-part__beam${mine.plane === i ? ' is-picked' : ''}`}
               onFocusCapture={() => { if (mine.plane !== i) setPiece({ rack: r.id, kind: 'beam', module: m, plane: i }) }}>
-              <NumberStepper label={`Viga ${i + 1}${i === mbeams.length - 1 ? ' (la de arriba)' : ''}`} meters value={b.elevation} min={75} max={mod.height} step={75} typedStep={75}
+              <NumberStepper label={`${Viga} ${i + 1}${i === mbeams.length - 1 ? (lane ? ' (el de arriba)' : ' (la de arriba)') : ''}`} meters value={b.elevation} min={75} max={mod.height} step={75} typedStep={75}
                 onChange={(v) => setMod(m, { beamElevations: withBeamAt(elevs, i, v, mod.height) })} hint={freeHint(mod.levels[b.index])} />
               {/* sacar sólo esta viga (por ejemplo, la de abajo para que pase el autoelevador) */}
-              <button type="button" className="rack-part__x" disabled={mbeams.length <= 1} aria-label={`Sacar la viga ${i + 1} de este módulo`}
-                title={mbeams.length <= 1 ? 'Es la última viga de este módulo: para dejar el hueco entero, partí el rack' : 'Sacar esta viga (y los pallets que apoyan en ella)'}
+              <button type="button" className="rack-part__x" disabled={mbeams.length <= 1} aria-label={lane ? `Sacar el nivel ${i + 1} de esta calle` : `Sacar la viga ${i + 1} de este módulo`}
+                title={mbeams.length <= 1 ? lane ? 'Es el último nivel de esta calle' : 'Es la última viga de este módulo: para dejar el hueco entero, partí el rack' : lane ? 'Sacar este nivel (y sus pallets)' : 'Sacar esta viga (y los pallets que apoyan en ella)'}
                 onClick={() => { setMod(m, { beamElevations: elevs.filter((_, k) => k !== i) }); setPiece({ rack: r.id, kind: 'beam', module: m, plane: -1 }) }}>
                 <Trash2 size={15} aria-hidden />
               </button>
@@ -229,14 +234,14 @@ export function RackParts({ r, rackLayer, config, project = config }: { r: RackP
             <Switch label="Paso libre abajo" checked={!!o?.noFloor} onChange={(v) => setMod(m, { noFloor: v || undefined })}
               hint="Sin pallets en el piso de este módulo, para que pase el autoelevador." />
           )}
-          <NumberStepper label="Largo de las vigas de este módulo" meters value={mod.width} min={L.width.min} max={L.width.max} step={100} typedStep={10}
+          <NumberStepper label={lane ? 'Ancho de esta calle' : 'Largo de las vigas de este módulo'} meters value={mod.width} min={L.width.min} max={L.width.max} step={100} typedStep={10}
             onChange={(v) => setMod(m, { width: v === baseWidth ? undefined : v })}
             hint={o?.width ? 'Propio de este módulo' : o?.type ? `El de su módulo (${metros(baseWidth)})` : `Como el resto (${metros(width)})`} />
-          <Field label="Perfil de las vigas de este módulo" hint={o?.beamId ? 'Propio de este módulo' : `Como el resto · ahora ${mod.beam.name}`}>{(id) => (
+          {!lane && <Field label="Perfil de las vigas de este módulo" hint={o?.beamId ? 'Propio de este módulo' : `Como el resto · ahora ${mod.beam.name}`}>{(id) => (
             <BeamSelect id={id} value={o?.beamId ?? ''} onChange={(v) => setMod(m, { beamId: v || undefined })} beams={all.beams} text={(b) => b.name}>
               <option value="">Como el resto</option>
             </BeamSelect>
-          )}</Field>
+          )}</Field>}
           {ownPieces && <button type="button" className="link-btn" onClick={() => setMod(m, { width: undefined, beamId: undefined, beamElevations: undefined, noFloor: undefined })}>Dejar este módulo como el resto</button>}
           {/* sacar sólo este módulo: el rack se acorta (o queda partido en dos si es uno del medio) */}
           <button type="button" className="rack-part__del" onClick={() => removePickedPiece({ rack: r.id, kind: 'beam', module: m, plane: -1 }, rackLayer, s)}>
@@ -317,7 +322,7 @@ export function RackParts({ r, rackLayer, config, project = config }: { r: RackP
           )
         })}
       </div>
-      {!pickedCard && <p className="muted small">Elegí un módulo para cambiarle o sacarle vigas{kinds.length > 1 ? ', o para armarlo con otro módulo del proyecto (A, B, C…)' : ''}, o un pórtico para cambiarle las riendas o las bases.</p>}
+      {!pickedCard && <p className="muted small">Elegí un módulo para cambiarle o sacarle {lane ? 'niveles' : 'vigas'}{mixable.length > 1 ? ', o para armarlo con otro módulo del proyecto (A, B, C…)' : ''}, o un pórtico para cambiarle las riendas o las bases.</p>}
       {pickedCard}
       {note && <p className="rack-editor__issue"><AlertTriangle size={14} aria-hidden /> {note}</p>}
       {changed > 0 && <p className="muted small">{changed === 1 ? 'Una pieza tiene' : `${changed} piezas tienen`} medidas propias.</p>}
@@ -325,31 +330,31 @@ export function RackParts({ r, rackLayer, config, project = config }: { r: RackP
       <details className="plan-more rack-parts__all">
         <summary>Todo este rack</summary>
         <section className="rack-part" aria-label="Vigas de todo el rack">
-          <h4>Vigas (todas)</h4>
-          <NumberStepper label="Largo de viga" meters value={width} min={L.width.min} max={L.width.max} step={100} typedStep={10}
+          <h4>{lane ? 'Calles y niveles (todos)' : 'Vigas (todas)'}</h4>
+          <NumberStepper label={lane ? 'Ancho de calle' : 'Largo de viga'} meters value={width} min={L.width.min} max={L.width.max} step={100} typedStep={10}
             onChange={(v) => set({ beamLength: v === config.width ? undefined : v })}
             hint={r.beamLength === undefined ? `Como el resto del depósito (${metros(config.width)})` : `Propio · el depósito tiene ${metros(config.width)}`} />
-          <Field label="Perfil de viga" hint={profileHint(r.beamId, s.beam.name)}>{(id) => (
+          {!lane && <Field label="Perfil de viga" hint={profileHint(r.beamId, s.beam.name)}>{(id) => (
             <BeamSelect id={id} value={r.beamId ?? ''} onChange={(v) => set({ beamId: v || undefined })} beams={all.beams} text={(b) => b.name}>
               <option value="">Como el resto</option>
               <option value="auto">Automática (la más liviana que alcanza)</option>
             </BeamSelect>
-          )}</Field>
-          <p className="rack-part__sub">Altura de cada viga (desde el piso)</p>
+          )}</Field>}
+          <p className="rack-part__sub">{lane ? 'Altura de cada nivel (desde el piso, donde apoya el pallet)' : 'Altura de cada viga (desde el piso)'}</p>
           {beams.map((b, i) => (
-            <NumberStepper key={b.index} label={`Viga ${i + 1}${i === beams.length - 1 ? ' (la de arriba)' : ''}`} meters value={b.elevation} min={75} max={height} step={75} typedStep={75}
+            <NumberStepper key={b.index} label={`${Viga} ${i + 1}${i === beams.length - 1 ? (lane ? ' (el de arriba)' : ' (la de arriba)') : ''}`} meters value={b.elevation} min={75} max={height} step={75} typedStep={75}
               onChange={(v) => set({ beamElevations: withBeamAt(beams.map((x) => x.elevation), i, v, height) })} hint={freeHint(levels[b.index])} />
           ))}
-          {ownElev && <button type="button" className="link-btn" onClick={() => set({ beamElevations: undefined })}>Repartir las vigas parejas</button>}
+          {ownElev && <button type="button" className="link-btn" onClick={() => set({ beamElevations: undefined })}>{lane ? 'Repartir los niveles parejos' : 'Repartir las vigas parejas'}</button>}
         </section>
         <section className="rack-part" aria-label="Columnas de todo el rack">
           <h4>Columnas (todas)</h4>
           <NumberStepper label="Alto de las columnas" meters value={height} min={L.height.min} max={L.height.max} step={500} typedStep={10}
             onChange={(v) => set({ height: v === config.height ? undefined : v })}
             hint={r.height === undefined ? `Como el resto (${metros(config.height)})` : `Propio · el resto tiene ${metros(config.height)}`} />
-          <NumberStepper label={config.triple ? 'Fondo total del pórtico (triple)' : 'Fondo del pórtico'} meters value={depth} min={depthLimits(config.triple).min} max={depthLimits(config.triple).max} step={50} typedStep={10}
+          {lane ? <p className="muted small">El fondo sale de los pallets de cada calle: {metros(config.depth)}. Se cambia en el paso Productos.</p> : <NumberStepper label={config.triple ? 'Fondo total del pórtico (triple)' : 'Fondo del pórtico'} meters value={depth} min={depthLimits(config.triple).min} max={depthLimits(config.triple).max} step={50} typedStep={10}
             onChange={(v) => set({ frameDepth: v === config.depth ? undefined : v })}
-            hint={r.frameDepth === undefined ? `Como el resto (${metros(config.depth)})` : `Propio · el resto tiene ${metros(config.depth)}`} />
+            hint={r.frameDepth === undefined ? `Como el resto (${metros(config.depth)})` : `Propio · el resto tiene ${metros(config.depth)}`} />}
           <Field label="Perfil de la columna" hint={profileHint(r.uprightId, s.upright.name)}>{(id) => (
             <Select id={id} value={r.uprightId ?? ''} onChange={(e) => set({ uprightId: e.target.value || undefined })}>
               <option value="">Como el resto</option>

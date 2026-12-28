@@ -9,11 +9,13 @@
  * primer módulo. Los accesorios, los colores, el pallet y la carga también son de cada módulo.
  */
 import { mergeProfiles } from './profiles'
+import { driveInDepth, laneWidth, sanitizeDriveIn, toDriveIn, toSelective } from './driveIn'
+import { PALLET_TYPES } from './technicalSpecs'
 import type { BeamProfile, RackConfiguration, UprightProfile } from './types'
 
 /** Lo del pallet y la carga, que también es de cada módulo. */
 export const LOAD_KEYS = ['palletTypeId', 'customPallet', 'palletWeight', 'palletsPerModule', 'load', 'levelWeights', 'loadKind', 'levelLoads', 'palletLoads', 'levelNotes'] as const
-export const SPEC_KEYS = ['width', 'depth', 'height', 'levels', 'floorStorage', 'beamElevations', 'levelBeamIds', 'levelClaws', 'beamLoads', 'uprightId', 'beamId', 'frameDefault', 'triple', 'accessories', ...LOAD_KEYS] as const
+export const SPEC_KEYS = ['width', 'depth', 'height', 'levels', 'floorStorage', 'beamElevations', 'levelBeamIds', 'levelClaws', 'beamLoads', 'uprightId', 'beamId', 'frameDefault', 'triple', 'driveIn', 'accessories', ...LOAD_KEYS] as const
 export type ModuleSpec = NonNullable<RackConfiguration['moduleTypes']>[number]['spec']
 export interface ModuleType { id: string; name: string; spec: ModuleSpec }
 
@@ -25,7 +27,7 @@ export const moduleLetter = (n: number) => String.fromCharCode(65 + (n % 26)) + 
 export function specOf(c: RackConfiguration): ModuleSpec {
   return {
     width: c.width, depth: c.depth, height: c.height, levels: c.levels, floorStorage: c.floorStorage,
-    beamElevations: c.beamElevations, levelBeamIds: c.levelBeamIds, levelClaws: c.levelClaws, beamLoads: c.beamLoads, uprightId: c.uprightId, beamId: c.beamId, frameDefault: c.frameDefault, triple: c.triple,
+    beamElevations: c.beamElevations, levelBeamIds: c.levelBeamIds, levelClaws: c.levelClaws, beamLoads: c.beamLoads, uprightId: c.uprightId, beamId: c.beamId, frameDefault: c.frameDefault, triple: c.triple, driveIn: c.driveIn,
     // los accesorios y los colores también son de cada módulo
     accessories: c.accessories,
     // y también el pallet y la carga
@@ -64,7 +66,7 @@ export const moduleName = (c: RackConfiguration, id: string | undefined): string
 function withSpec(c: RackConfiguration, spec: ModuleSpec): RackConfiguration {
   const own = spec.palletWeight !== undefined
   return {
-    ...c, beamElevations: undefined, levelBeamIds: undefined, levelClaws: undefined, beamLoads: undefined, uprightId: undefined, beamId: undefined, frameDefault: undefined, triple: undefined,
+    ...c, beamElevations: undefined, levelBeamIds: undefined, levelClaws: undefined, beamLoads: undefined, uprightId: undefined, beamId: undefined, frameDefault: undefined, triple: undefined, driveIn: undefined,
     ...(own ? { customPallet: undefined, load: undefined, levelWeights: undefined, loadKind: undefined, levelLoads: undefined, palletLoads: undefined, levelNotes: undefined } : {}),
     ...spec, accessories: spec.accessories ?? c.accessories,
   }
@@ -115,6 +117,38 @@ export function addModule(c: RackConfiguration): RackConfiguration {
   for (let k = 2; ids.has(id); k++) id = `${moduleLetter(n)}-${k}`
   const spec = specOf(c)
   return { ...c, moduleTypes: [...list, { id, name: moduleLetter(n), spec: { ...spec } }], moduleId: id }
+}
+
+/** Qué producto es un módulo: rack selectivo o penetrable. */
+export type RackProduct = 'selectivo' | 'penetrable'
+export const productOf = (m: Pick<RackConfiguration, 'driveIn'>): RackProduct => (m.driveIn ? 'penetrable' : 'selectivo')
+/** El nombre corto de un módulo con su producto: "Penetrable B" (o sin letra, si es el único). */
+export const moduleTitle = (m: ModuleType, many = true): string => `${m.spec.driveIn ? 'Penetrable' : 'Selectivo'}${many ? ` ${m.name}` : ''}`
+
+const palletOf = (c: RackConfiguration) => (c.palletTypeId === 'custom' && c.customPallet
+  ? { id: 'custom', name: 'A medida', front: c.customPallet.front, deep: c.customPallet.deep, height: c.customPallet.height }
+  : PALLET_TYPES.find((p) => p.id === c.palletTypeId) ?? PALLET_TYPES[0])
+/** El módulo que se está editando, pasado al otro producto. */
+export function asProduct(c: RackConfiguration, product: RackProduct): RackConfiguration {
+  if (productOf(c) === product) return c
+  return { ...c, ...(product === 'penetrable' ? toDriveIn(c, palletOf(c)) : toSelective(c)) }
+}
+/**
+ * Después de un cambio en un penetrable: si cambió el pallet (o cómo apoya) y la calle estaba justa para el
+ * de antes, la calle lo acompaña; y el fondo queda escrito como sale de los pallets.
+ */
+export function fitLane(before: RackConfiguration, after: RackConfiguration): RackConfiguration {
+  const d = sanitizeDriveIn(after.driveIn), was = sanitizeDriveIn(before.driveIn)
+  if (!d) return after
+  const pallet = palletOf(after)
+  const follow = !!was && after.width === before.width && before.width === laneWidth(palletOf(before), was)
+  return { ...after, width: follow ? laneWidth(pallet, d) : after.width, depth: driveInDepth(pallet, d) }
+}
+
+/** Suma al proyecto un módulo del otro producto (con las medidas de arranque) y pasa a editarlo. */
+export const addProduct = (c: RackConfiguration, product: RackProduct): RackConfiguration => {
+  const next = addModule(c)
+  return next === c ? c : asProduct(next, product)
 }
 
 /** Borra un módulo (siempre queda al menos uno). Si era el que se editaba, se pasa al primero. */
@@ -196,7 +230,8 @@ export function patchModuleAccessories(c: RackConfiguration, id: string | undefi
 /** Los niveles de un módulo como se cuentan en el rubro: los planos de vigas (el piso no es un nivel). */
 export const beamLevelsOf = (levels: number, floor: boolean): number => Math.max(0, levels - (floor ? 1 : 0))
 /** "piso + 2 vigas" · "3 vigas" (sin pallets en el piso). En el rubro se cuentan las vigas, no los niveles. */
-export function levelsLabel(levels: number, floor: boolean): string {
+/** (En un penetrable son niveles de riel.) */
+export function levelsLabel(levels: number, floor: boolean, lane?: unknown): string {
   const n = beamLevelsOf(levels, floor)
-  return `${floor ? 'piso + ' : ''}${n} ${n === 1 ? 'viga' : 'vigas'}`
+  return `${floor ? 'piso + ' : ''}${n} ${lane ? (n === 1 ? 'nivel de riel' : 'niveles de riel') : n === 1 ? 'viga' : 'vigas'}`
 }

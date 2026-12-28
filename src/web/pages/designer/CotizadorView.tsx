@@ -226,7 +226,7 @@ export function Viewport({ s }: { s: RackStructure }) {
           <button type="button" className="photo-bar__exit" onClick={() => setPhoto(false)} title="Volver a la interfaz (también con Esc)">Salir</button>
         </div>
       )}
-      {!isMobile && <p className="vp-hint">Tocá una viga, un pallet o una columna para editarlo · arrastrá una viga para subirla o bajarla · arrastrá el fondo para apuntar · Adelante (o W) va hacia la cruz · la rueda avanza hacia el mouse · doble clic en una pieza para ir hasta ella</p>}
+      {!isMobile && <p className="vp-hint">{s.driveIn ? 'Tocá un riel, un pallet o una columna para editarlo · arrastrá un riel para subirlo o bajarlo' : 'Tocá una viga, un pallet o una columna para editarlo · arrastrá una viga para subirla o bajarla'} · arrastrá el fondo para apuntar · Adelante (o W) va hacia la cruz · la rueda avanza hacia el mouse · doble clic en una pieza para ir hasta ella</p>}
     </section>
   )
 }
@@ -275,10 +275,10 @@ export function LoadPlate({ s, compact }: { s: RackStructure; compact?: boolean 
     <div className={`plate${compact ? ' plate--compact' : ''}`}>
       <span className="plate__rivet plate__rivet--tl" aria-hidden /><span className="plate__rivet plate__rivet--tr" aria-hidden />
       <span className="plate__rivet plate__rivet--bl" aria-hidden /><span className="plate__rivet plate__rivet--br" aria-hidden />
-      <div className="plate__band"><span>Tu configuración</span><span className="plate__band-sub">Rack selectivo</span></div>
+      <div className="plate__band"><span>Tu configuración</span><span className="plate__band-sub">Rack {s.driveIn ? 'penetrable' : 'selectivo'}</span></div>
       <div className="plate__grid">
         <div className="plate__figure"><span className="plate__figure-value">{fmt(s.positionsRequested)}</span><span className="plate__figure-label">Posiciones</span></div>
-        <div className="plate__figure"><span className="plate__figure-value">{fmt(s.beamLevels)}</span><span className="plate__figure-label">{s.config.floorStorage ? 'Vigas + piso' : 'Vigas'}</span></div>
+        <div className="plate__figure"><span className="plate__figure-value">{fmt(s.beamLevels)}</span><span className="plate__figure-label">{s.driveIn ? (s.config.floorStorage ? 'Niveles + piso' : 'Niveles') : s.config.floorStorage ? 'Vigas + piso' : 'Vigas'}</span></div>
         <div className="plate__figure"><span className="plate__figure-value">{fmt(s.palletsPerLevel)}</span><span className="plate__figure-label">Pallets por nivel</span></div>
         <div className="plate__figure"><span className="plate__figure-value">{fmt(s.config.palletWeight)}<small> kg</small></span><span className="plate__figure-label">Por pallet</span></div>
       </div>

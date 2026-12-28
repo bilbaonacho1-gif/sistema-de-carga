@@ -91,7 +91,10 @@ export function planToDxf(plan: Plan, racks: RackPlacement[] = [], size?: RackMo
       const fc = size ? frameCenters(r, size) : []
       if (dims) for (let k = 0; k <= r.modules; k++) {
         const f = fc[k]
-        line('BASTIDORES', R(horizontal ? { x: x + f, y } : { x, y: y + f }), R(horizontal ? { x: x + f, y: y + rh } : { x: x + rw, y: y + f }))
+        // penetrable: un trazo por cada pórtico de la línea (entre uno y otro queda abierto)
+        const lane = dims.lane && size && rowBands(r, size).find((q) => Math.abs(q.off - off) < 1)
+        for (const [z0, z1] of lane ? dims.lane!.porticos.map((q) => [lane.at(q.at) - off, lane.at(q.at + q.depth) - off]) : [[0, horizontal ? rh : rw]])
+          line('BASTIDORES', R(horizontal ? { x: x + f, y: y + z0 } : { x: x + z0, y: y + f }), R(horizontal ? { x: x + f, y: y + z1 } : { x: x + z1, y: y + f }))
       }
     }
     const name = names.get(r.id)

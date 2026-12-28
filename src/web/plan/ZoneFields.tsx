@@ -1,13 +1,13 @@
 /**
- * QUÉ VA EN CADA ZONA DE RACKS: un producto o varios combinados. Los módulos de rack selectivo se
- * llenan solos; penetrable y estanterías, mientras no se armen, dejan su lugar reservado y marcado.
+ * QUÉ VA EN CADA ZONA DE RACKS: un producto o varios combinados. Los módulos del proyecto
+ * (selectivos o penetrables) se llenan solos; las estanterías, mientras no se armen, dejan su lugar reservado y marcado.
  */
 import { ArrowLeftRight, LayoutGrid, Lock, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { updateRect } from '../../shared/plan/edit'
 import type { PlanRackArea, PlanZonePart } from '../../shared/plan/types'
 import { partLabel, partPercents, PRODUCTS, setPercent, togglePart, withParts, zoneParts } from '../../shared/plan/zoneParts'
-import { defaultModuleId, moduleColor, moduleList } from '../../shared/rack/modules'
+import { defaultModuleId, moduleColor, moduleList, moduleTitle, productOf } from '../../shared/rack/modules'
 import type { RackConfiguration } from '../../shared/rack/types'
 import { metros, metrosNum } from '../../shared/units'
 import { NumberStepper } from '../components/fields'
@@ -16,7 +16,9 @@ import { useDesigner } from '../pages/designer/designerStore'
 import { FillOptionsDialog } from './FillOptions'
 import { usePlan } from './planStore'
 
-const RESERVED = PRODUCTS.filter((p) => !p.ready) as unknown as { id: 'penetrable' | 'estanteria'; name: string; short: string }[]
+type Reserved = NonNullable<PlanZonePart['product']>
+/** Lo que se puede reservar: lo que todavía no se arma, y lo que esta zona ya tenía reservado de antes. */
+const reservedFor = (parts: PlanZonePart[]) => PRODUCTS.filter((p) => p.id !== 'selectivo' && (!p.ready || parts.some((x) => x.product === p.id))) as unknown as { id: Reserved; name: string; short: string }[]
 
 /** Los módulos del proyecto y el que usa una zona cuando no eligió ninguno. */
 function useZoneModules(config: RackConfiguration) {
@@ -24,7 +26,7 @@ function useZoneModules(config: RackConfiguration) {
   const mods = moduleList(config)
   const whole = chosen && mods.some((m) => m.id === chosen) ? chosen : defaultModuleId(config)
   // con un solo módulo en el proyecto no hace falta la letra
-  const name = (id: string) => (mods.length > 1 ? mods.find((m) => m.id === id)?.name : undefined)
+  const name = (id: string) => { const m = mods.find((x) => x.id === id); return m && moduleTitle(m, mods.length > 1) }
   // el módulo de una parte (si no eligió, o el que tenía ya no está, el de todo el depósito)
   const moduleOf = (p: PlanZonePart) => (p.module && mods.some((m) => m.id === p.module) ? p.module : whole)
   return { mods, whole, name, moduleOf }
@@ -45,8 +47,8 @@ export function ZoneProducts({ area }: { area: PlanRackArea }) {
   const pct = partPercents(parts)
   const upd = (patch: Partial<PlanRackArea>) => commit((pl) => updateRect(pl, 'area', area.id, () => patch))
   const rows: { key: string; what: Pick<PlanZonePart, 'module' | 'product'>; title: string; note: string; index: number }[] = [
-    ...mods.map((m, i) => ({ key: m.id, what: { module: m.id }, title: mods.length > 1 ? `Selectivo ${m.name}` : 'Rack selectivo', note: `${metrosNum(m.spec.width)} × ${metrosNum(m.spec.depth)} × ${metros(m.spec.height)}`, index: i })),
-    ...RESERVED.map((p) => ({ key: p.id, what: { product: p.id }, title: p.name, note: 'Reserva el lugar', index: -1 })),
+    ...mods.map((m, i) => ({ key: m.id, what: { module: m.id }, title: mods.length > 1 ? moduleTitle(m) : `Rack ${productOf(m.spec)}`, note: `${metrosNum(m.spec.width)} × ${metrosNum(m.spec.depth)} × ${metros(m.spec.height)}`, index: i })),
+    ...reservedFor(parts).map((p) => ({ key: p.id, what: { product: p.id }, title: p.name, note: 'Reserva el lugar', index: -1 })),
   ]
   const at = (w: Pick<PlanZonePart, 'module' | 'product'>) => parts.findIndex((p) => (w.product ? p.product === w.product : !p.product && p.module === w.module))
   const [picking, setPicking] = useState(false)
@@ -71,7 +73,8 @@ export function ZoneProducts({ area }: { area: PlanRackArea }) {
           )
         })}
       </ul>
-      {parts.some((p) => p.product) && <p className="muted small">Lo que tiene candado todavía no se arma: por ahora queda el lugar reservado y marcado en el plano, sin racks.</p>}
+      {parts.some((p) => p.product) && <p className="muted small">Lo que tiene candado todavía no se arma: por ahora queda el lugar reservado y marcado en el plano, sin racks.{parts.some((p) => p.product === 'penetrable') && ' El penetrable ya se arma: creá su módulo en el paso Productos y elegilo acá.'}</p>}
+      {!mods.some((m) => m.spec.driveIn) && !parts.some((p) => p.product === 'penetrable') && <p className="muted small">Para sumar un penetrable, creá su módulo en el paso 2 (Productos): después aparece acá.</p>}
       {parts.length > 1 && <>
         <Field label="Cómo se reparten la zona">{() => (
           <Segmented label="Cómo se reparten la zona" value={area.split ?? 'x'} onChange={(split) => upd({ split })}
@@ -101,7 +104,7 @@ export function ZoneList() {
         const only = parts.length === 1 ? parts[0].product ?? parts[0].module : 'varios'
         const pick = (v: string) => {
           if (v === 'varios') { select({ kind: 'area', id: a.id }); return }
-          const product = RESERVED.find((p) => p.id === v)?.id
+          const product = reservedFor(parts).find((p) => p.id === v)?.id
           commit((pl) => updateRect(pl, 'area', a.id, () => withParts([product ? { product, share: 1 } : { module: v, share: 1 }])))
         }
         return (
@@ -111,8 +114,8 @@ export function ZoneList() {
               {a.name} <span>{metrosNum(a.w)} × {metros(a.d)}</span>
             </button>
             <Select aria-label={`Qué va en ${a.name}`} value={only} onChange={(e) => pick(e.target.value)}>
-              {mods.map((m) => <option key={m.id} value={m.id}>{mods.length > 1 ? `Selectivo ${m.name}` : 'Selectivo'}{m.id === whole && mods.length > 1 ? ' (el general)' : ''}</option>)}
-              {RESERVED.map((p) => <option key={p.id} value={p.id}>{p.short} (reservar)</option>)}
+              {mods.map((m) => <option key={m.id} value={m.id}>{moduleTitle(m, mods.length > 1)}{m.id === whole && mods.length > 1 ? ' (el general)' : ''}</option>)}
+              {reservedFor(parts).map((p) => <option key={p.id} value={p.id}>{p.short} (reservar)</option>)}
               <option value="varios">{parts.length > 1 ? parts.map((p) => partLabel(p, name)).join(' + ') : 'Combinar varios…'}</option>
             </Select>
             <button type="button" className="sectors__del" aria-label={`Sacar ${a.name}`} title="Sacar esta zona"

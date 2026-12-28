@@ -20,7 +20,8 @@ export function rackSummaryText(s: RackStructure): string {
     : []
   const materiales = ['', 'LISTA DE MATERIALES', ...s.materials.map((l) => `${n(l.qty)} × ${l.name}${l.detail ? ` (${l.detail})` : ''}`)]
   return [
-    'CONFIGURACIÓN DE RACK SELECTIVO', '',
+    `CONFIGURACIÓN DE RACK ${s.driveIn ? 'PENETRABLE' : 'SELECTIVO'}`, '',
+    ...(s.driveIn ? [`Calles de ${metros(s.config.width)} con ${n(s.driveIn.deep)} pallets de fondo · ${s.driveIn.through ? 'dos entradas (FIFO)' : 'una entrada (LIFO)'}`] : []),
     `${n(s.positionsRequested)} posiciones`, `${n(s.storageLevels)} niveles`, `${n(s.palletsPerLevel)} pallets por nivel`,
     `Altura: ${metros(s.config.height)}`, `Ancho: ${metros(s.totalWidth)}`, `Profundidad: ${metros(s.totalDepth)}`,
     s.config.loadKind === 'manual' ? `Carga manual: ${n(s.config.palletWeight)} kg por estante` : `Pallet: ${s.pallet.name} · ${n(s.config.palletWeight)} kg`, `Filas: ${n(s.config.layout.rows)}${s.config.layout.backToBack ? ' (espalda con espalda)' : ''}`,

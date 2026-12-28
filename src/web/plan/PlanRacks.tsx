@@ -43,8 +43,8 @@ function palletShapes(r: RackPlacement, size: RackModuleSize): string {
     const t = size.types?.[moduleTypeAt(r, k, size) ?? ''] ?? size
     const n = t.pallets ?? 0, pf = t.palletFront ?? 0, pd = t.palletDeep ?? 0
     if (!n || !pf || !pd) continue
-    // con pórtico triple, dos al fondo (uno por tramo)
-    const frame = { depth: d.depth, triple }
+    // con pórtico triple, dos al fondo (uno por tramo); en un penetrable, todos los de la calle
+    const frame = { depth: d.depth, triple, driveIn: d.lane && { deep: d.lane.deep } }
     for (const z of loadCenters(frame, loadsDeep(frame, { deep: pd }), pd)) for (let i = 0; i < n; i++) {
     const slot = ws[k] / n
     const along = fc[k] + d.upright / 2 + i * slot + (slot - pf) / 2
@@ -109,12 +109,20 @@ function rackShapes(r: RackPlacement, size: RackModuleSize, withFrames: boolean)
   const horizontal = r.orientation === 'x'
   const d = rackDims(r, size)
   const offsets = r.pair ? [0, d.depth + size.backToBackGap] : [0]
-  const fc = withFrames ? frameCenters(r, size) : []
+  const fc = withFrames || d.lane ? frameCenters(r, size) : []
   let rows = '', frames = ''
   // pórtico triple: la línea de la viga del medio, de punta a punta de la fila
   if (d.mid) for (const band of rowBands(r, size)) {
     const at = Math.round(band.at(d.depth * d.mid))
     rows += horizontal ? `M${Math.round(b.x)} ${Math.round(b.y) + at}h${Math.round(r.length)}` : `M${Math.round(b.x) + at} ${Math.round(b.y)}v${Math.round(r.length)}`
+  }
+  // penetrable: una flecha en la boca de cada calle, por donde entra el autoelevador (y otra donde sale)
+  if (d.lane) for (const band of rowBands(r, size)) for (let k = 0; k < r.modules; k++) {
+    const mid = (fc[k] + fc[k + 1]) / 2
+    for (const tip of [-120, ...(d.lane.through ? [d.depth + 520] : [])]) {
+      const [a, c, e] = [[mid - 230, tip - 400], [mid, tip], [mid + 230, tip - 400]].map(([along, z]) => (horizontal ? `${Math.round(b.x + along)} ${Math.round(b.y + band.at(z))}` : `${Math.round(b.x + band.at(z))} ${Math.round(b.y + along)}`))
+      rows += `M${a}L${c}L${e}Z`
+    }
   }
   for (const off of offsets) {
     const x = Math.round(horizontal ? b.x : b.x + off), y = Math.round(horizontal ? b.y + off : b.y)
@@ -124,7 +132,10 @@ function rackShapes(r: RackPlacement, size: RackModuleSize, withFrames: boolean)
       const up = d.upright
       for (let k = 0; k <= r.modules; k++) {
         const f0 = Math.round(fc[k] - up / 2)
-        frames += horizontal ? `M${x + f0} ${y}h${up}v${h}h${-up}Z` : `M${x} ${y + f0}v${up}h${w}v${-up}Z`
+        // (en un penetrable, los pórticos sueltos de la línea; si no, uno solo de todo el fondo)
+        const lane = d.lane && rowBands(r, size).find((q) => q.off === off)
+        const parts = lane ? d.lane!.porticos.map((q) => { const z = lane.at(q.at) - off, e = lane.at(q.at + q.depth) - off; return [Math.round(Math.min(z, e)), Math.round(Math.abs(e - z))] }) : [[0, horizontal ? h : w]]
+        for (const [z, len] of parts) frames += horizontal ? `M${x + f0} ${y + z}h${up}v${len}h${-up}Z` : `M${x + z} ${y + f0}v${up}h${len}v${-up}Z`
       }
     }
   }

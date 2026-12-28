@@ -4,6 +4,7 @@
  *  - Ver todo: todas las opciones juntas, para quien ya sabe qué quiere.
  * Cada cambio rearma la estructura y el 3D al instante.
  */
+import { DRIVE_IN } from '../../../shared/rack/driveIn'
 import { beamLevelsOf, levelsLabel } from '../../../shared/rack/modules'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Calculator, ChevronLeft, ChevronRight, Copy, Download, Lightbulb, Plus, Trash2, Warehouse } from 'lucide-react'
@@ -232,9 +233,11 @@ export function LoadStep({ s }: { s: RackStructure }) {
       <p className="muted small">Los estantes llevan <b>piso de {deckName(s.accessories.decking)}</b>. Se cambia, nivel por nivel si hace falta, en Accesorios → Pisos y niveles.</p>
     </div>
   )
+  // en un penetrable van siempre pallets, uno por nivel a lo ancho de la calle
+  const lane = !!config.driveIn
   return (
     <div className="cot-fields">
-      {kind}
+      {!lane && kind}
       <Field label="Tipo de pallet">{(id) => (
         <Select id={id} value={config.palletTypeId} onChange={(e) => update({ palletTypeId: e.target.value })}>
           {PALLET_TYPES.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -265,7 +268,7 @@ export function LoadStep({ s }: { s: RackStructure }) {
         <LevelWeights s={s} />
       </> : <LevelLoad s={s} plane={scope} />}
       {scope === null && <LoadCardEditor />}
-      {scope === null && !manual && <Field label="Pallets por nivel" hint={`Cuántos pallets van uno al lado del otro en cada nivel del módulo · ${plural(s.palletsPerLevel, 'pallet', 'pallets')} por nivel en todo el rack. Tocá un nivel arriba para que uno lleve menos.`}>{() => (
+      {scope === null && !manual && !lane && <Field label="Pallets por nivel" hint={`Cuántos pallets van uno al lado del otro en cada nivel del módulo · ${plural(s.palletsPerLevel, 'pallet', 'pallets')} por nivel en todo el rack. Tocá un nivel arriba para que uno lleve menos.`}>{() => (
         <Segmented label="Pallets por nivel" value={String(config.palletsPerModule)} onChange={(v) => update({ palletsPerModule: v === 'auto' ? 'auto' : Number(v) })}
           options={[{ value: 'auto', label: 'Auto' }, ...[1, 2, 3, 4].map((n) => ({ value: String(n), label: String(n) }))]} />
       )}</Field>}
@@ -420,6 +423,8 @@ export function BeamHeights({ s }: { s: RackStructure }) {
   }
   // garra de cada viga: normal (sin valor) o tope
   const claws = config.levelClaws ?? []
+  // penetrable: cada "viga" es un nivel de riel, sin perfil ni garra para elegir
+  const lane = !!config.driveIn, one = lane ? 'nivel' : 'viga', el = lane ? 'el' : 'la'
   const setClawAt = (i: number, patch: { tope?: boolean; double?: boolean }) => {
     const arr = beams.map((_, k) => claws[k] ?? null)
     arr[i] = clawOf(patch.tope ?? clawTope(claws[i]), patch.double ?? clawDouble(claws[i]))
@@ -434,8 +439,8 @@ export function BeamHeights({ s }: { s: RackStructure }) {
   }
   return (
     <details className="plan-more beam-heights" open={pickedBeam !== null || custom}>
-      <summary>Cada viga: altura, perfil y garra{custom ? ' (a mano)' : ''}</summary>
-      <p className="muted small beam-stack__intro">Como se ve el rack de frente: la viga de arriba primero y el piso abajo. También podés tocar una viga en el 3D.</p>
+      <summary>{lane ? 'Altura de cada nivel de riel' : 'Cada viga: altura, perfil y garra'}{custom ? ' (a mano)' : ''}</summary>
+      <p className="muted small beam-stack__intro">Como se ve el rack de frente: {el} {one} de arriba primero y el piso abajo. También podés tocar {lane ? 'un riel' : 'una viga'} en el 3D.</p>
       {/* el rack de frente: los dos columnas a los costados y, entre ellos, cada viga con lo suyo */}
       <div className="beam-stack">
         {[...beams].map((b, i) => ({ b, i })).reverse().map(({ b, i }) => {
@@ -447,10 +452,10 @@ export function BeamHeights({ s }: { s: RackStructure }) {
                 {/* la viga: una barra con su nombre y su altura, y el tacho para sacarla */}
                 <div className="beam-card__bar">
                   <span className="beam-card__n">{i + 1}</span>
-                  <strong>Viga {i + 1}{i === beams.length - 1 ? ' · la de arriba' : ''}<small>a {metros(b.elevation)} del piso</small></strong>
+                  <strong>{lane ? 'Nivel' : 'Viga'} {i + 1}{i === beams.length - 1 ? ` · ${el} de arriba` : ''}<small>a {metros(b.elevation)} del piso</small></strong>
                   {/* sacar esta viga: queda una menos (las demás no se mueven) */}
-                  <button type="button" className="beam-card__x" disabled={beams.length <= 1} aria-label={`Sacar la viga ${i + 1}`}
-                    title={beams.length <= 1 ? 'Es la última viga' : 'Sacar esta viga (queda una menos)'}
+                  <button type="button" className="beam-card__x" disabled={beams.length <= 1} aria-label={`Sacar ${el} ${one} ${i + 1}`}
+                    title={beams.length <= 1 ? (lane ? 'Es el último nivel' : 'Es la última viga') : lane ? 'Sacar este nivel (queda uno menos)' : 'Sacar esta viga (queda una menos)'}
                     onClick={() => {
                       const ids = beams.map((_, k) => ownIds[k] ?? null).filter((_, k) => k !== i)
                       const cl = beams.map((_, k) => claws[k] ?? null).filter((_, k) => k !== i)
@@ -462,7 +467,7 @@ export function BeamHeights({ s }: { s: RackStructure }) {
                 <div className="beam-card__body">
                   <NumberStepper label="Altura (desde el piso)" meters value={b.elevation} min={75} max={s.config.height} step={75} typedStep={75} onChange={(v) => setAt(i, v)} />
                   {/* cada viga puede llevar otro perfil (por ejemplo, más fuerte abajo y más liviana arriba) */}
-                  <Field label="Perfil">{(id) => (
+                  {!lane && <><Field label="Perfil">{(id) => (
                     <BeamSelect id={id} value={ownIds[i] && catalog.some((x) => x.id === ownIds[i]) ? ownIds[i]! : ''} onChange={(v) => setBeamAt(i, v)} beams={catalog}>
                       <option value="">Como las demás ({s.beam.name})</option>
                     </BeamSelect>
@@ -473,13 +478,13 @@ export function BeamHeights({ s }: { s: RackStructure }) {
                   )}</Field>
                   {/* garra doble: dos garras, una arriba de la otra (el doble de encastres), para vigas muy cargadas */}
                   <Switch label="Garra doble" checked={clawDouble(claws[i])} onChange={(v) => setClawAt(i, { double: v })}
-                    hint={clawDouble(claws[i]) ? 'Dos garras, una arriba de la otra: el doble de encastres.' : 'Una garra por punta.'} />
+                    hint={clawDouble(claws[i]) ? 'Dos garras, una arriba de la otra: el doble de encastres.' : 'Una garra por punta.'} /></>}
                 </div>
               </div>
               {/* lo que queda libre debajo de esta viga, hasta la de abajo o el piso */}
               {(() => {
                 const below = i > 0 ? levels[beams[i - 1].index] : config.floorStorage ? levels[0] : null
-                const free = below && Number.isFinite(below.clearHeight) ? below.clearHeight : i === 0 && !config.floorStorage ? b.elevation - profile.height : null
+                const free = below && Number.isFinite(below.clearHeight) ? below.clearHeight : i === 0 && !config.floorStorage ? b.elevation - (lane ? DRIVE_IN.drop : profile.height) : null
                 return free !== null && free > 0 ? <div className="beam-stack__gap"><span>libre {metros(Math.round(free))}</span></div> : null
               })()}
             </div>
@@ -500,7 +505,7 @@ export function BeamHeights({ s }: { s: RackStructure }) {
       </div>
       {custom && <Button size="sm" variant="ghost" onClick={() => { update({ beamElevations: undefined }); pickBeam(null) }}>Repartir parejas otra vez</Button>}
       {ownIds.some(Boolean) && <Button size="sm" variant="ghost" onClick={() => update({ levelBeamIds: undefined })}>Todas las vigas con el mismo perfil</Button>}
-      <p className="muted small">Esto vale para todos los módulos. Para sacarle una viga a un módulo solo (por ejemplo, para que pase el autoelevador), andá a Distribución, tocá el rack y elegí el módulo.</p>
+      <p className="muted small">Esto vale para todos los módulos. Para sacarle {lane ? 'un nivel' : 'una viga'} a un módulo solo{lane ? '' : ' (por ejemplo, para que pase el autoelevador)'}, andá a Distribución, tocá el rack y elegí el módulo.</p>
     </details>
   )
 }
@@ -769,14 +774,14 @@ function LevelLoad({ s, plane }: { s: RackStructure; plane: number }) {
   }
   const lv = s.modules[0]?.levels.filter((l) => l.hasBeam)[plane]
   return <>
-    <Field label={`Carga del nivel ${plane + 1}${lv ? ` (viga a ${metros(lv.elevation)})` : ''}`} hint={mode === 'igual' ? 'Lleva la misma carga que los demás niveles.' : mode === 'manual' ? 'Estante de carga manual: sin pallets, se carga a mano sobre el piso del estante.' : 'Este nivel lleva su propia carga.'}>{() => (
+    <Field label={`Carga del nivel ${plane + 1}${lv ? ` (${config.driveIn ? 'riel' : 'viga'} a ${metros(lv.elevation)})` : ''}`} hint={mode === 'igual' ? 'Lleva la misma carga que los demás niveles.' : mode === 'manual' ? 'Estante de carga manual: sin pallets, se carga a mano sobre el piso del estante.' : 'Este nivel lleva su propia carga.'}>{() => (
       <Segmented label={`Carga del nivel ${plane + 1}`} value={mode} onChange={choose}
         options={[{ value: 'igual', label: 'Como los demás' }, { value: 'block', label: 'Bloque' }, { value: 'boxes', label: 'Cajas' }, { value: 'rolls', label: 'Rollos' }, { value: 'manual', label: 'Manual' }]} />
     )}</Field>
     {(mode === 'boxes' || mode === 'rolls') && <LoadEditor s={s} plane={plane} />}
     {mode === 'manual' && <LoadEditor s={s} plane={plane} manual />}
     {mode === 'block' && <LoadHeight s={s} plane={plane} />}
-    {mode !== 'manual' && config.loadKind !== 'manual' && (
+    {mode !== 'manual' && config.loadKind !== 'manual' && !config.driveIn && (
       <Field label={`Pallets en el nivel ${plane + 1}`} hint={own?.pallets ? `Sólo este nivel lleva ${plural(Math.min(s.palletsAcross, own.pallets), 'pallet', 'pallets')}; los demás, ${s.palletsAcross}.` : `Como los demás niveles: ${plural(s.palletsAcross, 'pallet', 'pallets')} por módulo (se cambia en Todos).`}>{() => (
         <Segmented label={`Pallets en el nivel ${plane + 1}`} value={own?.pallets ? String(Math.min(s.palletsAcross, own.pallets)) : 'igual'}
           onChange={(v) => { const pallets = v === 'igual' ? undefined : Number(v); if (own) patchLoad(plane, { pallets }); else setOwnLoad(plane, true, undefined, { pallets }) }}
@@ -785,7 +790,7 @@ function LevelLoad({ s, plane }: { s: RackStructure; plane: number }) {
     )}
     {(mode === 'block' || (mode === 'manual' && shapeOf(loadAt(config, plane), true) === 'block')) && (
       <NumberStepper label={mode === 'manual' ? 'Carga de este estante' : 'Carga por pallet de este nivel'} unit="kg" value={w} min={L.palletWeight.min} max={L.palletWeight.max} step={50} typedStep={1} onChange={setWeight}
-        hint={mode === 'manual' ? `Todo lo que carga el estante. Lleva piso de ${deckName(levelDecking(s.accessories, plane))} (se cambia en Accesorios → Pisos y niveles).` : `El par de vigas lleva ${kg(w * s.palletsPerModule)}.`} />
+        hint={mode === 'manual' ? `Todo lo que carga el estante. Lleva piso de ${deckName(levelDecking(s.accessories, plane))} (se cambia en Accesorios → Pisos y niveles).` : config.driveIn ? `En la calle, este nivel lleva ${kg(w * s.driveIn!.deep)}.` : `El par de vigas lleva ${kg(w * s.palletsPerModule)}.`} />
     )}
   </>
 }
@@ -876,6 +881,8 @@ export function AccessoriesStep({ s, counts, multiRow, closed }: { s: RackStruct
   closed?: boolean }) {
   const { updateAccessories, config } = useDesigner()
   const a = s.accessories
+  // en un penetrable no van pisos, defensas ni carteles de selectivo: esos grupos no se muestran
+  const lane = s.driveIn
   const c = counts ?? s.counts
   const set = (patch: Partial<AccessoryConfig>) => updateAccessories(patch)
   const qty = (n: number) => (n ? ` · ${plural(n, 'pieza', 'piezas')}` : '')
@@ -883,7 +890,7 @@ export function AccessoriesStep({ s, counts, multiRow, closed }: { s: RackStruct
   return (
     <div className="cot-fields">
       <AccGroup title="Protección" summary={on(a.protectors !== 'none', a.guardrails)} defaultOpen={!closed || a.protectors !== 'none' || a.guardrails}>
-        <Field label="Protectores de columna" hint={`Del lado del pasillo, contra golpes de autoelevador${qty(c.protectors)}.`}>{() => (
+        <Field label="Protectores de columna" hint={lane ? `En las bocas de las calles${qty(c.protectors)}.` : `Del lado del pasillo, contra golpes de autoelevador${qty(c.protectors)}.`}>{() => (
           <Segmented label="Protectores" value={a.protectors} onChange={(protectors) => set({ protectors })}
             options={[{ value: 'none', label: 'Sin' }, { value: 'ends', label: 'Extremos' }, { value: 'all', label: 'Todos' }]} />
         )}</Field>
@@ -893,8 +900,8 @@ export function AccessoriesStep({ s, counts, multiRow, closed }: { s: RackStruct
               options={[{ value: 'angulo', label: 'En V' }, { value: 'u', label: 'En U' }, { value: 'poste', label: 'Poste' }, { value: 'bajo', label: 'Bajo' }]} />
           )}</Field>
         )}
-        <Switch label="Defensas de cabecera" checked={a.guardrails} onChange={(guardrails) => set({ guardrails })}
-          hint={`Barrera en los extremos de cada fila${qty(c.guardrails)}.`} />
+        {!lane && <Switch label="Defensas de cabecera" checked={a.guardrails} onChange={(guardrails) => set({ guardrails })}
+          hint={`Barrera en los extremos de cada fila${qty(c.guardrails)}.`} />}
         {a.guardrails && (
           <Field label="Tipo de defensa" hint={a.guardrailType === 'arco' ? 'Marco de tubo en arco delante de la cabecera.' : 'Dos postes con una baranda de tres largueros.'}>{() => (
             <Segmented label="Tipo de defensa" value={a.guardrailType} onChange={(guardrailType) => set({ guardrailType })}
@@ -903,7 +910,7 @@ export function AccessoriesStep({ s, counts, multiRow, closed }: { s: RackStruct
         )}
       </AccGroup>
 
-      <AccGroup title="Pisos y niveles" summary={a.levels?.length ? 'nivel por nivel' : on(a.decking !== 'none', a.backMesh, a.palletSupports)} defaultOpen={a.decking !== 'none' || a.backMesh || a.palletSupports || !!a.levels?.length}>
+      {!lane && <AccGroup title="Pisos y niveles" summary={a.levels?.length ? 'nivel por nivel' : on(a.decking !== 'none', a.backMesh, a.palletSupports)} defaultOpen={a.decking !== 'none' || a.backMesh || a.palletSupports || !!a.levels?.length}>
         <DeckLevels s={s} hint={`Para mercadería suelta o pallets que no apoyan bien${qty(c.deckPanels)}.`} />
         <Switch label="Malla de fondo" checked={a.backMesh} onChange={(backMesh) => set({ backMesh })}
           hint={`Cierra la cara de atrás para que no se caiga mercadería${qty(c.backMesh)}.`} />
@@ -923,30 +930,30 @@ export function AccessoriesStep({ s, counts, multiRow, closed }: { s: RackStruct
             hint="En cada módulo. Opcional: con 0, dos por pallet. En el 3D, arrastrá cada refuerzo con el mouse para ubicarlo donde va; cada nivel puede llevar otra cantidad (abajo, nivel por nivel)." />
         )}
         <LevelAccessoriesEditor s={s} />
-      </AccGroup>
+      </AccGroup>}
 
       <AccGroup title="Conectores y arriostres" summary={on(a.topTies, !!a.wallTies, a.crossBracing)} defaultOpen={a.topTies || !!a.wallTies || a.crossBracing}>
-        <Switch label="Conectores superiores" checked={a.topTies} onChange={(topTies) => set({ topTies })}
-          hint={(multiRow ?? config.layout.rows > 1) ? `Unen las filas por arriba y les dan rigidez${qty(c.topTies)}.` : 'Unen filas entre sí: sirven con dos filas o más.'} />
+        {!lane && <Switch label="Conectores superiores" checked={a.topTies} onChange={(topTies) => set({ topTies })}
+          hint={(multiRow ?? config.layout.rows > 1) ? `Unen las filas por arriba y les dan rigidez${qty(c.topTies)}.` : 'Unen filas entre sí: sirven con dos filas o más.'} />}
         <Switch label="Conector regulable a pared" checked={!!a.wallTies} onChange={(v) => set({ wallTies: v || undefined })}
           hint={`Ata la fila que queda de espaldas a una pared: uno por pórtico, con ojales para regular. En el depósito va sólo en los pórticos a menos de ${Math.round(wallTieSpec(a, 0).reach / 10)} cm de una pared o tabique${qty(c.wallTies)}. Rack por rack se pone, se saca o se corrige la cantidad desde la barrita del plano (Conectores).`} />
         <ConnectorsEditor a={a} s={s} set={set} />
-        <Switch label="Cruces de arriostramiento" checked={a.crossBracing} onChange={(crossBracing) => set({ crossBracing })}
-          hint={`Cruz en la cara posterior, una cada ${DESIGN_RULES.modulesPerCrossBrace} módulos${qty(c.crossBraces)}.`} />
+        {!lane?.through && <Switch label="Cruces de arriostramiento" checked={a.crossBracing} onChange={(crossBracing) => set({ crossBracing })}
+          hint={`Cruz en la cara posterior, una cada ${DESIGN_RULES.modulesPerCrossBrace} módulos${qty(c.crossBraces)}.`} />}
       </AccGroup>
 
-      <AccGroup title="Señalización" summary={on(a.capacitySigns, a.rowSigns, a.floorGuide)} defaultOpen={a.capacitySigns || a.rowSigns || a.floorGuide}>
-        <Switch label="Carteles de capacidad" checked={a.capacitySigns} onChange={(capacitySigns) => set({ capacitySigns })}
+      <AccGroup title={lane ? 'Guías en el piso' : 'Señalización'} summary={on(a.capacitySigns, a.rowSigns, a.floorGuide)} defaultOpen={a.capacitySigns || a.rowSigns || a.floorGuide}>
+        {!lane && <><Switch label="Carteles de capacidad" checked={a.capacitySigns} onChange={(capacitySigns) => set({ capacitySigns })}
           hint={`Uno por módulo con la carga máxima por nivel${qty(c.capacitySigns)}.`} />
         <Switch label="Carteles de fila" checked={a.rowSigns} onChange={(rowSigns) => set({ rowSigns })}
-          hint={`Un cartel en cada cabecera, para la letra o el número de la fila${qty(c.rowSigns)}.`} />
+          hint={`Un cartel en cada cabecera, para la letra o el número de la fila${qty(c.rowSigns)}.`} /></>}
         <Switch label="Guía en el piso" checked={a.floorGuide} onChange={(floorGuide) => set({ floorGuide })}
-          hint={`Perfil en el piso a lo largo de cada fila, para guiar al autoelevador${qty(c.floorGuides)}.`} />
+          hint={lane ? `Dos por calle, de punta a punta: mantienen centradas las ruedas del autoelevador${qty(c.floorGuides)}.` : `Perfil en el piso a lo largo de cada fila, para guiar al autoelevador${qty(c.floorGuides)}.`} />
       </AccGroup>
 
       <AccGroup title="Colores" summary={`vigas ${colorName(a.beamColor).toLowerCase()} · columnas ${colorName(a.uprightColor).toLowerCase()}`}
         defaultOpen={a.beamColor !== 'rojo' || a.uprightColor !== 'galvanizado' || a.protectorColor !== 'rojo'}>
-        <ColorSwatches label="Vigas" value={a.beamColor} options={PAINT_COLORS} onChange={(beamColor) => set({ beamColor })} />
+        <ColorSwatches label={lane ? 'Vigas, ménsulas y guías' : 'Vigas'} value={a.beamColor} options={PAINT_COLORS} onChange={(beamColor) => set({ beamColor })} />
         <ColorSwatches label="Columnas" value={a.uprightColor} options={[GALVANIZED, ...PAINT_COLORS]} onChange={(uprightColor) => set({ uprightColor })} />
         <ColorSwatches label="Protecciones" value={a.protectorColor} options={PAINT_COLORS} onChange={(protectorColor) => set({ protectorColor })} />
       </AccGroup>

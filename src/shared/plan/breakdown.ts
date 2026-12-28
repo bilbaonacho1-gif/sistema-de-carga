@@ -41,6 +41,9 @@ export interface Breakdown {
   diagonals: number
   horizontals: number
   stubs: number
+  /** Rack penetrable: ménsulas y rieles. */
+  arms: number
+  rails: number
   beams: number
   safetyPins: number
   anchorBolts: number
@@ -62,7 +65,7 @@ export function depotBreakdown(racks: PlacedRack[], moduleOf?: (r: PlacedRack) =
   const frames = new Map<string, FrameGroup>()
   const beams = new Map<string, BeamGroup>()
   const mods = new Map<string, ModuleGroup>()
-  let rows = 0, modules = 0, safetyPins = 0, anchorBolts = 0, levels = 0, positions = 0, capacity = 0
+  let rows = 0, modules = 0, safetyPins = 0, anchorBolts = 0, levels = 0, positions = 0, capacity = 0, arms = 0, rails = 0
   for (const r of racks) {
     const s = r.structure
     const nRows = r.placement.pair ? 2 : 1
@@ -70,23 +73,33 @@ export function depotBreakdown(racks: PlacedRack[], moduleOf?: (r: PlacedRack) =
     modules += s.modules.length
     safetyPins += s.counts.safetyPins
     anchorBolts += s.counts.anchorBolts
+    arms += s.counts.armsDouble + s.counts.armsSingle
+    rails += s.counts.rails
+    // penetrable: en cada línea de columnas van varios pórticos sueltos, uno detrás del otro
+    const lane = s.driveIn, per = lane ? lane.porticos.length : 1
     levels = Math.max(levels, s.storageLevels)
     positions += s.positionsAvailable
     capacity += s.totalCapacity
     for (const f of s.frames) {
       const [front, back] = f.columns
-      const bays = baysOf(s.config), mid = f.mid?.height
-      const key = `${front}|${back}|${mid ?? ''}|${bays.join('+')}|${s.upright.id}`
-      const g = frames.get(key) ?? { front, back, ...(mid ? { mid } : {}), bays, stubs: 0, depth: s.config.depth, upright: s.upright.name, frames: 0, columns: 0, bases: 0, diagonals: 0, horizontals: 0 }
-      g.frames++
-      g.columns += bays.length + 1
-      g.bases += (f.bases[0] ? 1 : 0) + (f.bases[1] ? 1 : 0) + (f.mid?.base ? 1 : 0)
-      g.diagonals += f.diagonals * bays.length
-      g.horizontals += f.horizontals * bays.length
+      const bays = lane ? [lane.porticos[0].depth] : baysOf(s.config), depth = lane ? bays[0] : s.config.depth, mid = f.mid?.height
+      const key = `${front}|${back}|${mid ?? ''}|${bays.join('+')}|${depth}|${s.upright.id}`
+      const g = frames.get(key) ?? { front, back, ...(mid ? { mid } : {}), bays, stubs: 0, depth, upright: s.upright.name, frames: 0, columns: 0, bases: 0, diagonals: 0, horizontals: 0 }
+      g.frames += per
+      g.columns += (bays.length + 1) * per
+      g.bases += ((f.bases[0] ? 1 : 0) + (f.bases[1] ? 1 : 0) + (f.mid?.base ? 1 : 0)) * per
+      g.diagonals += f.diagonals * bays.length * per
+      g.horizontals += f.horizontals * bays.length * per
       g.stubs += f.mid?.stubs.length ?? 0
       frames.set(key, g)
     }
-    for (const m of s.modules)
+    // penetrable: las vigas atan las columnas arriba y, con una sola entrada, atrás en cada nivel
+    if (lane) for (const m of s.modules) {
+      const key = `${m.beam.id}|${m.width}|`, g = beams.get(key) ?? { beam: m.beam.name, length: m.width, beams: 0 }
+      g.beams += lane.topBeams.length + (lane.through ? 0 : m.levels.filter((l) => l.hasBeam).length)
+      beams.set(key, g)
+    }
+    else for (const m of s.modules)
       for (const lv of m.levels) {
         if (!lv.hasBeam) continue
         const tope = clawTope(lv.claw), dbl = clawDouble(lv.claw)
@@ -103,7 +116,7 @@ export function depotBreakdown(racks: PlacedRack[], moduleOf?: (r: PlacedRack) =
       const g = mods.get(t.id) ?? { id: t.id, name: t.name, rows: 0, modules: 0, frames: 0, positions: 0 }
       g.rows += nRows
       g.modules += s.modules.length
-      g.frames += s.frames.length
+      g.frames += s.frames.length * per
       g.positions += s.positionsAvailable
       mods.set(t.id, g)
     }
@@ -114,7 +127,7 @@ export function depotBreakdown(racks: PlacedRack[], moduleOf?: (r: PlacedRack) =
   const sum = (k: keyof Pick<FrameGroup, 'frames' | 'columns' | 'bases' | 'diagonals' | 'horizontals' | 'stubs'>) => frameGroups.reduce((n, g) => n + g[k], 0)
   return {
     rows, modules, initial: split.initial, extra: split.extra,
-    frames: sum('frames'), columns: sum('columns'), bases: sum('bases'), diagonals: sum('diagonals'), horizontals: sum('horizontals'), stubs: sum('stubs'),
+    frames: sum('frames'), columns: sum('columns'), bases: sum('bases'), diagonals: sum('diagonals'), horizontals: sum('horizontals'), stubs: sum('stubs'), arms, rails,
     beams: beamGroups.reduce((n, g) => n + g.beams, 0), safetyPins, anchorBolts, levels, positions, capacity,
     frameGroups, beamGroups, byModule: [...mods.values()],
   }

@@ -32,6 +32,7 @@ function totals(b: Breakdown): [string, string][] {
     ['Riendas diagonales', n(b.diagonals)],
     ['Riendas horizontales', n(b.horizontals)],
     ...(b.stubs ? [['Micro tramos de columna', n(b.stubs)] as [string, string]] : []),
+    ...(b.arms ? [['Ménsulas de penetrable', n(b.arms)], ['Rieles de penetrable', n(b.rails)]] as [string, string][] : []),
     ['Vigas', n(b.beams)],
     ['Pasadores de seguridad', n(b.safetyPins)],
     ['Anclajes al piso', n(b.anchorBolts)],

@@ -3,14 +3,14 @@
  * se arrastra), con los racks ubicados si los hay. Lo seleccionado tiene su barra de acciones.
  */
 import { StackerIcon } from './PlanAnnotations'
-import { configFor, moduleList, beamLevelsOf, levelsLabel } from '../../shared/rack/modules'
-import { Camera, PaintRoller, Grid3x3, Ruler, AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Box, ChevronsDown, ChevronsUp, Crosshair, Move, Undo2, Redo2, Lock, LockOpen, ChevronDown, ChevronRight, Combine, Copy, Focus, Footprints, Forklift, Link2, MessageSquare, PersonStanding, Scissors, Map as MapIcon, Maximize2, Package, RotateCw, Trash2 } from 'lucide-react'
+import { configFor, moduleList, beamLevelsOf, levelsLabel, productOf } from '../../shared/rack/modules'
+import { Camera, PaintRoller, Grid3x3, Ruler, AlertTriangle, ArrowDown, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, Box, ChevronsDown, ChevronsUp, Crosshair, Move, Undo2, Redo2, Lock, LockOpen, ChevronDown, ChevronRight, Combine, Copy, Focus, Footprints, Forklift, Link2, MessageSquare, PersonStanding, Scissors, Map as MapIcon, Maximize2, Package, RotateCw, Trash2 } from 'lucide-react'
 import { rackNames } from './PlanNotes'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { PlacedRack } from '../../shared/plan/depot'
 import { hideDim, rotateFigure, removeItem, removeVertex, setEdgeHeight } from '../../shared/plan/edit'
 import { itemsOf, removeItems } from '../../shared/plan/selection'
-import { duplicateWithin, fitPlacement, freezeRacks, joinRacks, mapRacks, rackSelection, removeRacks, selectedRackIds, moveRack, nearestWall, rotateRack, setRackAngle, setRackModules, setRackPair, snapRackToWall, splitRack, typeOf } from '../../shared/plan/racks'
+import { duplicateWithin, fitPlacement, freezeRacks, joinRacks, mapRacks, rackSelection, removeRacks, selectedRackIds, moveRack, nearestWall, rackDims, rotateRack, setRackAngle, setRackModules, setRackPair, snapRackToWall, splitRack, typeOf } from '../../shared/plan/racks'
 import { outlinePolygon, planBounds, pointInPolygon } from '../../shared/plan/geometry'
 import { placementAngle, placementCenter, placementRect } from '../../shared/plan/layout'
 import { metros } from '../../shared/units'
@@ -455,15 +455,16 @@ export function RackEditor({ rackLayer, defaults: all }: { rackLayer: PlanRackLa
   const mods = all.config ? moduleList(all.config) : []
   const mine = typeOf(r, size) ?? mods[0]?.id
   const defaults = forModule(all, r.type)
+  const lane = rackDims(r, size).lane
   return (
     <div className="plan-sel rack-editor">
-      <h2 className="section-label">Rack {r.pair ? 'doble (espalda con espalda)' : 'simple'}</h2>
+      <h2 className="section-label">{lane ? 'Penetrable' : 'Rack'} {r.pair ? 'doble (espalda con espalda)' : 'simple'}</h2>
       <span className="muted small">{metros(fitPlacement(r, size).length)} × {metros(fitPlacement(r, size).depth)}</span>
       {issue && <p className="rack-editor__issue"><AlertTriangle size={14} aria-hidden /> {issue}</p>}
       {mods.length > 1 && (
         <Field label="Módulo" hint="Con qué módulo del proyecto está armado este rack.">{(id) => (
           <Select id={id} value={mine} onChange={(e) => { const next = tryEdit((p) => mapRacks(p, [r.id], (q) => fitPlacement({ ...q, type: e.target.value }, size))); if (next) { commit(() => next); setRejected(null) } else setRejected({ n: (rejected?.n ?? 0) + 1, why: 'Con ese módulo el rack no entra donde está.' }) }}>
-            {mods.map((m) => <option key={m.id} value={m.id}>Módulo {m.name}</option>)}
+            {mods.map((m) => <option key={m.id} value={m.id}>Módulo {m.name}{mods.some((x) => x.spec.driveIn) ? ` · ${productOf(m.spec)}` : ''}</option>)}
           </Select>
         )}</Field>
       )}
@@ -491,7 +492,9 @@ export function RackEditor({ rackLayer, defaults: all }: { rackLayer: PlanRackLa
       {/* con las piezas a mano, el alto va con las columnas (abajo) */}
       <RackOverrides racks={[r]} defaults={defaults} onlyLevels={!!defaults.config} onChange={(patch) => commit(() => mapRacks(base, [r.id], (q) => ({ ...q, ...patch })))} />
       <div className="rack-editor__actions">
-        <button type="button" className="vp-btn" disabled={!pair} title={pair ? undefined : noRoom} onClick={() => apply(pair)}>{r.pair ? 'Hacer simple' : 'Hacer doble'}</button>
+        {/* con una sola entrada, por qué lado se entra: da vuelta el rack en su lugar (un doble ya mira para los dos lados) */}
+        {lane && !lane.through && !r.pair && <button type="button" className="vp-btn" title="Da vuelta el rack en su lugar: la boca de las calles queda del otro lado" onClick={() => commit(() => setRackAngle(base, r.id, angle > 0 ? angle - 180 : angle + 180))}><ArrowLeftRight size={14} aria-hidden /> Entrada del otro lado</button>}
+        {!lane?.through && <button type="button" className="vp-btn" disabled={!pair} title={pair ? undefined : noRoom} onClick={() => apply(pair)}>{r.pair ? 'Hacer simple' : 'Hacer doble'}</button>}
         <button type="button" className="vp-btn" disabled={!rotated} title={rotated ? undefined : noRoom} onClick={() => apply(rotated)}><RotateCw size={14} aria-hidden /> Girar</button>
         <button type="button" className="vp-btn" disabled={!dup} title={dup ? undefined : 'No hay lugar al lado para otro rack igual'} onClick={() => { if (dup) { commit(() => dup.plan); select({ kind: 'rack', id: dup.id }) } }}><Copy size={14} aria-hidden /> Duplicar</button>
         <button type="button" className="vp-btn" onClick={() => { commit((p) => removeSelection(p, selection, rackLayer)); select(null) }}><Trash2 size={14} aria-hidden /> Borrar</button>
@@ -543,11 +546,12 @@ function RackOverrides({ racks, defaults, onChange, onlyLevels }: { racks: RackP
   const own = racks.some((r) => r.levels !== undefined || r.height !== undefined)
   // los niveles son los planos de vigas: el piso no cuenta (se dice "piso + 2 niveles")
   const floor = defaults.config?.floorStorage ?? false, f = floor ? 1 : 0
+  const say = (n: number) => levelsLabel(n, floor, defaults.config?.driveIn)
   return (
     <div className="rack-editor__fields">
-      <NumberStepper label={racks.length > 1 ? 'Vigas (todos los elegidos)' : 'Vigas de este rack'} value={beamLevelsOf(levels ?? defaults.levels, floor)} min={1} max={10 - f} step={1}
+      <NumberStepper label={`${defaults.config?.driveIn ? 'Niveles' : 'Vigas'} ${racks.length > 1 ? '(todos los elegidos)' : 'de este rack'}`} value={beamLevelsOf(levels ?? defaults.levels, floor)} min={1} max={10 - f} step={1}
         onChange={(v) => onChange({ levels: v + f === defaults.levels ? undefined : v + f })}
-        hint={levels === undefined ? `Como el resto (${levelsLabel(defaults.levels, floor)})` : `Propio (${levelsLabel(levels, floor)}) · el resto tiene ${levelsLabel(defaults.levels, floor)}`} />
+        hint={levels === undefined ? `Como el resto (${say(defaults.levels)})` : `Propio (${say(levels)}) · el resto tiene ${say(defaults.levels)}`} />
       {!onlyLevels && <NumberStepper label={racks.length > 1 ? 'Altura (todos los elegidos)' : 'Altura de este rack'} meters value={height ?? defaults.height} min={2000} max={16_000} step={500} typedStep={10}
         onChange={(v) => onChange({ height: v === defaults.height ? undefined : v })}
         hint={height === undefined ? `Como el resto (${metros(defaults.height)})` : `Propia · el resto tiene ${metros(defaults.height)}`} />}

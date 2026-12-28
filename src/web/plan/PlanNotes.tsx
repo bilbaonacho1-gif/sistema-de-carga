@@ -102,9 +102,9 @@ export function PlanRackNotes({ racks, px, gone, onRemove }: { racks: RackPlacem
         const label = r.orientation === 'x'
           ? <text x={b.x - px(5)} y={b.y + b.h / 2} fontSize={font} textAnchor="end" dominantBaseline="middle" fill="#9a4a0c">{name}</text>
           : <text x={b.x + b.w / 2} y={b.y - px(5)} fontSize={font} textAnchor="middle" fill="#9a4a0c">{name}</text>
-        // el nombre gira con el rack
-        const c = placementCenter(r)
-        return <g key={r.id} transform={placementAngle(r) ? `rotate(${placementAngle(r)} ${c.x} ${c.y})` : undefined}>{label}</g>
+        // el nombre gira con el rack (dado vuelta entero no: quedaría cabeza abajo)
+        const c = placementCenter(r), turned = Math.abs(placementAngle(r)) % 180 !== 0
+        return <g key={r.id} transform={turned ? `rotate(${placementAngle(r)} ${c.x} ${c.y})` : undefined}>{label}</g>
       })}
       {gaps.filter((g) => g.value / mmPerPx >= 16 && !gone?.includes(gapKey(g))).map((g, i) => {
         const tick = px(3)

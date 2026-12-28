@@ -28,7 +28,7 @@ export function PickedFrameCard({ s }: { s: RackStructure }) {
   return (
     <div className="plan-sel picked-box picked-frame">
       <h2 className="section-label">Estructura · pórticos del módulo</h2>
-      <p className="muted small">Vale para todos los pórticos de este módulo. Para cambiar un pórtico solo, andá a Distribución y tocá el rack.</p>
+      <p className="muted small">{config.driveIn ? 'La calle y sus pórticos: vale para todas las calles de este módulo.' : 'Vale para todos los pórticos de este módulo.'} Para cambiar un pórtico solo, andá a Distribución y tocá el rack.</p>
       <NumberStepper label="Altura" meters value={config.height} min={L.height.min} max={L.height.max} step={100} typedStep={10} onChange={(height) => update({ height })} />
       <FrameKindFields s={s} />
       <Field label="Columna" hint={`Ahora: ${s.upright.name}`}>{(id) => (

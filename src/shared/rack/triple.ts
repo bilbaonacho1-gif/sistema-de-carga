@@ -14,6 +14,7 @@
  * todo el nivel. Por eso la del medio necesita el doble (lo mismo que un par que llevara el nivel entero).
  */
 import { DESIGN_RULES } from './technicalSpecs'
+import { driveInPorticos, type Portico } from './driveIn'
 import type { BracingPlan } from './bracingPlan'
 import type { PalletType, RackConfiguration, TripleFrame } from './types'
 
@@ -24,7 +25,7 @@ export const STUB_LENGTH = 150
 /** Aire entre los dos pallets que van uno detrás del otro (mm). */
 const DEEP_GAP = 20
 
-type WithDepth = Pick<RackConfiguration, 'depth' | 'triple'>
+type WithDepth = Pick<RackConfiguration, 'depth' | 'triple' | 'driveIn'>
 
 /** Entre qué medidas puede estar el fondo total: con pórtico triple, el doble que el simple. */
 export const depthLimits = (triple: unknown): { min: number; max: number } => {
@@ -47,8 +48,18 @@ export function sanitizeTriple(v: unknown, depth: number, beamExists: (id: strin
 /** A cuánto del frente va la cara de la columna del medio (mm). */
 export const middleAt = (c: WithDepth): number => c.triple?.first ?? Math.round(c.depth / 2)
 
-/** El fondo de cada tramo del pórtico, de adelante hacia atrás (uno solo si es simple). */
-export const baysOf = (c: WithDepth): number[] => (c.triple ? [middleAt(c), c.depth - middleAt(c)] : [c.depth])
+/**
+ * Los tramos con riendas de una línea de columnas, de adelante hacia atrás: el pórtico (uno solo si es
+ * simple), los dos tramos del triple, o cada pórtico de un penetrable.
+ */
+export function tramosOf(c: WithDepth): Portico[] {
+  if (c.driveIn) return driveInPorticos(c.depth, c.driveIn)
+  return c.triple ? [{ at: 0, depth: middleAt(c) }, { at: middleAt(c), depth: c.depth - middleAt(c) }] : [{ at: 0, depth: c.depth }]
+}
+/** El fondo de cada tramo, de adelante hacia atrás. */
+export const baysOf = (c: WithDepth): number[] => tramosOf(c).map((t) => t.depth)
+/** Cuántas columnas lleva cada línea. */
+export const columnsPerLine = (c: WithDepth): number => tramosOf(c).length * (c.driveIn ? 2 : 1) + (c.driveIn ? 0 : 1)
 
 /** El mismo pórtico triple con otro fondo total: la columna del medio queda en la misma proporción. */
 export function withDepth(c: WithDepth, depth: number): { depth: number; triple?: TripleFrame } {
@@ -65,14 +76,16 @@ export const toSimple = (c: WithDepth): { depth: number; triple: undefined } => 
  * Cuántas cargas van una detrás de la otra: una por tramo, o una sola si es tan larga que apoya en las
  * vigas de las dos puntas.
  */
-export const loadsDeep = (c: WithDepth & Pick<RackConfiguration, 'loadKind'>, pallet: Pick<PalletType, 'deep'>): 1 | 2 =>
-  (c.triple && c.loadKind !== 'manual' && pallet.deep < c.depth - 120 ? 2 : 1)
+export const loadsDeep = (c: WithDepth & Pick<RackConfiguration, 'loadKind'>, pallet: Pick<PalletType, 'deep'>): number =>
+  (c.driveIn ? c.driveIn.deep : c.triple && c.loadKind !== 'manual' && pallet.deep < c.depth - 120 ? 2 : 1)
 
 /**
  * El centro de cada carga a lo largo del fondo (mm desde el frente, hacia atrás). Con dos, cada una en el
  * medio de su tramo; si así se pisarían, se corren las dos lo mismo hacia afuera.
  */
-export function loadCenters(c: WithDepth, deep: 1 | 2, palletDeep: number): number[] {
+export function loadCenters(c: WithDepth, deep: number, palletDeep: number): number[] {
+  // penetrable: uno detrás del otro, repartidos en todo el fondo de la calle
+  if (c.driveIn) return Array.from({ length: deep }, (_, i) => (c.depth * (i + 0.5)) / deep)
   if (deep === 1) return [c.depth / 2]
   const [a, b] = baysOf(c)
   const push = Math.max(0, (palletDeep + DEEP_GAP - (a + b) / 2) / 2)
@@ -80,7 +93,7 @@ export function loadCenters(c: WithDepth, deep: 1 | 2, palletDeep: number): numb
 }
 
 /** Qué parte de la carga del nivel le toca al par de vigas de los costados (la del medio lleva el resto). */
-export function outerShare(c: WithDepth, deep: 1 | 2): number {
+export function outerShare(c: WithDepth, deep: number): number {
   if (!c.triple) return 1
   return deep === 2 ? 0.5 : Math.max(...baysOf(c)) / c.depth
 }

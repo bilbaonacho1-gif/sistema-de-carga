@@ -36,7 +36,7 @@ export const PRODUCT_TYPES: ProductType[] = [
     asks: ['Todo lo del selectivo', 'Niveles de pasarela (1 a 3)', 'Carga de la pasarela en kg/m²'],
   },
   {
-    id: 'penetrable', group: 'Racks para pallets', name: 'Rack penetrable (drive-in)', available: false,
+    id: 'penetrable', group: 'Racks para pallets', name: 'Rack penetrable (drive-in)', available: true,
     summary: 'Alta densidad: el autoelevador entra al rack. Para mercadería homogénea de baja rotación.',
     published: 'Hasta 3.000 kg por pallet. LIFO con una entrada o FIFO con dos.',
     asks: ['Alto y frente', 'Profundidad en pallets', 'Una o dos entradas', 'Peso por pallet'],

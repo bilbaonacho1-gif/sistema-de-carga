@@ -25,7 +25,9 @@ import { backToBackGapOf, spacerSpec, wallTieSpec } from '../../shared/rack/conn
 import { BRACE, braceLayout, braceRow } from '../../shared/rack/bracingPlan'
 import { detailedBaseGeometry, detailedUprightGeometry, useDetailedParts } from './geometry/detailed'
 import { lightUprightGeometry, slotTexture, stubBoltsGeometry, stubsGeometry, uprightGeometry } from './geometry/upright'
-import { baysOf, middleAt } from '../../shared/rack/triple'
+import { middleAt, tramosOf } from '../../shared/rack/triple'
+import { railReach } from '../../shared/rack/driveIn'
+import { ARM, armsGeometry, laneGuidesGeometry, railsGeometry, type Arm } from './geometry/driveIn'
 import { DEFAULT_LOAD_CARD } from '../../shared/rack/types'
 import { rollMaterial, boxMaterial, braceMaterial, loadCard, MATERIALS, m, paintHex, paintMaterial, perforatedMaterial, PICK_BLUE, STEEL_DECK, wireMeshMaterial } from './materials'
 import { useThree, type ThreeEvent } from '@react-three/fiber'
@@ -101,7 +103,7 @@ function Row({ row, structure, before }: { row: RowLayout; structure: RackStruct
         return <Frame key={f.id} frame={f} row={row} structure={structure} isNew={isNew} delay={delay} />
       })}
       {/* guía en el piso para el autoelevador, a lo largo de la fila del lado del pasillo */}
-      {structure.accessories.floorGuide && (
+      {structure.accessories.floorGuide && !structure.driveIn && (
         <mesh material={MATERIALS.plate} position={[rowLength / 2, m(VISUAL.floorGuide.height) / 2, m(VISUAL.floorGuide.offset)]}>
           <boxGeometry args={[rowLength, m(VISUAL.floorGuide.height), 0.06]} />
         </mesh>
@@ -161,14 +163,19 @@ function Frame({ frame, row, structure, isNew, delay }: {
   const colGeo = (h: number) => (det ? detailedUprightGeometry(det, upright, h) : uprightGeometry(upright, h))
   // las riendas: en el módulo, con los dobleces redondeados y sus bulones; con muchos racks, livianas
   // (un pórtico triple son dos tramos, uno atrás del otro, cada uno con las suyas)
-  const bays = baysOf(config).map((depth, i) => ({
-    z: i === 0 ? 0 : -m(middleAt(config)),
+  // (y un penetrable, varios pórticos sueltos uno detrás del otro)
+  const tramos = tramosOf(config)
+  const bays = tramos.map(({ at, depth }) => ({
+    z: -m(at),
     braces: light ? bracingGeometry(upright, frame.height, depth, frame.diagonals, frame.horizontals, frame.braceNodes) : riendasGeometry(upright, frame.height, depth, frame.diagonals, frame.horizontals, true, frame.braceNodes),
     bolts: light ? null : riendasBoltsGeometry(upright, frame.height, depth, frame.diagonals, frame.horizontals, frame.braceNodes),
   }))
   // la columna del medio: mira al frente (como la de adelante) o para atrás (como la de atrás)
   const mid = frame.mid && { ...frame.mid, z: -m(middleAt(config)), turn: config.triple?.middle === 'back' ? Math.PI : 0 }
-  const columns: [number, number, number][] = [[frame.columns[0], 0, 0], ...(mid ? [[mid.height, mid.z, mid.turn] as [number, number, number]] : []), [frame.columns[1], -D, Math.PI]]
+  const lane = structure.driveIn
+  const columns: [number, number, number][] = lane ? tramos.flatMap((t) => [[frame.columns[0], -m(t.at), 0], [frame.columns[1], -m(t.at + t.depth), Math.PI]] as [number, number, number][]) : [[frame.columns[0], 0, 0], ...(mid ? [[mid.height, mid.z, mid.turn] as [number, number, number]] : []), [frame.columns[1], -D, Math.PI]]
+  // penetrable: las ménsulas de esta línea, según los niveles de riel de la calle de cada lado
+  const arms = lane ? laneArms(row.modules[frame.index - 1], row.modules[frame.index], structure) : []
   const plateGeo = det ? detailedBaseGeometry(det, upright) : basePlateGeometry(upright)
   const last = row.frames.length - 1
   const isEnd = frame.index === 0 || frame.index === last
@@ -240,8 +247,15 @@ function Frame({ frame, row, structure, isNew, delay }: {
       )}
       {braceNodes && <BraceHandles nodes={braceNodes} height={frame.height} faceWidth={upright.faceWidth} frameKey={frame.key} />}
       {/* las bases del pórtico: una por columna (alguna puede faltar) */}
-      {frame.bases[0] && <mesh geometry={plateGeo} material={MATERIALS.painted} />}
-      {frame.bases[1] && <mesh geometry={plateGeo} material={MATERIALS.painted} position={[0, 0, -D]} rotation-y={Math.PI} />}
+      {(lane ? tramos : [{ at: 0, depth: config.depth }]).map((t) => (
+        <group key={`b${t.at}`}>
+          {frame.bases[0] && <mesh geometry={plateGeo} material={MATERIALS.painted} position={[0, 0, -m(t.at)]} />}
+          {frame.bases[1] && <mesh geometry={plateGeo} material={MATERIALS.painted} position={[0, 0, -m(t.at + t.depth)]} rotation-y={Math.PI} />}
+        </group>
+      ))}
+      {arms.length > 0 && <mesh geometry={armsGeometry(upright, tramos, arms, paintHex(acc.beamColor), !light)} material={MATERIALS.painted} castShadow />}
+      {/* con dos entradas, los protectores van en las dos bocas */}
+      {hasProtector && lane?.through && <mesh geometry={protectorGeometry(upright, acc.protectorType, paintHex(acc.protectorColor))} material={MATERIALS.painted} position={[0, 0, -D]} rotation-y={Math.PI} castShadow />}
       {mid?.base && <mesh geometry={plateGeo} material={MATERIALS.painted} position={[0, 0, mid.z]} rotation-y={mid.turn} />}
       {hasProtector && <mesh geometry={protectorGeometry(upright, acc.protectorType, paintHex(acc.protectorColor))} material={MATERIALS.painted} castShadow />}
       {/* conectores entre racks (plano «Conector entre racks»): C de 110 abulonada a las dos columnas */}
@@ -262,6 +276,63 @@ function Frame({ frame, row, structure, isNew, delay }: {
       {guard && (acc.guardrailType === 'arco' ? <ArchGuard x={gOff} depth={guardDepth} material={guardMat} />
         : <mesh geometry={guardrailGeometry(config.depth, pairedBehind ? gapMm : null, frame.index === 0 ? -1 : 1, paintHex(acc.protectorColor), upright)} material={MATERIALS.painted} castShadow />)}
     </Animated>
+  )
+}
+
+/** Las ménsulas de una línea de columnas: en cada altura de riel, para qué lados sale y cuánto (hasta la punta del riel). */
+function laneArms(left: ModuleLayout | undefined, right: ModuleLayout | undefined, s: RackStructure): Arm[] {
+  const by = new Map<number, Arm>()
+  for (const [mod, side] of [[left, 'left'], [right, 'right']] as const) {
+    if (!mod) continue
+    const reach = railReach(mod.width, (mod.own?.pallet ?? s.pallet).front)
+    for (const lv of mod.levels) if (lv.hasBeam) by.set(lv.elevation, { ...(by.get(lv.elevation) ?? { y: lv.elevation, left: 0, right: 0 }), [side]: reach })
+  }
+  return [...by.values()].sort((a, b) => a.y - b.y)
+}
+
+/** Los dos rieles de un nivel de la calle: se tocan, como una viga, para cambiar su altura. */
+function RailLevel({ structure, mod, plane }: { structure: RackStructure; mod: ModuleLayout; plane: number }) {
+  const pc = useContext(RackPickContext)
+  const designerPicked = useDesigner((s) => s.pickedBeam === plane)
+  const picked = pc ? pc.picked?.kind === 'beam' && pc.picked.plane === plane && pc.picked.module === mod.key : designerPicked
+  const pick = (e: { stopPropagation(): void; delta?: number }) => {
+    if ((e.delta ?? 0) > 5) return
+    e.stopPropagation()
+    if (pc) { pc.onPick({ kind: 'beam', module: mod.key, plane }); return }
+    const st = useDesigner.getState(); st.pickBeam(st.pickedBeam === plane ? null : plane)
+  }
+  return <mesh geometry={railsGeometry(mod.width, structure.config.depth, railReach(mod.width, structure.pallet.front))} material={picked ? MATERIALS.yellow : MATERIALS.galvanized} castShadow onClick={pick} {...hover} />
+}
+
+/**
+ * Lo que ata las columnas de una calle: arriba, una viga en cada pórtico y otra en la última columna; atrás,
+ * si se entra por un solo lado, una más por nivel (abajo de la ménsula). Y las guías del piso.
+ */
+function LaneTies({ structure, mod }: { structure: RackStructure; mod: ModuleLayout }) {
+  const { upright, accessories: acc, config } = structure
+  const lane = structure.driveIn!
+  const still = useContext(StillModel)
+  const beam = mod.beam, own = beam.kind && !beam.shape
+  const front = own ? kindBeamGeometry(beam, false, still) : beamGeometry(beam), back = own ? kindBeamGeometry(beam, true, still) : front
+  const color = paintHex(acc.beamColor)
+  const left = connectorGeometry(-1, upright, beam, color, 'normal'), right = connectorGeometry(1, upright, beam, color, 'normal')
+  const W = m(mod.width), bh = m(beam.height), bd = m(beam.depth), D = m(config.depth), H = m(mod.height) - 0.004
+  const mat = paintMaterial(acc.beamColor)
+  const ties: { y: number; z: number; back: boolean }[] = [
+    ...lane.topBeams.map((at) => ({ y: H, z: -m(at), back: at >= config.depth })),
+    ...(lane.through ? [] : mod.levels.filter((l) => l.hasBeam).map((l) => ({ y: m(l.elevation - ARM.height - ARM.below - 20), z: -D, back: true }))),
+  ]
+  return (
+    <>
+      {ties.map((t, i) => (
+        <group key={i} position={[0, t.y, t.z]}>
+          <mesh geometry={t.back ? back : front} material={mat} position={[W / 2, -bh / 2, (bd / 2 + 0.003) * (t.back ? 1 : -1)]} scale={[W - 0.01, 1, 1]} castShadow />
+          <mesh geometry={t.back ? right : left} material={MATERIALS.painted} rotation-y={t.back ? Math.PI : 0} />
+          <mesh geometry={t.back ? left : right} material={MATERIALS.painted} position={[W, 0, 0]} rotation-y={t.back ? Math.PI : 0} />
+        </group>
+      ))}
+      {acc.floorGuide && <mesh geometry={laneGuidesGeometry(mod.width, config.depth)} material={mat} castShadow />}
+    </>
   )
 }
 
@@ -310,7 +381,7 @@ function Module({ mod, structure: whole, pallets, slots, isNew, delay, prevLevel
       <Animated position={[0, 0, 0]} appear={isNew ? 'grow-x' : 'none'} delay={delay} duration={0.5}>
         {beamLevels.map((lv, plane) => (
           <Animated key={lv.index} position={[0, m(lv.elevation), 0]} appear={mounting ? 'none' : 'drop'} delay={levelDelay(lv)}>
-            <BeamLevel structure={structure} mod={mod} plane={plane} />
+            {whole.driveIn ? <RailLevel structure={structure} mod={mod} plane={plane} /> : <BeamLevel structure={structure} mod={mod} plane={plane} />}
             {/* el piso y los travesaños de este nivel (cada nivel puede llevar lo suyo) */}
             {levelDecking(acc, plane) !== 'none' && (() => {
               const t = m(VISUAL.deck.thickness), n = levelSlats(acc, plane)
@@ -358,6 +429,7 @@ function Module({ mod, structure: whole, pallets, slots, isNew, delay, prevLevel
             })()}
           </Animated>
         ))}
+        {whole.driveIn && <LaneTies structure={whole} mod={mod} />}
       </Animated>
 
       {/* malla de fondo anticaída: en la cara de atrás, desde la primera viga hasta arriba; o nivel por nivel */}

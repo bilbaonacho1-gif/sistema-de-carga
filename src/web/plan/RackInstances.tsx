@@ -16,7 +16,8 @@ import type { PlacedRack } from '../../shared/plan/depot'
 import type { RackPlacement } from '../../shared/plan/types'
 import { placementAngle, placementCenter } from '../../shared/plan/layout'
 import type { RackStructure } from '../../shared/rack/types'
-import { baysOf, middleAt } from '../../shared/rack/triple'
+import { middleAt, tramosOf } from '../../shared/rack/triple'
+import { railReach } from '../../shared/rack/driveIn'
 import { braceMaterial, MATERIALS, m, paintMaterial } from '../three/materials'
 import { loadOf, stackOf, shapeOf, unitHeight } from '../../shared/rack/load'
 
@@ -50,7 +51,7 @@ function partsFor(s: RackStructure): Parts {
   const parts: Parts = { upright: [], brace: [], beam: [], pallet: [], load: [], unit: [] }
   const D = m(s.config.depth)
   // pórtico triple: dónde va la columna del medio y para qué lado queda su cuerpo (atrás de su frente)
-  const bays = baysOf(s.config).map(m), midZ = -m(middleAt(s.config)), midSide = s.config.triple?.middle === 'back' ? 1 : -1
+  const tramos = tramosOf(s.config), midZ = -m(middleAt(s.config)), midSide = s.config.triple?.middle === 'back' ? 1 : -1
   const uw = m(s.upright.faceWidth), ud = m(s.upright.depth)
   const rowLength = m(s.totalWidth)
   const dir = new THREE.Vector3()
@@ -67,13 +68,16 @@ function partsFor(s: RackStructure): Parts {
     for (const f of row.frames) {
       const H = m(f.height), x = m(f.x)
       const Hf = m(f.columns[0]), Hb = m(f.columns[1])
-      put('upright', x, Hf / 2, -ud / 2, uw, Hf, ud)
-      put('upright', x, Hb / 2, -D + ud / 2, uw, Hb, ud)
+      // (en un penetrable, dos columnas por cada pórtico de la línea)
+      for (const t of s.driveIn ? tramos : [{ at: 0, depth: s.config.depth }]) {
+        put('upright', x, Hf / 2, -m(t.at) - ud / 2, uw, Hf, ud)
+        put('upright', x, Hb / 2, -m(t.at + t.depth) + ud / 2, uw, Hb, ud)
+      }
       if (f.mid) put('upright', x, m(f.mid.height) / 2, midZ + (midSide * ud) / 2, uw, m(f.mid.height), ud)
       const n = f.diagonals
       const y0 = 0.15, y1 = H - 0.15
-      for (const [k, B] of bays.entries()) for (let i = 0; i < n; i++) {
-        const off = k === 0 ? 0 : midZ
+      for (const t of tramos) for (let i = 0; i < n; i++) {
+        const off = -m(t.at), B = m(t.depth)
         const ya = y0 + ((y1 - y0) * i) / n, yb = y0 + ((y1 - y0) * (i + 1)) / n
         const za = i % 2 === 0 ? -ud : -B + ud, zb = i % 2 === 0 ? -B + ud : -ud
         dir.set(0, yb - ya, zb - za)
@@ -83,6 +87,18 @@ function partsFor(s: RackStructure): Parts {
     }
     for (const mod of row.modules) {
       const W = m(mod.width), x0 = m(mod.xStart)
+      if (s.driveIn) {
+        // los rieles y las ménsulas de cada nivel, y las vigas que atan las columnas arriba y atrás
+        const reach = m(railReach(mod.width, (mod.own?.pallet ?? s.pallet).front)), bh = m(mod.beam.height), bd = m(mod.beam.depth)
+        const levels = mod.levels.filter((l) => l.hasBeam)
+        for (const lv of levels) for (const x of [x0 + reach / 2, x0 + W - reach / 2]) {
+          put('upright', x, m(lv.elevation) - 0.01, -D / 2, reach, 0.02, D)
+          for (const t of tramos) for (const z of [-m(t.at) + 0.02, -m(t.at + t.depth) - 0.02]) put('beam', x, m(lv.elevation) - 0.065, z, reach, 0.09, 0.045)
+        }
+        for (const at of s.driveIn.topBeams) put('beam', x0 + W / 2, m(mod.height) - bh / 2, -m(at) + (at >= s.config.depth ? bd / 2 : -bd / 2), W, bh, bd)
+        if (!s.driveIn.through) for (const lv of levels) put('beam', x0 + W / 2, m(lv.elevation - 180) - bh / 2, -D + bd / 2, W, bh, bd)
+        continue
+      }
       for (const lv of mod.levels) {
         if (!lv.hasBeam) continue
         const bp = lv.beam ?? mod.beam
