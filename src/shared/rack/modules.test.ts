@@ -235,10 +235,10 @@ describe('módulos guardados en la cuenta', () => {
   })
 
   it('las piezas propias que usa viajan con el módulo', () => {
-    const mine = { id: 'mp-1', name: 'Parante mío', faceWidth: 120, depth: 90, thickness: 2.5, maxLoad: 9000, maxHeight: 12000 }
+    const mine = { id: 'mp-1', name: 'Columna mío', faceWidth: 120, depth: 90, thickness: 2.5, maxLoad: 9000, maxHeight: 12000 }
     const origin = { ...DEFAULT_CONFIGURATION, uprightId: 'mp-1', customProfiles: { uprights: [mine], beams: [] } } as unknown as RackConfiguration
     const saved = readSavedModule(JSON.parse(JSON.stringify(packModule(origin))))!
-    const next = addSavedModule({ ...DEFAULT_CONFIGURATION }, 'Con parante', saved)
+    const next = addSavedModule({ ...DEFAULT_CONFIGURATION }, 'Con columna', saved)
     expect(next.uprightId).toBe('mp-1')
     expect(next.customProfiles?.uprights.map((u) => u.id)).toEqual(['mp-1'])
   })

@@ -33,7 +33,7 @@ const META: Record<StepId, { title: string; short: string; help: string }> = {
   producto: { title: 'Qué querés cotizar', short: 'Producto', help: 'Elegí el sistema. Los que dicen "Próximamente" se van sumando al sistema.' },
   medidas: { title: 'Medidas del rack', short: 'Medidas', help: 'Alto, profundidad y largo de viga. Si una parte del rack tiene otra altura u otro largo de viga, activá "Tramos con medidas distintas".' },
   carga: { title: 'Pallet y carga', short: 'Carga', help: 'El pallet define cuántos entran por módulo. Si el cliente usa uno especial, elegí "A medida" y cargá sus medidas.' },
-  estructura: { title: 'Estructura y distribución', short: 'Estructura', help: 'El parante y la viga se eligen solos según la carga. Si querés otro, elegilo y el sistema te avisa si no alcanza.' },
+  estructura: { title: 'Estructura y distribución', short: 'Estructura', help: 'La columna y la viga se eligen solas según la carga. Si querés otra, elegila y el sistema te avisa si no alcanza.' },
   accesorios: { title: 'Accesorios', short: 'Accesorios', help: 'Protección, seguridad y piso de los niveles. Cada accesorio suma sus piezas a la lista de materiales.' },
   resumen: { title: 'Resumen y materiales', short: 'Resumen', help: 'Todas las piezas que lleva el rack. Desde acá se pide el presupuesto o se agrega al almacén.' },
 }
@@ -367,7 +367,7 @@ export function BeamHeights({ s }: { s: RackStructure }) {
     <details className="plan-more beam-heights" open={pickedBeam !== null || custom}>
       <summary>Cada viga: altura, perfil y garra{custom ? ' (a mano)' : ''}</summary>
       <p className="muted small beam-stack__intro">Como se ve el rack de frente: la viga de arriba primero y el piso abajo. También podés tocar una viga en el 3D.</p>
-      {/* el rack de frente: los dos parantes a los costados y, entre ellos, cada viga con lo suyo */}
+      {/* el rack de frente: los dos columnas a los costados y, entre ellos, cada viga con lo suyo */}
       <div className="beam-stack">
         {[...beams].map((b, i) => ({ b, i })).reverse().map(({ b, i }) => {
           const lv = levels[b.index]
@@ -714,9 +714,9 @@ function StructureStep({ s }: { s: RackStructure }) {
   const autoBeam = config.beamId === 'auto' || !config.beamId
   return (
     <div className="cot-fields">
-      <Field label="Parante" hint={autoUpright ? `Automático: ${s.upright.name}. El pórtico más cargado lleva ${kg(s.maxFrameLoad)}.` : `El pórtico más cargado lleva ${kg(s.maxFrameLoad)}.`}>{(id) => (
+      <Field label="Columna" hint={autoUpright ? `Automático: ${s.upright.name}. El pórtico más cargado lleva ${kg(s.maxFrameLoad)}.` : `El pórtico más cargado lleva ${kg(s.maxFrameLoad)}.`}>{(id) => (
         <Select id={id} value={config.uprightId ?? 'auto'} onChange={(e) => update({ uprightId: e.target.value })}>
-          <option value="auto">Automático (el más liviano que alcanza)</option>
+          <option value="auto">Automática (la más liviana que alcanza)</option>
           {profilesOf(config).uprights.map((u) => <option key={u.id} value={u.id}>{u.name} · hasta {kg(u.maxFrameLoad)}</option>)}
         </Select>
       )}</Field>
@@ -766,7 +766,7 @@ export function AccessoriesStep({ s, counts, multiRow, closed }: { s: RackStruct
             options={[{ value: 'none', label: 'Sin' }, { value: 'ends', label: 'Extremos' }, { value: 'all', label: 'Todos' }]} />
         )}</Field>
         {a.protectors !== 'none' && (
-          <Field label="Tipo de protector" hint={{ angulo: 'Chapa plegada que rodea la columna y su base, con la punta en V adelante: 300 de alto, 4 brocas de 12 × 70.', u: 'U de chapa parada delante de la columna, sobre una placa de 210 × 100: 300 de alto, 4 brocas de 12 × 70.', poste: 'Poste de tubo cuadrado delante del parante, con su placa al piso.', bajo: 'Protector petiso de seis caras, abulonado al piso.' }[a.protectorType]}>{() => (
+          <Field label="Tipo de protector" hint={{ angulo: 'Chapa plegada que rodea la columna y su base, con la punta en V adelante: 300 de alto, 4 brocas de 12 × 70.', u: 'U de chapa parada delante de la columna, sobre una placa de 210 × 100: 300 de alto, 4 brocas de 12 × 70.', poste: 'Poste de tubo cuadrado delante de la columna, con su placa al piso.', bajo: 'Protector petiso de seis caras, abulonado al piso.' }[a.protectorType]}>{() => (
             <Segmented label="Tipo de protector" value={a.protectorType} onChange={(protectorType) => set({ protectorType })}
               options={[{ value: 'angulo', label: 'En V' }, { value: 'u', label: 'En U' }, { value: 'poste', label: 'Poste' }, { value: 'bajo', label: 'Bajo' }]} />
           )}</Field>
@@ -822,10 +822,10 @@ export function AccessoriesStep({ s, counts, multiRow, closed }: { s: RackStruct
           hint={`Perfil en el piso a lo largo de cada fila, para guiar al autoelevador${qty(c.floorGuides)}.`} />
       </AccGroup>
 
-      <AccGroup title="Colores" summary={`vigas ${colorName(a.beamColor).toLowerCase()} · parantes ${colorName(a.uprightColor).toLowerCase()}`}
+      <AccGroup title="Colores" summary={`vigas ${colorName(a.beamColor).toLowerCase()} · columnas ${colorName(a.uprightColor).toLowerCase()}`}
         defaultOpen={a.beamColor !== 'rojo' || a.uprightColor !== 'galvanizado' || a.protectorColor !== 'rojo'}>
         <ColorSwatches label="Vigas" value={a.beamColor} options={PAINT_COLORS} onChange={(beamColor) => set({ beamColor })} />
-        <ColorSwatches label="Parantes" value={a.uprightColor} options={[GALVANIZED, ...PAINT_COLORS]} onChange={(uprightColor) => set({ uprightColor })} />
+        <ColorSwatches label="Columnas" value={a.uprightColor} options={[GALVANIZED, ...PAINT_COLORS]} onChange={(uprightColor) => set({ uprightColor })} />
         <ColorSwatches label="Protecciones" value={a.protectorColor} options={PAINT_COLORS} onChange={(protectorColor) => set({ protectorColor })} />
       </AccGroup>
       {c.spacers > 0 && <p className="note note--blue">Las filas espalda con espalda llevan {plural(c.spacers, 'distanciador', 'distanciadores')} (se suman solos).</p>}

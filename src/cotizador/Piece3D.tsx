@@ -1,5 +1,5 @@
 /**
- * LA PIEZA SOLA EN 3D: un tramo de 1 m de la viga o del parante, para girarlo y mirarlo de todos
+ * LA PIEZA SOLA EN 3D: un tramo de 1 m de la viga o de la columna, para girarlo y mirarlo de todos
  * lados (arrastrar gira, la rueda acerca). Es la misma pieza que después se ve en los racks.
  */
 import { Grid, OrbitControls } from '@react-three/drei'
@@ -15,7 +15,7 @@ import { MATERIALS } from '../web/three/materials'
 export function Piece3D({ beam, upright }: { beam?: BeamProfile; upright?: UprightProfile }) {
   const geo = useMemo(() => (beam ? beamGeometry(beam) : upright ? uprightGeometry(upright, 1000) : null), [beam, upright])
   if (!geo) return null
-  // la viga va acostada (1 m sobre X); el parante parado (1 m de alto)
+  // la viga va acostada (1 m sobre X); la columna parado (1 m de alto)
   const size = beam ? Math.max(beam.height, beam.depth) / 1000 : Math.max(upright!.faceWidth, upright!.depth) / 1000
   const lift = beam ? beam.height / 2000 + 0.002 : 0
   return (

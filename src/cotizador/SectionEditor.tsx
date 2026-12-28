@@ -191,7 +191,7 @@ export function SectionEditor({ kind, shape, onChange, onRemove, onError, aside 
             <text x={all.x + all.w / 2} y={all.y + all.h + px(30)} textAnchor="middle">{size.w} mm</text>
             <text x={all.x - px(18)} y={all.y + all.h / 2} textAnchor="end" dominantBaseline="middle">{size.h} mm</text>
           </g>
-          <text x={view.x + px(8)} y={view.y + px(16)} fontSize={px(11)} fill="#8a9099" fontFamily="var(--f-body)">{kind === 'beam' ? '↑ arriba' : '↑ pasillo (frente del parante)'}</text>
+          <text x={view.x + px(8)} y={view.y + px(16)} fontSize={px(11)} fill="#8a9099" fontFamily="var(--f-body)">{kind === 'beam' ? '↑ arriba' : '↑ pasillo (frente de la columna)'}</text>
           {/* + para agregar un punto en el medio de cada lado */}
           {segs.map((s) => (
             <g key={`m${s.i}`} style={{ cursor: 'copy' }} onPointerDown={(e) => { e.stopPropagation(); addAfter(s.i) }}>

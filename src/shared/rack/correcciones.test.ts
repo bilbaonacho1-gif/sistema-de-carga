@@ -19,7 +19,7 @@ describe('correcciones de Sistemas de Carga', () => {
     expect(own.rows[0].frames[0].columns).toEqual([4425, 4425])
     expect(DESIGN_RULES.columnStep).toBe(75)
   })
-  it('si un módulo combinado pide un parante más pesado, el pórtico compartido lo toma', () => {
+  it('si un módulo combinado pide una columna más pesado, el pórtico compartido lo toma', () => {
     const light = calculateRackStructure({ ...base, uprightId: 'P80' })
     expect(light.upright.id).toBe('P80')
     const mixed = calculateRackStructure({ ...base, uprightId: 'P80', sections: [{ modules: 1, width: 2300, height: 6000, levels: 3 }, { modules: 1, width: 2300, height: 6000, levels: 3, kind: 'B', spec: { uprightId: 'P120' } }] })

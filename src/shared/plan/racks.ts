@@ -44,7 +44,7 @@ export function setModuleType(p: RackPlacement, k: number, type: string, size: R
   return fitPlacement({ ...p, mods: Object.keys(mods).length ? mods : undefined }, size)
 }
 
-/** Centro de cada parante a lo largo del rack (uno más que módulos). */
+/** Centro de cada columna a lo largo del rack (uno más que módulos). */
 export function frameCenters(p: RackPlacement, size: RackModuleSize): number[] {
   const up = rackDims(p, size).upright
   const out = [up / 2]
@@ -461,7 +461,7 @@ export function racksInBox(racks: RackPlacement[], x0: number, y0: number, x1: n
 
 /* ------------------------------ Partir y unir racks ------------------------------ */
 
-/** Las piezas propias (de módulos y de parantes) de un pedazo del rack: módulos `from`..`to` (sin incluir `to`). */
+/** Las piezas propias (de módulos y de columnas) de un pedazo del rack: módulos `from`..`to` (sin incluir `to`). */
 function partsOf(r: RackPlacement, from: number, to: number): Pick<RackPlacement, 'mods' | 'frameHeights' | 'frameParts'> {
   const mods = Object.fromEntries(Object.entries(r.mods ?? {}).filter(([k]) => +k >= from && +k < to).map(([k, v]) => [+k - from, v]))
   const slice = <T,>(o: Record<number, T> | undefined) => { const x = Object.fromEntries(Object.entries(o ?? {}).filter(([k]) => +k >= from && +k <= to).map(([k, v]) => [+k - from, v])); return Object.keys(x).length ? (x as Record<number, T>) : undefined }
@@ -472,7 +472,7 @@ const along = (r: RackPlacement, d: number): Pick<RackPlacement, 'x' | 'y'> => (
 
 /**
  * Parte un rack en dos después del módulo `at` (1 = después del primero). Quedan dos racks seguidos,
- * cada uno con sus parantes de punta: por eso el conjunto se alarga el ancho de un parante. Si así
+ * cada uno con sus columnas de punta: por eso el conjunto se alarga el ancho de una columna. Si así
  * no entra, se corre ese poquito para el otro lado. Devuelve null si no se puede (un solo módulo o sin lugar).
  */
 export function splitRack(plan: Plan, id: string, at: number, size: RackModuleSize): { plan: Plan; ids: [string, string] } | null {
@@ -510,7 +510,7 @@ export function removeRackModule(plan: Plan, id: string, m: number, size: RackMo
 
 /**
  * Une racks que están en la misma fila, uno a continuación del otro (tocándose o casi), en uno solo.
- * Tienen que ser del mismo tipo (simple o doble) y del mismo fondo y parante. Si son de distinto módulo
+ * Tienen que ser del mismo tipo (simple o doble) y del mismo fondo y columna. Si son de distinto módulo
  * del proyecto (A, B, C…) o las vigas de alguno son distintas, cada módulo conserva lo suyo y comparten
  * el pórtico de la unión. Devuelve null si no se pueden unir.
  */
@@ -557,11 +557,11 @@ export function joinRacks(plan: Plan, ids: string[], size: RackModuleSize): { pl
 
 /* ------------------------------ Módulo inicial y módulos de continuación ------------------------------ */
 
-/** Un módulo más el ancho de un parante: lo que se alarga un rack al sumarle un módulo. */
+/** Un módulo más el ancho de una columna: lo que se alarga un rack al sumarle un módulo. */
 const modulePitch = (r: RackPlacement, size: RackModuleSize) => { const d = rackDims(r, size); return d.width + d.upright }
 
 /**
- * Suma `n` módulos en una punta del rack (módulos de continuación: comparten el parante con el
+ * Suma `n` módulos en una punta del rack (módulos de continuación: comparten la columna con el
  * anterior). 'end' los agrega al final; 'start' al principio, corriendo el arranque para ese lado.
  * Devuelve null si con los módulos nuevos no entra (pisaría algo o saldría del depósito).
  */
@@ -571,7 +571,7 @@ export function extendRack(plan: Plan, id: string, side: 'start' | 'end', size: 
   let next: RackPlacement
   if (side === 'end') next = { ...r, modules: r.modules + n }
   else {
-    // las piezas propias de cada módulo y de cada parante se corren n lugares
+    // las piezas propias de cada módulo y de cada columna se corren n lugares
     const shift = <T,>(o: Record<number, T> | undefined) => (o ? Object.fromEntries(Object.entries(o).map(([k, v]) => [+k + n, v])) as Record<number, T> : undefined)
     next = { ...r, ...along(r, -n * modulePitch(r, size)), modules: r.modules + n, mods: shift(r.mods), frameHeights: shift(r.frameHeights), frameParts: shift(r.frameParts) }
   }
@@ -582,9 +582,9 @@ export function extendRack(plan: Plan, id: string, side: 'start' | 'end', size: 
 
 /**
  * Si el rack quedó a continuación de otro de la misma fila (tocándolo o casi, y alineado), los une
- * en uno solo que comparte el parante del medio: así un módulo pegado al lado de otro pasa a ser su
+ * en uno solo que comparte la columna del medio: así un módulo pegado al lado de otro pasa a ser su
  * módulo de continuación. El otro rack no se mueve. Devuelve null si no hay con quién unirlo (o son
- * distintos: uno simple y otro doble, otra altura, otro parante…).
+ * distintos: uno simple y otro doble, otra altura, otra columna…).
  */
 export function attachRack(plan: Plan, id: string, size: RackModuleSize, reach = 600): { plan: Plan; id: string } | null {
   const raw = plan.racks?.find((x) => x.id === id)
@@ -605,7 +605,7 @@ export function attachRack(plan: Plan, id: string, size: RackModuleSize, reach =
       if (gap <= reach && gap >= -modulePitch(me, size) / 2 && (!best || Math.abs(gap) < Math.abs(best.gap))) best = { other, before: isBefore, gap }
   }
   if (!best) return null
-  // me acomodo en línea con el otro, compartiendo su parante de punta
+  // me acomodo en línea con el otro, compartiendo su columna de punta
   const b = best.other
   const p = best.before ? pos(b) - me.length + up : pos(b) + b.length - up
   const snapped = { ...raw, ...(o === 'x' ? { x: Math.round(p), y: b.y } : { x: b.x, y: Math.round(p) }) }

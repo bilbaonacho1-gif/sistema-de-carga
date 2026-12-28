@@ -80,7 +80,7 @@ export function protectorGeometry(profile: UprightProfile, type: 'angulo' | 'u' 
     if (type === 'u') return protectorU(profile, color)
     const parts: THREE.BufferGeometry[] = []
     if (type === 'poste') {
-      // poste de tubo cuadrado delante del parante, con su placa abulonada al piso
+      // poste de tubo cuadrado delante de la columna, con su placa abulonada al piso
       const side = m(VISUAL.post.side), h = m(VISUAL.post.height), plate = m(VISUAL.post.plate), z = side / 2 + 0.03
       parts.push(paint(box([0, h / 2, z], [side, h, side]), color))
       parts.push(paint(box([0, 0.004, z], [plate, 0.008, plate]), color))
@@ -124,9 +124,9 @@ export function beamGeometry(beam: BeamProfile) {
 
 /**
  * Conector (escuadra soldada a la punta de la viga). side = +1 extremo derecho, -1 izquierdo.
- * Origen: cara interna del parante, a la cota superior de la viga.
- *  - ala frontal: apoya sobre la cara del parante y tapa la columna de ranuras (ganchos)
- *  - ala lateral: corre por el costado del parante; ahí se suelda la viga
+ * Origen: cara interna de la columna, a la cota superior de la viga.
+ *  - ala frontal: apoya sobre la cara de la columna y tapa la columna de ranuras (ganchos)
+ *  - ala lateral: corre por el costado de la columna; ahí se suelda la viga
  */
 /**
  * Dónde queda la garra respecto de la viga (mm, desde el tope de la viga): centrada, con el mismo sobrante

@@ -13,11 +13,11 @@ export type ObjectType = ObjectShape & { id: string }
 
 /** Lo que el usuario configura. */
 export interface RackConfiguration {
-  /** Luz libre del módulo = largo de la viga (entre parantes). */
+  /** Luz libre del módulo = largo de la viga (entre columnas). */
   width: number
   /** Profundidad del bastidor. */
   depth: number
-  /** Altura de los parantes. */
+  /** Altura de las columnas. */
   height: number
   /** Niveles de almacenamiento (incluye el piso si floorStorage = true). */
   levels: number
@@ -99,7 +99,7 @@ export interface RackConfiguration {
   /** Perfiles elegidos a mano. 'auto' = el motor elige el más liviano que alcanza. */
   uprightId?: string
   beamId?: string
-  /** "Mis piezas": tipos de parante y de viga creados por el usuario, además de los de fábrica. */
+  /** "Mis piezas": tipos de columna y de viga creados por el usuario, además de los de fábrica. */
   customProfiles?: { uprights: UprightProfile[]; beams: BeamProfile[]; objects?: ObjectType[] }
   accessories?: Partial<AccessoryConfig>
 }
@@ -109,7 +109,7 @@ export interface RackSection {
   modules: number
   /** Largo de viga (luz libre del módulo). */
   width: number
-  /** Altura de los parantes del tramo. */
+  /** Altura de las columnas del tramo. */
   height: number
   /** Niveles de almacenamiento del tramo (incluye el piso si floorStorage = true). */
   levels: number
@@ -121,7 +121,7 @@ export interface RackSection {
   floorStorage?: boolean
   /**
    * Lo propio de este tramo cuando está armado con OTRO módulo del proyecto (B, C…): su pallet, su
-   * carga, sus accesorios y sus vigas por nivel. El fondo y el parante son siempre los de la fila,
+   * carga, sus accesorios y sus vigas por nivel. El fondo y la columna son siempre los de la fila,
    * porque comparten los pórticos.
    */
   spec?: Partial<RackConfiguration>
@@ -165,7 +165,7 @@ export interface AccessoryConfig {
   decking: DeckKind
   /** Travesaños de apoyo de pallet (refuerzo entre vigas). */
   palletSupports: boolean
-  /** Forma del protector: chapa en ángulo (en V), en U envolvente, o poste de tubo delante del parante. */
+  /** Forma del protector: chapa en ángulo (en V), en U envolvente, o poste de tubo delante de la columna. */
   protectorType: ProtectorType
   /** Defensa de cabecera: baranda de largueros o marco en arco. */
   guardrailType: GuardrailType
@@ -202,7 +202,7 @@ export interface AccessoryConfig {
 export type ProtectorType = 'angulo' | 'u' | 'poste' | 'bajo'
 export type GuardrailType = 'baranda' | 'arco'
 export type PaintColor = 'rojo' | 'naranja' | 'amarillo' | 'azul' | 'gris'
-/** Los parantes, además, pueden ir galvanizados (sin pintar). */
+/** Las columnas, además, pueden ir galvanizados (sin pintar). */
 export type UprightColor = PaintColor | 'galvanizado'
 
 /** Una línea de la lista de materiales. */
@@ -320,7 +320,7 @@ export interface ModuleLayout {
   index: number
   /** Número del módulo contado desde la fila de adelante (en la de atrás de un par, van al revés). */
   key: number
-  /** Inicio de la luz libre (cara interna del parante izquierdo). */
+  /** Inicio de la luz libre (cara interna de la columna izquierdo). */
   xStart: number
   xEnd: number
   /** Bastidores que lo limitan: comparte el derecho con el módulo siguiente. */

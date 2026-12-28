@@ -29,18 +29,18 @@ export const DEMO_USERS: { name: string; email: string; role: Role; company: num
 ]
 
 const PRODUCTS: [code: string, name: string, category: string, unit: string, min: number, description: string][] = [
-  ['PAR-80-4500', 'Parante 80 × 70 · 4.500 mm', 'Parantes', 'u', 12, 'Parante perforado galvanizado, perfil C con pliegue central.'],
-  ['PAR-80-6000', 'Parante 80 × 70 · 6.000 mm', 'Parantes', 'u', 12, 'Parante perforado galvanizado, perfil C con pliegue central.'],
-  ['PAR-100-8000', 'Parante 100 × 85 · 8.000 mm', 'Parantes', 'u', 6, 'Parante reforzado para racks de gran altura.'],
+  ['PAR-80-4500', 'Columna 80 × 70 · 4.500 mm', 'Columnas', 'u', 12, 'Columna perforada galvanizada, perfil C con pliegue central.'],
+  ['PAR-80-6000', 'Columna 80 × 70 · 6.000 mm', 'Columnas', 'u', 12, 'Columna perforada galvanizada, perfil C con pliegue central.'],
+  ['PAR-100-8000', 'Columna 100 × 85 · 8.000 mm', 'Columnas', 'u', 6, 'Columna reforzada para racks de gran altura.'],
   ['VIG-120-2300', 'Viga caja 120 × 50 · 2.300 mm', 'Vigas', 'u', 20, 'Larguero caja con conectores soldados, pintura epoxi roja.'],
   ['VIG-140-2700', 'Viga caja 140 × 50 · 2.700 mm', 'Vigas', 'u', 24, 'Larguero caja con conectores soldados, pintura epoxi roja.'],
   ['VIG-160-3300', 'Viga caja 160 × 60 · 3.300 mm', 'Vigas', 'u', 10, 'Larguero caja reforzado para luces largas.'],
-  ['BAS-1100-6000', 'Bastidor armado 1.100 × 6.000', 'Bastidores', 'u', 4, 'Dos parantes con travesaños y diagonales en zigzag.'],
+  ['BAS-1100-6000', 'Bastidor armado 1.100 × 6.000', 'Bastidores', 'u', 4, 'Dos columnas con travesaños y diagonales en zigzag.'],
   ['DIA-1100', 'Diagonal de bastidor 1.100', 'Bastidores', 'u', 40, 'Perfil C galvanizado con bulonería.'],
   ['TRA-1100', 'Travesaño de bastidor 1.100', 'Bastidores', 'u', 20, 'Perfil C galvanizado con bulonería.'],
   ['PRO-COL', 'Protector de columna 400 mm', 'Protecciones', 'u', 10, 'Chapa plegada en V, roja, con pestañas abulonadas al piso.'],
   ['PRO-BAS', 'Protector de bastidor (guardarraíl)', 'Protecciones', 'u', 4, 'Defensa lateral para cabeceras de rack.'],
-  ['PAS-SEG', 'Pasador de seguridad', 'Accesorios', 'u', 200, 'Traba el conector de la viga al parante.'],
+  ['PAS-SEG', 'Pasador de seguridad', 'Accesorios', 'u', 200, 'Traba el conector de la viga a la columna.'],
   ['PLA-BASE', 'Placa base con anclajes', 'Accesorios', 'u', 20, 'Placa roja con 4 bulones de anclaje.'],
   ['ANC-M12', 'Anclaje químico M12', 'Accesorios', 'u', 100, 'Fijación de placas base a piso de hormigón.'],
   ['DIS-200', 'Distanciador espalda-espalda 200 mm', 'Accesorios', 'u', 10, 'Une filas de rack espalda con espalda.'],
@@ -149,7 +149,7 @@ export async function seed(db: Db, opts: { now?: Date } = {}): Promise<boolean> 
     ])
 
     // #00470 a #00473: pedidos ya cerrados
-    at(8, 9); const o470 = order('juan', 'Producción', [['PAR-80-4500', 4], ['VIG-120-2300', 8]], 'Reemplazo de parantes golpeados en línea 2.')
+    at(8, 9); const o470 = order('juan', 'Producción', [['PAR-80-4500', 4], ['VIG-120-2300', 8]], 'Reemplazo de columnas golpeadas en línea 2.')
     fullFlow(o470, 'diego', 8, 'juan')
     at(7, 10); const o471 = order('carolina', 'Depósito Central', [['PAL-ARLOG', 10]], 'Ampliación de estiba en nave 3.')
     fullFlow(o471, 'ana', 7, 'carolina')

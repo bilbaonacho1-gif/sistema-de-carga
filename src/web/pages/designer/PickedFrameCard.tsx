@@ -1,7 +1,7 @@
 /**
- * LA ESTRUCTURA ELEGIDA en el 3D del módulo (tocando un parante o sus riendas): su tarjeta, a la
+ * LA ESTRUCTURA ELEGIDA en el 3D del módulo (tocando una columna o sus riendas): su tarjeta, a la
  * derecha de la vista. Lo que vale para todos los pórticos del módulo: altura, fondo, perfil del
- * parante, cada columna, riendas, bases y color.
+ * columna, cada columna, riendas, bases y color.
  */
 import type { FrameParts, RackStructure } from '../../../shared/rack/types'
 import { profilesOf } from '../../../shared/rack/profiles'
@@ -32,7 +32,7 @@ export function PickedFrameCard({ s }: { s: RackStructure }) {
       <NumberStepper label="Altura" meters value={config.height} min={L.height.min} max={L.height.max} step={100} typedStep={10} onChange={(height) => update({ height })} />
       <NumberStepper label="Profundidad del pórtico" meters value={config.depth} min={L.depth.min} max={L.depth.max} step={50} typedStep={10} onChange={(depth) => update({ depth })}
         hint={config.depth === DEFAULT_CONFIGURATION.depth ? `Estándar: ${metros(DEFAULT_CONFIGURATION.depth)}` : <><span className="late">No es el estándar.</span> <button type="button" className="link-btn" onClick={() => update({ depth: DEFAULT_CONFIGURATION.depth })}>Poner {metros(DEFAULT_CONFIGURATION.depth)}</button></>} />
-      <Field label="Parante" hint={`Ahora: ${s.upright.name}`}>{(id) => (
+      <Field label="Columna" hint={`Ahora: ${s.upright.name}`}>{(id) => (
         <Select id={id} value={config.uprightId ?? 'auto'} onChange={(e) => update({ uprightId: e.target.value })}>
           <option value="auto">Automático (el que alcanza)</option>
           {uprights.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
@@ -48,7 +48,7 @@ export function PickedFrameCard({ s }: { s: RackStructure }) {
       </div>
       <Switch label="Base de adelante" checked={f.bases[0]} onChange={(v) => set({ noBaseFront: v ? undefined : true })} />
       <Switch label="Base de atrás" checked={f.bases[1]} onChange={(v) => set({ noBaseBack: v ? undefined : true })} />
-      <Switch label="Parantes galvanizados" checked={galv} onChange={(v) => updateAccessories({ uprightColor: v ? 'galvanizado' : 'azul' })}
+      <Switch label="Columnas galvanizadas" checked={galv} onChange={(v) => updateAccessories({ uprightColor: v ? 'galvanizado' : 'azul' })}
         hint={galv ? 'Sin pintar.' : 'Pintados (el color se cambia en Accesorios → Colores).'} />
       {d && <button type="button" className="link-btn" onClick={() => update({ frameDefault: undefined })}>Volver a los pórticos de siempre</button>}
       <button type="button" className="link-btn" onClick={() => pickFrame(false)}>Listo (soltar la estructura)</button>

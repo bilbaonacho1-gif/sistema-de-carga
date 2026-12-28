@@ -1,9 +1,9 @@
 /**
- * PIEZAS DE UN RACK. En el 3D, con el rack visto solo, se toca una viga o un parante y acá se
+ * PIEZAS DE UN RACK. En el 3D, con el rack visto solo, se toca una viga o una columna y acá se
  * cambia SÓLO esa pieza (marcada en amarillo en los dos lados):
  *  - una viga: su altura (sólo esa viga), y el largo y el perfil de las vigas de su módulo (el
  *    hueco entre dos parantes: las vigas de un mismo hueco miden lo mismo);
- *  - un parante: su alto (nunca más bajo que las vigas que sostiene).
+ *  - una columna: su alto (nunca más bajo que las vigas que sostiene).
  * Más abajo, plegado, lo que vale para todo el rack (largo, perfiles, alturas, alto y fondo).
  */
 import { AlertTriangle, Focus, Trash2 } from 'lucide-react'
@@ -30,7 +30,7 @@ const L = DESIGN_RULES.limits
 const OWN: (keyof RackPlacement)[] = ['beamLength', 'frameDepth', 'beamElevations', 'uprightId', 'beamId', 'height', 'mods', 'frameHeights', 'frameParts']
 const GAP = 200
 
-/** Alturas de viga con una cambiada: sin pasar el tope del parante y sin pisar a las vecinas. */
+/** Alturas de viga con una cambiada: sin pasar el tope de la columna y sin pisar a las vecinas. */
 function withBeamAt(elevs: number[], i: number, v: number, height: number): number[] {
   const arr = [...elevs]
   const top = height - DESIGN_RULES.topMargin
@@ -207,7 +207,7 @@ export function RackParts({ r, rackLayer, config, project = config }: { r: RackP
                   )
                 })}
               </div>
-              <p className="muted small">Comparte los pórticos con los módulos de al lado (no se duplican). El fondo y el parante son los de la fila.</p>
+              <p className="muted small">Comparte los pórticos con los módulos de al lado (no se duplican). El fondo y la columna son los de la fila.</p>
             </div>
           )}
           <p className="rack-part__sub">Sus vigas, de abajo hacia arriba</p>
@@ -286,7 +286,7 @@ export function RackParts({ r, rackLayer, config, project = config }: { r: RackP
     <div className="rack-parts">
       <h3 className="rack-list__t">Piezas de este rack</h3>
       {inIso
-        ? !pickedCard && <p className="muted small">Tocá una viga o un parante en el 3D: se marca en amarillo y acá cambiás sólo esa pieza. Con Suprimir se saca sólo lo elegido (la viga o el módulo), no el rack entero.</p>
+        ? !pickedCard && <p className="muted small">Tocá una viga o una columna en el 3D: se marca en amarillo y acá cambiás sólo esa pieza. Con Suprimir se saca sólo lo elegido (la viga o el módulo), no el rack entero.</p>
         : <button type="button" className="vp-btn rack-parts__go" onClick={() => { setIsolate([r.id]); setView3d(true) }}>
             <Focus size={14} aria-hidden /> Verlo solo en 3D y tocar sus piezas
           </button>}
@@ -341,18 +341,18 @@ export function RackParts({ r, rackLayer, config, project = config }: { r: RackP
           ))}
           {ownElev && <button type="button" className="link-btn" onClick={() => set({ beamElevations: undefined })}>Repartir las vigas parejas</button>}
         </section>
-        <section className="rack-part" aria-label="Parantes de todo el rack">
-          <h4>Parantes (todos)</h4>
-          <NumberStepper label="Alto de los parantes" meters value={height} min={L.height.min} max={L.height.max} step={500} typedStep={10}
+        <section className="rack-part" aria-label="Columnas de todo el rack">
+          <h4>Columnas (todas)</h4>
+          <NumberStepper label="Alto de las columnas" meters value={height} min={L.height.min} max={L.height.max} step={500} typedStep={10}
             onChange={(v) => set({ height: v === config.height ? undefined : v })}
             hint={r.height === undefined ? `Como el resto (${metros(config.height)})` : `Propio · el resto tiene ${metros(config.height)}`} />
           <NumberStepper label="Fondo del pórtico" meters value={depth} min={L.depth.min} max={L.depth.max} step={50} typedStep={10}
             onChange={(v) => set({ frameDepth: v === config.depth ? undefined : v })}
             hint={r.frameDepth === undefined ? `Como el resto (${metros(config.depth)})` : `Propio · el resto tiene ${metros(config.depth)}`} />
-          <Field label="Perfil del parante" hint={profileHint(r.uprightId, s.upright.name)}>{(id) => (
+          <Field label="Perfil de la columna" hint={profileHint(r.uprightId, s.upright.name)}>{(id) => (
             <Select id={id} value={r.uprightId ?? ''} onChange={(e) => set({ uprightId: e.target.value || undefined })}>
               <option value="">Como el resto</option>
-              <option value="auto">Automático (el más liviano que alcanza)</option>
+              <option value="auto">Automática (la más liviana que alcanza)</option>
               {all.uprights.map((u) => <option key={u.id} value={u.id}>{u.name}{isOwnProfile(config, u.id) ? ' (mío)' : ''}</option>)}
             </Select>
           )}</Field>

@@ -210,7 +210,7 @@ function computeLevels(
   }
 
   // alturas de viga elegidas a mano (una por plano de vigas): se acomodan al paso de los agujeros,
-  // quedan entre el piso y el tope del parante y nunca una debajo de la anterior
+  // quedan entre el piso y el tope de la columna y nunca una debajo de la anterior
   if (custom && custom.length === beamLevels) {
     let prev = 0
     for (let i = 0; i < beamLevels; i++) {
@@ -298,7 +298,7 @@ export function calculateRackStructure(
     ? { id: 'manual', name: 'Carga manual', front: Math.max(300, cfg.width - 150), deep: Math.max(300, cfg.depth - 60), height: 0 }
     : resolvePallet(cfg, catalog))
   const pallet: PalletType = palletOf(config)
-  // un tramo armado con otro módulo del proyecto: su configuración (con el fondo y el parante de la fila) y su pallet
+  // un tramo armado con otro módulo del proyecto: su configuración (con el fondo y la columna de la fila) y su pallet
   const ownBySpec = new Map<object, { cfg: RackConfiguration; pallet: PalletType }>()
   const ownOf = (sec: RackSection) => {
     if (!sec.spec) return null
@@ -406,7 +406,7 @@ export function calculateRackStructure(
     return { index, sec, cfg: config, pallet, own: !!mine, ppm, levelLoad, planesTotal, beam, beamCapacity, beamOk, levels, beamLevels: nBeams }
   })
 
-  /* ---- 3. Parante: uno para todo el rack, según el pórtico más cargado ---- */
+  /* ---- 3. Columna: uno para todo el rack, según el pórtico más cargado ---- */
   const totalModules = calcs.reduce((n, c) => n + c.sec.modules, 0)
   // cada pórtico carga la suma de los niveles (cada uno con su peso)
   const moduleLoad = Math.max(...calcs.map((c) => c.planesTotal))
@@ -622,7 +622,7 @@ export function calculateRackStructure(
     warn({
       code: 'upright', level: 'validation',
       message: forcedUpright
-        ? `El ${upright.name} soporta ${fmt(upright.maxFrameLoad)} kg por pórtico y el más cargado lleva ${fmt(maxFrameLoad)} kg. Elegí un parante mayor o dejá la selección automática.`
+        ? `El ${upright.name} soporta ${fmt(upright.maxFrameLoad)} kg por pórtico y el más cargado lleva ${fmt(maxFrameLoad)} kg. Elegí una columna mayor o dejá la selección automática.`
         : `La carga por pórtico (${fmt(maxFrameLoad)} kg) supera los perfiles del catálogo. ${VALIDATION}`,
     })
 

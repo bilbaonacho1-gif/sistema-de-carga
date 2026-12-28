@@ -27,10 +27,10 @@ describe('altura de cada viga', () => {
 
 describe('mis piezas (catálogo propio)', () => {
   const own = {
-    uprights: [{ id: 'mp-1', name: 'Parante 90 × 75', faceWidth: 90, depth: 75, thickness: 2.5, maxFrameLoad: 30_000 }],
+    uprights: [{ id: 'mp-1', name: 'Columna 90 × 75', faceWidth: 90, depth: 75, thickness: 2.5, maxFrameLoad: 30_000 }],
     beams: [{ id: 'mv-1', name: 'Viga 110 × 50', height: 110, depth: 50, capacityBySpan: [{ maxSpan: 3600, capacity: 2500 }] }],
   }
-  it('una viga y un parante propios se pueden elegir y entran en la lista de materiales', async () => {
+  it('una viga y una columna propios se pueden elegir y entran en la lista de materiales', async () => {
     const { calculateRackStructure } = await import('./calculateRackStructure')
     const { DEFAULT_CONFIGURATION } = await import('./technicalSpecs')
     const s = calculateRackStructure({ ...DEFAULT_CONFIGURATION, customProfiles: own, beamId: 'mv-1', uprightId: 'mp-1' })
@@ -71,7 +71,7 @@ describe('accesorios y colores de la galería de la empresa', () => {
     expect(s.materials.find((m) => m.code.startsWith('COL-'))!.detail).toContain('azul')
     expect(s.materials.find((m) => m.code === 'PROT-POSTE')!.detail).toContain('amarillo')
   })
-  it('un rack guardado antes de estos cambios sigue igual: protector en ángulo rojo, vigas rojas, parantes galvanizados', async () => {
+  it('un rack guardado antes de estos cambios sigue igual: protector en ángulo rojo, vigas rojas, columnas galvanizadas', async () => {
     const { calculateRackStructure } = await import('./calculateRackStructure')
     const { DEFAULT_CONFIGURATION } = await import('./technicalSpecs')
     const s = calculateRackStructure({ ...DEFAULT_CONFIGURATION, accessories: { protectors: 'all', decking: 'none' } })

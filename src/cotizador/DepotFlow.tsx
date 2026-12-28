@@ -22,7 +22,7 @@ import { CONTACT, DEFAULT_CONFIGURATION, DESIGN_RULES, OFFICIAL_REFERENCE } from
 import { moduleKits } from '../shared/rack/kits'
 import { activeModuleId, addModule, addSavedModule, defaultModuleId, MAX_MODULES, moduleColor, moduleList, packModule, readSavedModule, removeModule, renameModule, selectModule, beamLevelsOf, levelsLabel } from '../shared/rack/modules'
 import { typeOf } from '../shared/plan/racks'
-import { beamName, isOwnProfile, PIECE_LIMITS as P, profilesOf, uprightName } from '../shared/rack/profiles'
+import { beamName, isOwnProfile, PIECE_LIMITS as P, profilesOf, uprightName, isAutoUprightName } from '../shared/rack/profiles'
 import type { BeamProfile, FrameParts, RackStructure, UprightProfile } from '../shared/rack/types'
 import { NumberStepper, Switch } from '../web/components/fields'
 import { Button, Field, Input, KeyValue, Segmented, Select } from '../web/components/ui'
@@ -320,7 +320,7 @@ function RackStep({ s }: { s: RackStructure }) {
   const autoUpright = !config.uprightId || config.uprightId === 'auto'
   const autoBeam = !config.beamId || config.beamId === 'auto'
   const all = profilesOf(config)
-  // parante y viga: se eligen de la lista o se ponen a mano (quedan guardados en "Mis piezas")
+  // columna y viga: se eligen de la lista o se ponen a mano (quedan guardados en "Mis piezas")
   const own = { uprights: config.customProfiles?.uprights ?? [], beams: config.customProfiles?.beams ?? [], objects: config.customProfiles?.objects }
   const myBeam = own.beams.find((b) => b.id === config.beamId), myUpright = own.uprights.find((u) => u.id === config.uprightId)
   const newId = (prefix: string) => `${prefix}${Math.random().toString(36).slice(2, 7)}`
@@ -351,7 +351,7 @@ function RackStep({ s }: { s: RackStructure }) {
   const setUpright = (patch: Partial<UprightProfile>) => myUpright && update({ customProfiles: { ...own, uprights: own.uprights.map((u) => {
     if (u.id !== myUpright.id) return u
     const next = { ...u, ...patch }
-    return u.name === uprightName(u) ? { ...next, name: uprightName(next) } : next
+    return isAutoUprightName(u) ? { ...next, name: uprightName(next) } : next
   }) } })
   // lo que aguanta la viga con el largo de este módulo (el renglón de su tabla que le toca)
   const spanRow = myBeam ? Math.max(0, myBeam.capacityBySpan.findIndex((c) => s.config.width <= c.maxSpan)) : 0
@@ -375,20 +375,17 @@ function RackStep({ s }: { s: RackStructure }) {
         : <Switch label="Pallets en el piso" checked={config.floorStorage}
         onChange={(floorStorage) => update({ floorStorage, levels: floorStorage ? Math.min(L.levels.max, config.levels + 1) : Math.max(1, config.levels - 1) })}
         hint={config.floorStorage ? `Piso + ${plural(s.beamLevels, 'viga', 'vigas')}: abajo también van pallets` : `Abajo queda libre · ${plural(s.beamLevels, 'viga', 'vigas')}`} />}
-      <BeamHeights s={s} />
-      <FrameDefaults s={s} />
-      <Kits />
-      <AccGroup title="Parante y viga" summary={`${autoUpright ? 'parante automático' : s.upright.name} · ${autoBeam ? 'viga automática' : s.beam.name}`}>
-        <Field label="Parante" hint={autoUpright ? `Automático: ${s.upright.name}.` : undefined}>{(id) => (
+      <AccGroup title="Columna y viga" summary={`${autoUpright ? 'columna automática' : s.upright.name} · ${autoBeam ? 'viga automática' : s.beam.name}`}>
+        <Field label="Columna" hint={autoUpright ? `Automático: ${s.upright.name}.` : undefined}>{(id) => (
           <Select id={id} value={config.uprightId ?? 'auto'} onChange={(e) => (e.target.value === 'nuevo' ? newUpright() : update({ uprightId: e.target.value }))}>
-            <option value="auto">Automático (el más liviano que alcanza)</option>
+            <option value="auto">Automática (la más liviana que alcanza)</option>
             {all.uprights.map((u) => <option key={u.id} value={u.id}>{u.name}{isOwnProfile(config, u.id) ? ' (mío)' : ''} · hasta {kg(u.maxFrameLoad)}</option>)}
             <option value="nuevo">+ Poner las medidas yo…</option>
           </Select>
         )}</Field>
         {myUpright && (
           <div className="own-piece">
-            <strong>Tu parante</strong>
+            <strong>Tu columna</strong>
             {myUpright.shape
               ? <p className="muted small">Mide {myUpright.faceWidth} × {myUpright.depth} mm: sale de la forma que dibujaste en "Mis piezas".</p>
               : <>
@@ -427,6 +424,9 @@ function RackStep({ s }: { s: RackStructure }) {
         {!myBeam && <BeamLoadField beamId={s.beam.id} beamName={s.beam.name} s={s} />}
         {!myBeam && !myUpright && <p className="muted small">Elegí una de la lista o poné vos las medidas con la última opción. Las tuyas quedan guardadas en "Mis piezas".</p>}
       </AccGroup>
+      <BeamHeights s={s} />
+      <FrameDefaults s={s} />
+      <Kits />
     </div>
   )
 }

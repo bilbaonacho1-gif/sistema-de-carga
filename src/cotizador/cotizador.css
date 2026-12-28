@@ -163,7 +163,7 @@
 }
 .pieces__3d--solo { flex: 1; min-height: 320px; height: auto; }
 
-/* viga o parante puesto a mano, en el paso Rack */
+/* viga o columna puesta a mano, en el paso Rack */
 .own-piece { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--bg); }
 .own-piece strong { font-size: 13px; }
 .own-fields { display: grid; gap: 8px; }

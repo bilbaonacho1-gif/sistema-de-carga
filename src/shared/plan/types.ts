@@ -199,7 +199,7 @@ export interface RackPlacement {
   beamId?: string
   /** Piezas propias de algunos módulos (índice del módulo, de 0): largo, perfil y altura de sus vigas. */
   mods?: Record<number, ModulePieces>
-  /** Alto propio de algunos parantes (índice del bastidor, de 0 → mm). */
+  /** Alto propio de algunos columnas (índice del bastidor, de 0 → mm). */
   frameHeights?: Record<number, number>
   /** Riendas y bases propias de algunos pórticos (índice del pórtico, de 0). */
   frameParts?: Record<number, FrameParts>
@@ -223,7 +223,7 @@ export interface RackConnectors {
   betweenQty?: number
 }
 
-/** Las vigas de un módulo (el hueco entre dos parantes) con medidas propias. */
+/** Las vigas de un módulo (el hueco entre dos columnas) con medidas propias. */
 export interface ModulePieces {
   /** Con qué módulo del proyecto (A, B, C…) está armado ESTE módulo, si no es el de la fila. Comparte los pórticos con sus vecinos. */
   type?: string

@@ -16,7 +16,7 @@ interface AnimatedProps {
   children: ReactNode
 }
 
-/** Modelo liviano: los parantes llevan los agujeros como imagen en vez de modelados (se usa en el depósito). */
+/** Modelo liviano: las columnas llevan los agujeros como imagen en vez de modelados (se usa en el depósito). */
 export const LightModel = createContext(false)
 /** Modelo fijo: las piezas nacen en su lugar, sin animación de entrada (para fundirlo en pocas mallas). */
 export const StillModel = createContext(false)

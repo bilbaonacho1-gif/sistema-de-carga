@@ -119,7 +119,7 @@ describe('pallet, perfiles y accesorios', () => {
     expect(s.palletsPerModule).toBe(2)
   })
 
-  it('respeta el parante y la viga elegidos a mano y avisa si no alcanzan', () => {
+  it('respeta la columna y la viga elegidos a mano y avisa si no alcanzan', () => {
     const s = calculateRackStructure(cfg({ beamId: 'V158', uprightId: 'P120', palletWeight: 2500 }))
     expect(s.beam.id).toBe('V158')
     expect(s.upright.id).toBe('P120')

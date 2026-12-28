@@ -39,7 +39,7 @@ export const PALLET_TYPES: PalletType[] = [
   { id: 'industrial', name: 'Industrial 1,20 × 1,00 m', front: 1200, deep: 1000, height: 144 },
 ]
 
-/** Parantes, de menor a mayor. El motor elige el primero que soporta la carga. */
+/** Columnas, de menor a mayor. El motor elige el primero que soporta la carga. */
 export const UPRIGHT_PROFILES: UprightProfile[] = [
   // las columnas de Sistemas de Carga (planos «PATAS 90 - 110 - 130»): todas de 64 mm de fondo
   // (los ids quedan como estaban, así los proyectos guardados siguen eligiendo la misma columna)
@@ -99,15 +99,15 @@ export const BEAM_PROFILES: BeamProfile[] = [
 /* ------------------------------------------------------------------------ */
 
 export const DESIGN_RULES = {
-  /** Holgura mínima entre pallets y entre pallet y parante. */
+  /** Holgura mínima entre pallets y entre pallet y columna. */
   minPalletGap: 75,
   /** Espacio libre mínimo sobre la carga hasta la viga siguiente. */
   minTopClearance: 100,
-  /** Distancia del último larguero al tope del parante. */
+  /** Distancia del último larguero al tope de la columna. */
   topMargin: 150,
   /** Si no se usa el piso, altura del primer larguero. */
   firstBeamWithoutFloor: 200,
-  /** Los largueros se enganchan cada este paso (perforación del parante). */
+  /** Los largueros se enganchan cada este paso (perforación de la columna). */
   /** Las vigas van a alturas múltiplo de este paso: las ranuras de la columna (plano «PATAS») van cada 75. */
   holePitch: 75,
   /** Las columnas se hacen de alturas que cambian cada este paso (plano «PATAS»: ranuras cada 75). */
@@ -121,7 +121,7 @@ export const DESIGN_RULES = {
   backToBackGap: 300,
   spacersPerFrame: 2,
   anchorBoltsPerPlate: 4,
-  /** 'front' = un protector por parante del lado del pasillo. */
+  /** 'front' = un protector por columna del lado del pasillo. */
   protectorRule: 'front' as 'front' | 'ends' | 'none',
   beamsPerLevel: 2,
   /** Voladizo recomendado del pallet sobre cada viga (profundidad). */

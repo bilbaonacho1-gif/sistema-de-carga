@@ -1,5 +1,5 @@
 /**
- * Almacén en 3D: cada rack se arma con la misma geometría del Diseñador (parantes
+ * Almacén en 3D: cada rack se arma con la misma geometría del Diseñador (columnas
  * perforados, vigas, conectores, protectores) y cada posición muestra su estado.
  * Tocar un rack o una posición la selecciona (mismo panel que el plano).
  */

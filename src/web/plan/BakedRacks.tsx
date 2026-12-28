@@ -6,7 +6,7 @@
  * se funden en una malla por material y esa malla se repite (InstancedMesh) en todos los racks que
  * tienen esa misma estructura. Se ve igual y la placa trabaja cientos de veces menos.
  *
- * Lo que cambia respecto del modelo vivo: las piezas no entran animadas (StillModel) y los parantes van
+ * Lo que cambia respecto del modelo vivo: las piezas no entran animadas (StillModel) y las columnas van
  * livianos (LightModel). Para tocar piezas (un rack visto solo) se sigue usando el modelo vivo.
  */
 import { invalidate } from '@react-three/fiber'

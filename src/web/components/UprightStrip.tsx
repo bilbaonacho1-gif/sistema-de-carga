@@ -1,5 +1,5 @@
 /**
- * Franja de parante perforado: la ranura cuadrado-círculo-cuadrado del rack selectivo
+ * Franja de columna perforado: la ranura cuadrado-círculo-cuadrado del rack selectivo
  * de Sistemas de Carga, usada como motivo gráfico en la pantalla de ingreso.
  */
 export function UprightStrip({ className }: { className?: string }) {

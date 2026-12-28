@@ -1,5 +1,5 @@
 /**
- * MIS PIEZAS: la sección donde se crean los tipos de viga y de parante propios (el catálogo de la
+ * MIS PIEZAS: la sección donde se crean los tipos de viga y de columna propios (el catálogo de la
  * empresa). A la izquierda la lista, en el medio todas las medidas de la pieza elegida y a la
  * derecha cómo queda: el corte con sus medidas y un rack de muestra en 3D armado con esa pieza.
  * Desde acá la pieza se mete en todos los racks o sólo en los racks elegidos en el plano.
@@ -11,7 +11,7 @@ import { sanitizeObjectShape } from '../shared/plan/edit'
 import { selectedRackIds } from '../shared/plan/racks'
 import type { ObjectShape } from '../shared/plan/types'
 import { calculateRackStructure } from '../shared/rack/calculateRackStructure'
-import { beamName, mergeProfiles, PIECE_LIMITS as P, piecesFile, readPiecesFile, uprightName } from '../shared/rack/profiles'
+import { beamName, mergeProfiles, PIECE_LIMITS as P, piecesFile, readPiecesFile, uprightName, isAutoUprightName } from '../shared/rack/profiles'
 import { presetShape, sectionSize, shapeFromDxf, type SectionShape } from '../shared/rack/section'
 import { BEAM_PROFILES, UPRIGHT_PROFILES } from '../shared/rack/technicalSpecs'
 import type { BeamProfile, ObjectType, UprightProfile } from '../shared/rack/types'
@@ -106,7 +106,7 @@ export function PiecesSection() {
     ...own, uprights: own.uprights.map((u) => {
       if (u.id !== id) return u
       const next = { ...u, ...patch }
-      if (!('name' in patch) && u.name === uprightName(u)) next.name = uprightName(next)
+      if (!('name' in patch) && isAutoUprightName(u)) next.name = uprightName(next)
       return next
     }),
   })
@@ -131,7 +131,7 @@ export function PiecesSection() {
     if (sel.kind === 'beam') setBeam(sel.id, size ? { shape, height: size.h, depth: size.w } : { shape: undefined })
     else setUpright(sel.id, size && shape ? { shape, faceWidth: size.w, depth: size.h, thickness: shape.thickness } : { shape: undefined })
   }
-  /** Empieza a dibujar desde la forma de siempre: la caja de la viga o la C del parante, con sus medidas. */
+  /** Empieza a dibujar desde la forma de siempre: la caja de la viga o la C de la columna, con sus medidas. */
   const startShape = () => {
     if (beam) setShape(presetShape('caja', beam.depth - 2, beam.height - 2, 2))
     else if (upright) setShape(presetShape('c', upright.faceWidth - upright.thickness, upright.depth - upright.thickness, upright.thickness))
@@ -203,10 +203,10 @@ export function PiecesSection() {
         {!own.beams.length && <p className="muted small">Todavía no creaste ninguna.</p>}
         <ul>{own.beams.map((b) => item('beam', b.id, b.name || beamName(b), `aguanta ${kg(topCapacity(b))}`))}</ul>
         <Button icon={Plus} onClick={() => addBeam()} block>Nueva viga</Button>
-        <h2 className="pieces__h">Mis parantes</h2>
+        <h2 className="pieces__h">Mis columnas</h2>
         {!own.uprights.length && <p className="muted small">Todavía no creaste ninguno.</p>}
         <ul>{own.uprights.map((u) => item('upright', u.id, u.name || uprightName(u), `aguanta ${kg(u.maxFrameLoad)}`))}</ul>
-        <Button icon={Plus} onClick={() => addUpright()} block>Nuevo parante</Button>
+        <Button icon={Plus} onClick={() => addUpright()} block>Nueva columna</Button>
         <h2 className="pieces__h">Mis objetos</h2>
         {!own.objects.length && <p className="muted small">Cajas, mesas, máquinas… lo que quieras poner en el depósito.</p>}
         <ul>{own.objects.map((o) => item('object', o.id, o.name, `${metros(o.w)}${o.shape === 'caja' ? ` × ${metros(o.d)}` : ''} × ${metros(o.h)}`))}</ul>
@@ -252,15 +252,15 @@ export function PiecesSection() {
         </> : !sel || (!beam && !upright) ? (
           <div className="pieces__empty">
             <h2>Creá tus propias piezas</h2>
-            <p>Armá tus tipos de viga y de parante con las medidas que quieras y metelos en los racks. O creá objetos (cajas, mesas, máquinas) y ponelos donde quieras en el depósito.</p>
+            <p>Armá tus tipos de viga y de columna con las medidas que quieras y metelos en los racks. O creá objetos (cajas, mesas, máquinas) y ponelos donde quieras en el depósito.</p>
             <div className="pieces__empty-actions">
               <Button variant="primary" icon={Plus} onClick={() => addBeam()}>Nueva viga</Button>
-              <Button icon={Plus} onClick={() => addUpright()}>Nuevo parante</Button>
+              <Button icon={Plus} onClick={() => addUpright()}>Nueva columna</Button>
               <Button icon={Plus} onClick={() => addObj()}>Nuevo objeto</Button>
             </div>
           </div>
         ) : <>
-          <h2 className="pieces__title">{beam ? 'Viga' : 'Parante'}{locked ? ' de fábrica' : ''}</h2>
+          <h2 className="pieces__title">{beam ? 'Viga' : 'Columna'}{locked ? ' de fábrica' : ''}</h2>
           {locked && <p className="note note--blue">Esta pieza es de fábrica y no se cambia. Copiala para hacer una propia con otras medidas.</p>}
           <fieldset className="pieces__fields" disabled={locked}>
             {beam && <>
@@ -385,12 +385,12 @@ function BeamCut({ b }: { b: BeamProfile }) {
   )
 }
 
-/** Corte de un parante: la "C" con su frente, su fondo y el espesor de la chapa. */
+/** Corte de una columna: la "C" con su frente, su fondo y el espesor de la chapa. */
 function UprightCut({ u }: { u: UprightProfile }) {
   const k = Math.min(150 / u.faceWidth, 130 / u.depth)
   const w = u.faceWidth * k, d = u.depth * k, x = 130 - w / 2, y = 96 - d / 2, lip = w * 0.18, t = Math.max(3, u.thickness * k)
   return (
-    <svg viewBox="0 0 260 200" role="img" aria-label={`Parante de ${u.faceWidth} por ${u.depth} milímetros`}>
+    <svg viewBox="0 0 260 200" role="img" aria-label={`Columna de ${u.faceWidth} por ${u.depth} milímetros`}>
       <path d={`M ${x + lip} ${y + d} L ${x} ${y + d} L ${x} ${y} L ${x + w} ${y} L ${x + w} ${y + d} L ${x + w - lip} ${y + d}`} fill="none" stroke="#6b7480" strokeWidth={t} strokeLinejoin="miter" strokeLinecap="butt" />
       <line x1={x} y1={y - 14} x2={x + w} y2={y - 14} stroke={DIM} strokeWidth={1.5} />
       <text x={130} y={y - 20} textAnchor="middle" style={dimText}>frente {u.faceWidth} mm</text>

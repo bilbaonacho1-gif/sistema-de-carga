@@ -1,7 +1,7 @@
 /**
  * Piezas con FORMA PROPIA: el corte dibujado con puntos (shared/rack/section) se estira a lo largo.
  *  - viga: 1 m sobre X (después se escala al largo real), centrada, como la viga caja.
- *  - parante: de y = 0 al alto, con la cara del pasillo en z = 0 y el perfil hacia -Z.
+ *  - columna: de y = 0 al alto, con la cara del pasillo en z = 0 y el perfil hacia -Z.
  */
 import * as THREE from 'three'
 import { materialBounds, partsOf, sectionOutlines, type Pt, type SectionPart, type SectionShape } from '../../../shared/rack/section'
@@ -36,7 +36,7 @@ export function customBeamGeometry(s: SectionShape): THREE.BufferGeometry {
   })
 }
 
-/** Parante con forma propia: el corte visto desde arriba (x = frente, y = fondo) estirado al alto. */
+/** Columna con forma propia: el corte visto desde arriba (x = frente, y = fondo) estirado al alto. */
 export function customUprightGeometry(s: SectionShape, heightMm: number): THREE.BufferGeometry {
   return cached(store, `up:${heightMm}:${keyOf(s)}`, () => {
     const b = materialBounds(s)

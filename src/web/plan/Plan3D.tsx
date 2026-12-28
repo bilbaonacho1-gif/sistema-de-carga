@@ -1054,13 +1054,13 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
         ? shown.map((r) => <PickableRack key={r.placement.id} rack={r} showLoads={showLoads} all={racks} isolated={!photo} />)
         : <>
           <BakedRacks racks={bakedRacks} showLoads={showLoads} showWeights={showWeights} showNotes={showNotes} />
-          {/* el rack elegido va "vivo": con otro toque se elige una viga o un parante suyo (y Supr saca sólo esa pieza) */}
+          {/* el rack elegido va "vivo": con otro toque se elige una viga o una columna suyo (y Supr saca sólo esa pieza) */}
           {pickRack && <PickableRack key={pickRack.placement.id} rack={pickRack} showLoads={showLoads} all={racks} />}
         </>)}
       {!hidden.racks && shown === racks && size && <Braces plan={plan} racks={racks} size={size} />}
       {!hidden.racks && shown === racks && size && <BracePoints plan={plan} racks={racks} size={size} tops={tops} />}
       {!hidden.racks && shown === racks && <WallTieStubs plan={plan} racks={racks} />}
-      {/* viendo un rack solo no hay caja para agarrarlo: se tocan sus piezas (vigas y parantes) */}
+      {/* viendo un rack solo no hay caja para agarrarlo: se tocan sus piezas (vigas y columnas) */}
       {!simple && !hidden.racks && shown === racks && shown.map(({ placement: p, structure }) => {
         const b = placementRect(p)
         const H = m(structure.config.height) + 0.02
@@ -1081,7 +1081,7 @@ const POINT_MAT = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 
 const PICK_MAT = new THREE.MeshStandardMaterial({ color: '#2f6fb8', roughness: 0.4, emissive: '#2f6fb8', emissiveIntensity: 0.6 })
 const UP = new THREE.Vector3(0, 1, 0)
 /**
- * Arriostres superiores: literalmente una columna de rack (el parante del rack del que sale, con sus
+ * Arriostres superiores: literalmente una columna de rack (la columna del rack del que sale, con sus
  * agujeros) acostada arriba de todo, de la columna de un pórtico a la del de enfrente (o a la columna del
  * edificio, o a la pared), tomada en cada punta con una base roja como la del piso. Se tocan para elegirlos.
  */
@@ -1247,7 +1247,7 @@ function IsolateCamera({ racks = [], center, span }: { racks?: PlacedRack[]; cen
   return null
 }
 
-/** Rack visto solo: sus vigas y parantes se tocan para editarlos (se marcan en amarillo). */
+/** Rack visto solo: sus vigas y columnas se tocan para editarlos (se marcan en amarillo). */
 function PickableRack({ rack, showLoads, all, isolated = false }: { rack: PlacedRack; showLoads: boolean; /** Todos los racks (para fijarlos al cambiar una pieza). */ all: PlacedRack[]; /** Visto solo: sus vigas y travesaños se arrastran. */ isolated?: boolean }) {
   const weights = usePlan((s) => s.showWeights), notes = usePlan((s) => s.showNotes)
   const id = rack.placement.id
@@ -1263,7 +1263,7 @@ function PickableRack({ rack, showLoads, all, isolated = false }: { rack: Placed
       useDock.getState().set('editar', { collapsed: false })
     },
   }), [key, id]) // eslint-disable-line react-hooks/exhaustive-deps -- piece se compara por su clave
-  // los parantes van livianos (los agujeros como imagen): se ven igual y un rack largo no traba
+  // las columnas van livianos (los agujeros como imagen): se ven igual y un rack largo no traba
   // sus travesaños se ubican arrastrándolos: quedan así en el módulo del proyecto con el que está armado (A, B, C…)
   const type = rack.placement.type
   const supports = useMemo(() => ({

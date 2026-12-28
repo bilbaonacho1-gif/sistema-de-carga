@@ -705,7 +705,7 @@
 .rack-list__h span { color: var(--ink-2); font-size: 12.5px; }
 .rack-list__b { display: flex; flex-direction: column; gap: 8px; padding: 0 10px 10px; }
 
-/* piezas de un rack (vigas y parantes): la tocada en el 3D se marca en amarillo */
+/* piezas de un rack (vigas y columnas): la tocada en el 3D se marca en amarillo */
 .rack-parts { display: flex; flex-direction: column; gap: 10px; }
 .rack-parts__go { align-self: flex-start; }
 .rack-part { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; transition: background .2s, border-color .2s; }
@@ -715,7 +715,7 @@
 .rack-part__row { border-radius: 8px; padding: 4px; margin: -4px; transition: background .2s; }
 .rack-part__row.is-picked { background: #fff1b8; }
 
-/* mis piezas: catálogo propio de vigas y parantes */
+/* mis piezas: catálogo propio de vigas y columnas */
 .my-pieces { display: flex; flex-direction: column; gap: 8px; }
 .my-pieces__add { align-self: flex-start; }
 .my-pieces .rack-list__h strong { font-weight: 700; }
@@ -724,7 +724,7 @@
 .rack-split { display: flex; flex-direction: column; gap: 8px; }
 .rack-split .vp-btn { align-self: flex-start; }
 
-/* muestras de color (vigas, parantes, protecciones) */
+/* muestras de color (vigas, columnas, protecciones) */
 .cot-sub { margin: 6px 0 0; font: 700 11.5px var(--f-body); text-transform: uppercase; letter-spacing: .07em; color: var(--ink-2); }
 .swatches { display: flex; flex-wrap: wrap; gap: 6px; }
 .swatch { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px 0 6px; border: 1px solid var(--line); border-radius: 999px; background: #fff; font: 600 12.5px var(--f-body); color: var(--ink-2); cursor: pointer; }
@@ -837,7 +837,7 @@
 .dim-label__value em { font: 700 8.5px/1 var(--f-display); font-style: normal; letter-spacing: .1em; color: var(--ink-3); margin-right: 3px; }
 .dim-label__value--useful { color: var(--red); }
 .dim-label__value--useful em { color: var(--red); }
-/* ---- Cada viga: el rack visto de frente (los parantes a los costados, las vigas entre ellos) ---- */
+/* ---- Cada viga: el rack visto de frente (los columnas a los costados, las vigas entre ellos) ---- */
 .beam-stack__intro { text-align: center; }
 .beam-stack { position: relative; display: flex; flex-direction: column; align-items: stretch; margin: 4px 0 8px; padding: 10px 14px 0; border-left: 7px solid #8d949b; border-right: 7px solid #8d949b; background: linear-gradient(#f7f8f9, #eef0f2); border-radius: 3px 3px 0 0; }
 .beam-stack__item { display: flex; flex-direction: column; }

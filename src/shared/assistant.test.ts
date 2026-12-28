@@ -39,7 +39,7 @@ Zona de racks de 28 por 14 en 10, 2 con filas verticales
 Pasillo de 3 por 25 en 36, 0
 Racks de 7 metros, 4 niveles, vigas de 2,7, profundidad 1100 mm, pallets de 1.000 kg, sin pallets en el piso
 Pasillos de 3, cabecera de 2,5, filas dobles
-Protectores en los extremos, malla de fondo, defensas, carteles de capacidad, piso de malla, vigas azules, parantes grises
+Protectores en los extremos, malla de fondo, defensas, carteles de capacidad, piso de malla, vigas azules, columnas grises
 Llenalo`
   it('lee cada renglón sin mezclar las medidas de las zonas con las del depósito o el rack', () => {
     const o = parseOrder(PROMPT)

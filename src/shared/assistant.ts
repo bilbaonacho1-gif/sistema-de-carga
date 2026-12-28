@@ -230,7 +230,7 @@ export function parseOrder(text: string): Order {
   else if (/tablillas? (?:de )?(?:chapa|selectivo|picking)/.test(t)) acc.decking = 'tablilla'
   const beamColor = color(/vigas? (?:de color |color |en )?(roj\w*|naranj\w*|amarill\w*|azul\w*|gris\w*)/.exec(t)?.[1])
   if (beamColor) acc.beamColor = beamColor
-  const up = /(?:parantes?|columnas?) (?:de color |color |en )?(roj\w*|naranj\w*|amarill\w*|azul\w*|gris\w*|galvaniz\w*)/.exec(t)?.[1]
+  const up = /(?:columnas?|columnas?) (?:de color |color |en )?(roj\w*|naranj\w*|amarill\w*|azul\w*|gris\w*|galvaniz\w*)/.exec(t)?.[1]
   if (up) acc.uprightColor = /galvaniz/.test(up) ? 'galvanizado' : color(up)
   const protColor = color(/protector\w* (?:de color |color |en )?(roj\w*|naranj\w*|amarill\w*|azul\w*|gris\w*)/.exec(t)?.[1])
   if (protColor) acc.protectorColor = protColor
@@ -337,7 +337,7 @@ export function describeOrder(o: Order): string[] {
     if (a.crossBracing) out.push('Cruces de arriostramiento')
     if (a.decking) out.push(`Piso de ${deckName(a.decking)} en los niveles`)
     if (a.beamColor) out.push(`Vigas color ${a.beamColor}`)
-    if (a.uprightColor) out.push(`Parantes color ${a.uprightColor}`)
+    if (a.uprightColor) out.push(`Columnas color ${a.uprightColor}`)
     if (a.protectorColor) out.push(`Protecciones color ${a.protectorColor}`)
   }
   if (o.fill) out.push('Racks acomodados solos')
@@ -453,9 +453,9 @@ export const FAQS: Faq[] = [
   { id: 'usuarios', q: '¿Cómo cambio mi contraseña o doy acceso a alguien?', keys: ['contrasena', 'clave', 'usuario', 'acceso', 'permiso', 'administrador', 'administracion', 'bloquear', 'salir'],
     steps: ['Tu contraseña: tocá tu nombre arriba a la derecha y "Cambiar la contraseña". Ahí también está "Salir".', 'Quien no tiene usuario lo pide en la pantalla de entrada, con "Pedir acceso".', 'Al administrador le aparece el pedido en la solapa "Administración": elige el permiso (Solo ver, Editar o Administrador) y toca "Dar acceso".', 'En esa misma solapa cambia permisos, bloquea, pone otra contraseña o elimina usuarios.'] },
   { id: 'compartir', q: '¿Cómo paso mis piezas a otra computadora?', keys: ['otra computadora', 'otra compu', 'compartir', 'pasar mis piezas', 'pasarle', 'guardar mis piezas', 'archivo de piezas', 'importar', 'llevar'],
-    steps: ['Abrí "Mis piezas".', 'Abajo de la lista tocá "Guardar en un archivo": baja un archivo con todas tus vigas, parantes y objetos.', 'Mandá ese archivo (por mail o WhatsApp).', 'En la otra computadora: "Mis piezas", "Cargar de un archivo", y se suman a las que ya había.'] },
-  { id: 'piezas', q: '¿Cómo creo mis propias piezas (vigas, parantes, objetos)?', keys: ['pieza', 'fierr', 'perfil', 'dibujar', 'forma', 'parante', 'objeto', 'caja', 'dxf', 'autocad', 'doblar', 'chapa'],
-    steps: ['Tocá "Mis piezas" arriba.', '"Nueva viga", "Nuevo parante" o "Nuevo objeto".', 'Poné las medidas o tocá "Dibujar la forma con puntos". Con "Otra forma" una pieza puede tener varias chapas. También se carga un dibujo de AutoCAD (DXF).', 'Para usarla: "Usar en todos los racks" o "Elegir los racks…". Los objetos se ponen con "Poner en el depósito".'] },
+    steps: ['Abrí "Mis piezas".', 'Abajo de la lista tocá "Guardar en un archivo": baja un archivo con todas tus vigas, columnas y objetos.', 'Mandá ese archivo (por mail o WhatsApp).', 'En la otra computadora: "Mis piezas", "Cargar de un archivo", y se suman a las que ya había.'] },
+  { id: 'piezas', q: '¿Cómo creo mis propias piezas (vigas, parantes, objetos)?', keys: ['pieza', 'fierr', 'perfil', 'dibujar', 'forma', 'parante', 'columna', 'objeto', 'caja', 'dxf', 'autocad', 'doblar', 'chapa'],
+    steps: ['Tocá "Mis piezas" arriba.', '"Nueva viga", "Nueva columna" o "Nuevo objeto".', 'Poné las medidas o tocá "Dibujar la forma con puntos". Con "Otra forma" una pieza puede tener varias chapas. También se carga un dibujo de AutoCAD (DXF).', 'Para usarla: "Usar en todos los racks" o "Elegir los racks…". Los objetos se ponen con "Poner en el depósito".'] },
   { id: 'porticos', q: '¿Cómo cambio las riendas, las bases o el alto de una columna?', keys: ['rienda', 'base', 'portico', 'columna', 'arriostr', 'mas alta', 'bastidor'],
     steps: ['Para todos los pórticos: paso 2 (Rack), grupo "Pórticos".', 'Para uno solo: tocá el rack en el plano, "Editar", y en "Piezas de este rack" elegí el pórtico (Pórtico 1, 2…).', 'Ahí cambiás las riendas diagonales y horizontales, el alto de cada columna y si lleva cada base.'] },
   { id: 'medidas', q: '¿Cómo cambio el alto, los niveles o el largo de viga?', keys: ['alto', 'altura', 'nivel', 'largo de viga', 'ancho', 'profundidad', 'medida', 'mas ancho', 'mas alto'],

@@ -20,7 +20,7 @@ import { rackNames } from './PlanNotes'
 import { usePlan } from './planStore'
 
 const L = DESIGN_RULES.limits
-/** Más largo que esto, la columna que hace de arriostre va empalmada (un parante viene de hasta 6 m). */
+/** Más largo que esto, la columna que hace de arriostre va empalmada (una columna viene de hasta 6 m). */
 const ONE_PIECE = 6000
 
 /** ¿Algún otro arriostre usa ese pórtico? (entonces sus columnas se quedan como están) */

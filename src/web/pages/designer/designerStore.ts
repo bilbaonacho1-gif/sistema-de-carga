@@ -51,7 +51,7 @@ interface DesignerState {
   /** La caja elegida (n = su número) o, con n = -1, un pallet entero: el del `slot` de ese plano. */
   pickedBox: { plane: number; n: number; slot?: number } | null
   pickBox(b: { plane: number; n: number; slot?: number } | null): void
-  /** Los pórticos (parantes y riendas) tocados en el 3D del módulo: se editan todos juntos. */
+  /** Los pórticos (columnas y riendas) tocados en el 3D del módulo: se editan todos juntos. */
   pickedFrame: boolean
   pickFrame(v: boolean): void
   /** De qué nivel se está editando la carga en el panel (null = la de todos). */

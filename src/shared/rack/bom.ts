@@ -63,7 +63,7 @@ export function buildMaterials(s: RackStructure): MaterialLine[] {
   }[acc.protectorType]
   add({
     code: prot[0], group: 'Accesorios', qty: counts.protectors, name: prot[1],
-    detail: `${acc.protectors === 'ends' ? 'En los extremos de cada fila' : 'En cada parante del lado del pasillo'} · ${colorName(acc.protectorColor).toLowerCase()}`,
+    detail: `${acc.protectors === 'ends' ? 'En los extremos de cada fila' : 'En cada columna del lado del pasillo'} · ${colorName(acc.protectorColor).toLowerCase()}`,
   })
   // los protectores en V y en U van al piso con 4 brocas de 12 × 70 cada uno
   if (acc.protectorType === 'angulo' || acc.protectorType === 'u')

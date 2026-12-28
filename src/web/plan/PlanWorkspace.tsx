@@ -189,7 +189,7 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
             ? 'Un dedo apunta a dónde mirás · abrí dos dedos para avanzar y cerralos para retroceder · las flechas también te mueven · doble toque va hasta ahí'
             : viewOnly || lock3d
             ? 'Arrastrá para apuntar (también para arriba) · Adelante (o W) va hacia la cruz · la rueda avanza hacia el mouse · doble clic en un rack para ir hasta él'
-            : 'Tocá algo para elegirlo y arrastralo para moverlo · con el rack elegido, otro toque elige una viga o un parante (Supr la saca) · arrastrá el fondo para apuntar · Adelante (o W) va hacia la cruz'}</p>
+            : 'Tocá algo para elegirlo y arrastralo para moverlo · con el rack elegido, otro toque elige una viga o una columna (Supr la saca) · arrastrá el fondo para apuntar · Adelante (o W) va hacia la cruz'}</p>
         )}
       </div>
     </section>
@@ -454,7 +454,7 @@ export function RackEditor({ rackLayer, defaults: all }: { rackLayer: PlanRackLa
           onClick={() => { commit(() => snapRackToWall(base, r.id, layout.wallGap ?? 200, size)); setRejected(null) }}>Pegar a la pared más cercana</button>
         {angle !== 0 && <button type="button" className="vp-btn" onClick={() => { commit(() => setRackAngle(base, r.id, 0)); setRejected(null) }}>Enderezar</button>}
       </div>
-      {/* con las piezas a mano, el alto va con los parantes (abajo) */}
+      {/* con las piezas a mano, el alto va con las columnas (abajo) */}
       <RackOverrides racks={[r]} defaults={defaults} onlyLevels={!!defaults.config} onChange={(patch) => commit(() => mapRacks(base, [r.id], (q) => ({ ...q, ...patch })))} />
       <div className="rack-editor__actions">
         <button type="button" className="vp-btn" disabled={!pair} title={pair ? undefined : noRoom} onClick={() => apply(pair)}>{r.pair ? 'Hacer simple' : 'Hacer doble'}</button>
@@ -491,7 +491,7 @@ function SplitRack({ r, base, size }: { r: RackPlacement; base: Plan; size: Plan
       <NumberStepper label="Después del módulo" value={at} min={1} max={r.modules - 1} step={1} onChange={(v) => { setAt(v); setFailed(false) }}
         hint={`Quedan dos racks: uno de ${at} y otro de ${r.modules - at} ${r.modules - at === 1 ? 'módulo' : 'módulos'}`} />
       <button type="button" className="vp-btn" onClick={split}><Scissors size={14} aria-hidden /> Partir en dos</button>
-      {failed && <p className="rack-editor__issue"><AlertTriangle size={14} aria-hidden /> No entra partido: los dos racks juntos son un poquito más largos (llevan un parante más). Sacale un módulo o corré el rack.</p>}
+      {failed && <p className="rack-editor__issue"><AlertTriangle size={14} aria-hidden /> No entra partido: los dos racks juntos son un poquito más largos (llevan una columna más). Sacale un módulo o corré el rack.</p>}
     </details>
   )
 }
@@ -554,7 +554,7 @@ export function MultiRackEditor({ rackLayer, defaults }: { rackLayer: PlanRackLa
         <button type="button" className="vp-btn" onClick={() => each((p, id) => setRackPair(p, id, true))}>Todos dobles</button>
         <button type="button" className="vp-btn" onClick={() => each((p, id) => rotateRack(p, id))}><RotateCw size={14} aria-hidden /> Girar cada uno</button>
         <button type="button" className="vp-btn" onClick={() => { commit(() => removeRacks(base, ids)); select(null) }}><Trash2 size={14} aria-hidden /> Borrar los {racks.length}</button>
-        <button type="button" className="vp-btn" disabled={!joined} title={joined ? undefined : 'Para unirlos tienen que estar en la misma fila, uno al lado del otro, y tener la misma altura, niveles y parante'}
+        <button type="button" className="vp-btn" disabled={!joined} title={joined ? undefined : 'Para unirlos tienen que estar en la misma fila, uno al lado del otro, y tener la misma altura, niveles y columna'}
           onClick={() => { if (joined) { commit(() => joined.plan); select({ kind: 'rack', id: joined.id }) } }}><Combine size={14} aria-hidden /> Unir en uno</button>
       </div>
       {note && <p className="rack-editor__issue"><AlertTriangle size={14} aria-hidden /> {note}</p>}
@@ -601,7 +601,7 @@ function RackItem({ r, name, rackLayer, defaults, ids }: { r: RackPlacement; nam
             <button type="button" className="vp-btn" onClick={() => { const rest = ids.filter((x) => x !== r.id); select(rest.length === 1 ? { kind: 'rack', id: rest[0] } : { kind: 'racks', ids: rest }); setFocusRack(null) }}>Sacar de la selección</button>
             <button type="button" className="vp-btn" onClick={() => { const rest = ids.filter((x) => x !== r.id); commit(() => removeRacks(base, [r.id])); select(rest.length === 1 ? { kind: 'rack', id: rest[0] } : rest.length ? { kind: 'racks', ids: rest } : null); setFocusRack(null) }}><Trash2 size={14} aria-hidden /> Borrar este</button>
           </div>
-          {/* las piezas de este rack (vigas y parantes), igual que con un rack solo */}
+          {/* las piezas de este rack (vigas y columnas), igual que con un rack solo */}
           {defaults.config && <RackParts r={r} rackLayer={rackLayer} config={forModule(defaults, r.type).config!} project={defaults.config} />}
         </div>
       )}

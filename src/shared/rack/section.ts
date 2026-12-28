@@ -1,10 +1,10 @@
 /**
  * FORMA DE UNA PIEZA: el corte (la sección) dibujado con puntos, en milímetros. La pieza es esa
- * forma estirada a lo largo: una viga a lo largo del módulo, un parante a lo alto del rack.
+ * forma estirada a lo largo: una viga a lo largo del módulo, una columna a lo alto del rack.
  *
  * Coordenadas del corte: x hacia la derecha, y hacia abajo (como en pantalla).
  *  - viga: x = ancho (fondo del rack), y = alto (arriba es y chico).
- *  - parante, visto desde arriba: x = frente, y = fondo (y = 0 es la cara del pasillo).
+ *  - columna, visto desde arriba: x = frente, y = fondo (y = 0 es la cara del pasillo).
  *
  * Dos maneras de leer los puntos: "de chapa" (los puntos son la línea de la chapa doblada, con su
  * espesor; puede ser abierta como una C o cerrada como una caja) o "maciza" (los puntos son el

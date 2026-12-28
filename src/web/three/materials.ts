@@ -30,7 +30,7 @@ export const MATERIALS = {
   plate: new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.6 }),
 }
 
-/* ---------- Colores de pintura (vigas, parantes y protecciones) ---------- */
+/* ---------- Colores de pintura (vigas, columnas y protecciones) ---------- */
 
 const paintCache = new Map<string, THREE.Material>()
 /** Tono de un color de pintura (o del galvanizado). */
@@ -43,11 +43,11 @@ export function paintMaterial(id: string): THREE.Material {
   if (!mat) { mat = new THREE.MeshStandardMaterial({ color: paintHex(id), metalness: 0.15, roughness: 0.42 }); paintCache.set(id, mat) }
   return mat
 }
-/** Diagonales y travesaños del bastidor: galvanizados, o del color del parante si va pintado. */
+/** Diagonales y travesaños del bastidor: galvanizados, o del color de la columna si va pintado. */
 export const braceMaterial = (uprightColor: string): THREE.Material => (uprightColor === 'galvanizado' ? MATERIALS.brace : paintMaterial(uprightColor))
 const perforatedCache = new Map<THREE.Material, THREE.Material>()
 /**
- * El mismo material con los agujeros recortados por una imagen (para las chapas del parante liviano):
+ * El mismo material con los agujeros recortados por una imagen (para las chapas de la columna liviano):
  * se ve de los dos lados y los agujeros dejan pasar la vista y la sombra.
  */
 export function perforatedMaterial(base: THREE.Material, holes: THREE.Texture): THREE.Material {

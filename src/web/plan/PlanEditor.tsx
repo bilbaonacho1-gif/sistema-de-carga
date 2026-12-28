@@ -772,7 +772,7 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
       setRackDraft(null)
     }
     if (d?.type === 'rack' && d.started && layerRef.current) {
-      // soltado a continuación de otro rack de la misma fila: se unen y comparten el parante
+      // soltado a continuación de otro rack de la misma fila: se unen y comparten la columna
       const joined = attachRack(usePlan.getState().plan, d.id, layerRef.current.size, 350)
       if (joined) { live(() => joined.plan); select({ kind: 'rack', id: joined.id }) }
     }

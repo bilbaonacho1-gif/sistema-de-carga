@@ -33,7 +33,7 @@ import { loadAt, palletKg, palletNote, stackBoxes, WHOLE_LOAD } from '../../shar
 
 interface PrevCounts { rows: number; modules: number; levels: number }
 
-/** Pieza elegible del rack: los largueros de un nivel o los parantes. */
+/** Pieza elegible del rack: los largueros de un nivel o las columnas. */
 export type PickedPart = { kind: 'beam'; module: number; plane: number } | { kind: 'upright'; frame: number }
 /**
  * Si está, las piezas del rack se tocan para editarlas (en el plano del depósito, con un rack visto
@@ -147,7 +147,7 @@ function Frame({ frame, row, structure, isNew, delay }: {
   const { config, upright, accessories: acc } = structure
   const D = m(config.depth)
   const H = m(frame.height)
-  // con muchos racks juntos, el parante va liviano: los agujeros son una imagen, no miles de caras
+  // con muchos racks juntos, la columna va liviano: los agujeros son una imagen, no miles de caras
   const light = useContext(LightModel) && !upright.shape
   // cada columna con su alto (una puede ser más alta que la otra)
   // en el módulo, la columna y la base modeladas con detalle (cuando terminan de bajar)
@@ -186,9 +186,9 @@ function Frame({ frame, row, structure, isNew, delay }: {
   const guard = acc.guardrails && isEnd && row.facing === 1
   const guardDepth = D + (pairedBehind ? D + gap : 0)
   const gOff = m(upright.faceWidth / 2 + VISUAL.arch.tube / 2 + VISUAL.arch.gap) * (frame.index === 0 ? -1 : 1)
-  // en el plano del depósito, con el rack visto solo, los parantes se tocan para editarlos
+  // en el plano del depósito, con el rack visto solo, las columnas se tocan para editarlos
   const pc = useContext(RackPickContext)
-  // en el módulo (sin plano): tocar un parante o sus riendas elige la estructura, para editarla a la derecha
+  // en el módulo (sin plano): tocar una columna o sus riendas elige la estructura, para editarla a la derecha
   const designerFrame = useDesigner((s) => s.pickedFrame)
   const light0 = useContext(LightModel), still0 = useContext(StillModel)
   const inDesigner = !pc && !light0 && !still0
@@ -626,7 +626,7 @@ function BeamLevel({ structure, mod, plane }: { structure: RackStructure; mod: M
   const right = connectorGeometry(1, upright, beam, paintHex(acc.beamColor), claw)
   // la viga tocada se marca en amarillo (o en celeste si las vigas ya son amarillas)
   const beamMat = picked ? (acc.beamColor === 'amarillo' ? PICK_BLUE : MATERIALS.yellow) : paintMaterial(acc.beamColor)
-  // la viga va metida en el fondo de la columna, con la cara del pasillo al ras del frente del parante
+  // la viga va metida en el fondo de la columna, con la cara del pasillo al ras del frente de la columna
   // (detrás de la chapa de la garra, de 3): plano «Vigas sigma y garras», corte A-A
   const zFront = -bd / 2 - 0.003
   const zBack = -D + bd / 2 + 0.003
@@ -647,7 +647,7 @@ function BeamLevel({ structure, mod, plane }: { structure: RackStructure; mod: M
         <Html center position={[W / 2, 0.02, 0.05]} zIndexRange={[20, 10]} style={{ pointerEvents: 'none' }}>
           <div className="beam-tip">
             <strong>{metros(live)}<small>del piso</small></strong>
-            <span>↑ libre {metros(tip.above)}{tip.top ? ' (hasta arriba del parante)' : ''}</span>
+            <span>↑ libre {metros(tip.above)}{tip.top ? ' (hasta arriba de la columna)' : ''}</span>
             <span>↓ libre {metros(tip.below)}{tip.floor ? ' (hasta el piso)' : ''}</span>
           </div>
         </Html>
@@ -674,7 +674,7 @@ function SlatAngles({ W, D, color, deck }: { W: number; D: number; beam: BeamPro
   // (el ala parada va 2 mm más alta que la tablilla, así se la ve y no se confunden los bordes)
   const a = 0.028, up = deck === 'wood' ? 0.015 : m(deckThickness(deck) + 2), e = 0.002, L = W - 0.02
   const mat = paintMaterial(color)
-  // borde de afuera de cada viga (al ras del frente del parante, detrás de la chapa de la garra)
+  // borde de afuera de cada viga (al ras del frente de la columna, detrás de la chapa de la garra)
   const zOut = [-0.003, -D + 0.003]
   return <>{zOut.map((z, i) => {
     const s = i === 0 ? -1 : 1   // hacia adentro del rack

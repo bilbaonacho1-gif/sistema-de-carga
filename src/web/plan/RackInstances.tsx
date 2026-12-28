@@ -6,9 +6,9 @@
  *
  * El detalle baja solo según el tamaño, para que la vista siga fluida (el plano y la lista de
  * materiales siguen completos):
- *  - completo: parantes, diagonales, vigas, pallets y carga;
+ *  - completo: columnas, diagonales, vigas, pallets y carga;
  *  - medio: sin diagonales y cada pallet con su carga como una sola caja;
- *  - mínimo: sólo la estructura (parantes y vigas).
+ *  - mínimo: sólo la estructura (columnas y vigas).
  */
 import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'

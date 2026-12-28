@@ -232,7 +232,7 @@ describe('módulo inicial y módulos de continuación', () => {
   it('no suma un módulo si se sale del depósito', () => {
     expect(extendRack(plan([{ ...one, x: 57_000 }]), 'a', 'end', size)).toBeNull()
   })
-  it('un módulo pegado a continuación de otro se une y comparte el parante', () => {
+  it('un módulo pegado a continuación de otro se une y comparte la columna', () => {
     const first = fitPlacement(one, size)
     // lo dejo un poco corrido y desalineado, como al soltarlo con el mouse
     const loose: RackPlacement = { ...one, id: 'b', x: first.x + first.length + 250, y: 5120 }
@@ -241,7 +241,7 @@ describe('módulo inicial y módulos de continuación', () => {
     const r = out.plan.racks![0]
     expect(r.modules).toBe(2)
     expect([r.x, r.y]).toEqual([10_000, 5000])                 // el primero no se movió
-    expect(r.length).toBe(2 * 2700 + 3 * 100)                  // tres parantes, no cuatro
+    expect(r.length).toBe(2 * 2700 + 3 * 100)                  // tres columnas, no cuatro
     expect(out.id).toBe('a')
   })
   it('también se une si se pega antes, sin mover al que ya estaba', () => {

@@ -163,7 +163,7 @@ describe('una pieza sola de un rack', () => {
     expect(s.rows[0].modules.find((x) => x.key === 2)!.width).toBe(1800)
     expect(s.rows[0].modules.find((x) => x.key === 1)!.width).toBe(DEFAULT_CONFIGURATION.width)
   })
-  it('un parante solo cambia de alto, pero nunca queda más bajo que sus vigas', async () => {
+  it('una columna solo cambia de alto, pero nunca queda más bajo que sus vigas', async () => {
     const { placementStructure } = await import('./depot')
     const { DEFAULT_CONFIGURATION } = await import('../rack/technicalSpecs')
     const tall = placementStructure(DEFAULT_CONFIGURATION, rack({ modules: 3, frameHeights: { 1: 8000 } }))

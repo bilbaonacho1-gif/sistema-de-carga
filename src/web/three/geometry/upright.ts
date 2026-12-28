@@ -1,5 +1,5 @@
 /**
- * COLUMNA (parante) de Sistemas de Carga, según los planos «PATAS 90 - 110 - 130»: columnas T-90,
+ * COLUMNA (columna) de Sistemas de Carga, según los planos «PATAS 90 - 110 - 130»: columnas T-90,
  * T-110 y T-130 de 64 mm de fondo. El corte es una C abierta hacia atrás:
  *  - cara frontal (la del pasillo) con un pliegue central de 10 mm hacia adentro y, a cada lado,
  *    una columna de ranuras troqueladas («matrizado»: 12 mm de ancho con un abultamiento de 16 mm,
@@ -8,7 +8,7 @@
  *    del frente, que es donde se abulonan las riendas (el tramo del frente del costado va liso);
  *  - atrás, una pestaña doblada hacia adentro en cada lado.
  * Ejes locales (metros): cara frontal en z = 0 mirando a +Z, el perfil se mete hacia -Z, x = 0 en el
- * eje del parante, y = 0 en el piso.
+ * eje de la columna, y = 0 en el piso.
  */
 import * as THREE from 'three'
 import { BRACE } from '../../../shared/rack/bracingPlan'

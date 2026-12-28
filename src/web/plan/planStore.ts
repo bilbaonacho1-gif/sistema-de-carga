@@ -6,7 +6,7 @@ import { DEFAULT_LAYOUT, type LayoutOptions } from '../../shared/plan/layout'
 import type { ObjectShape, Plan, PlanPoint, PlanSelection, SymbolKind, RackPlacement } from '../../shared/plan/types'
 import type { BracePoint } from '../../shared/plan/braces'
 
-/** Una pieza de un rack: los largueros de un nivel (plane = número de viga, de abajo hacia arriba) o los parantes. */
+/** Una pieza de un rack: los largueros de un nivel (plane = número de viga, de abajo hacia arriba) o las columnas. */
 /** Persona parada en el depósito: posición en el plano (mm), hacia dónde mira y cuánto levanta la vista. */
 export interface Walk { x: number; y: number; yaw: number; pitch: number }
 
@@ -180,7 +180,7 @@ interface PlanState {
   /** Sección a la vista: el depósito (plano y racks) o el taller de piezas propias. */
   section: Section
   setSection(s: Section): void
-  /** Pieza de metal tocada en el 3D (de un rack visto solo): una viga (plano de carga) o los parantes. */
+  /** Pieza de metal tocada en el 3D (de un rack visto solo): una viga (plano de carga) o las columnas. */
   piece: RackPiece | null
   setPiece(p: RackPiece | null): void
   /** Símbolo que pone la herramienta Símbolos. */
@@ -258,7 +258,7 @@ export const usePlan = create<PlanState>()(
         return next ? { plan: next, future: s.future.slice(1), past: [...s.past, s.plan], selection: null } : s
       }),
       setTool: (tool) => set((s) => (s.viewOnly ? s : { tool, draft: [], selection: null, areaType: null, bracePick: null, braceNote: null })),
-      // la pieza elegida (una viga, un parante) sólo queda si sigue elegido su rack
+      // la pieza elegida (una viga, una columna) sólo queda si sigue elegido su rack
       select: (selection) => set((s) => (s.viewOnly ? s : { selection, piece: s.piece && selection?.kind === 'rack' && selection.id === s.piece.rack ? s.piece : null })),
       setDraft: (draft) => set({ draft }),
       setSnap: (snap) => set({ snap }),

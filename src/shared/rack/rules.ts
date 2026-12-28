@@ -33,7 +33,7 @@ export interface StructuralRules {
   spacersPerPair(framesPerRow: number, frameHeight: number, acc: { connectors?: AccessoryConfig['connectors'] }): number
   /** Elige la viga más liviana que soporta la carga del plano. */
   selectBeam(beams: BeamProfile[], span: number, levelLoad: number): { beam: BeamProfile; capacity: number; ok: boolean }
-  /** Elige el parante más liviano que soporta la carga del bastidor. */
+  /** Elige la columna más liviano que soporta la carga del bastidor. */
   selectUpright(uprights: UprightProfile[], frameLoad: number): { upright: UprightProfile; ok: boolean }
 }
 

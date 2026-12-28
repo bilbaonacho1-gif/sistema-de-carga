@@ -1,6 +1,6 @@
 /**
  * CATÁLOGO DE PIEZAS: los perfiles de fábrica (technicalSpecs) más los que crea el usuario
- * ("mis piezas": sus propios tipos de viga y de parante, con nombre, medidas y cuánto aguantan).
+ * ("mis piezas": sus propios tipos de viga y de columna, con nombre, medidas y cuánto aguantan).
  * Las piezas propias viajan dentro de la configuración del rack (config.customProfiles).
  */
 import { BEAM_PROFILES, UPRIGHT_PROFILES } from './technicalSpecs'
@@ -26,7 +26,9 @@ export const PIECE_LIMITS = {
 const P = PIECE_LIMITS
 
 export const beamName = (b: { height: number; depth: number }) => `Viga ${b.height} × ${b.depth}`
-export const uprightName = (u: { faceWidth: number; depth: number }) => `Parante ${u.faceWidth} × ${u.depth}`
+export const uprightName = (u: { faceWidth: number; depth: number }) => `Columna ${u.faceWidth} × ${u.depth}`
+/** Si el nombre es el automático (el de ahora o el viejo "Parante …"): entonces sigue a las medidas. */
+export const isAutoUprightName = (u: { name: string; faceWidth: number; depth: number }) => u.name === uprightName(u) || u.name === `Parante ${u.faceWidth} × ${u.depth}`
 
 /** Deja las piezas propias con medidas válidas (y sin repetir ids ni pisar los de fábrica). */
 export function sanitizeProfiles(c: Partial<CustomProfiles> | undefined): CustomProfiles {

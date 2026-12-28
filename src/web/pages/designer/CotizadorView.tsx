@@ -226,7 +226,7 @@ export function Viewport({ s }: { s: RackStructure }) {
           <button type="button" className="photo-bar__exit" onClick={() => setPhoto(false)} title="Volver a la interfaz (también con Esc)">Salir</button>
         </div>
       )}
-      {!isMobile && <p className="vp-hint">Tocá una viga, un pallet o un parante para editarlo · arrastrá una viga para subirla o bajarla · arrastrá el fondo para apuntar · Adelante (o W) va hacia la cruz · la rueda avanza hacia el mouse · doble clic en una pieza para ir hasta ella</p>}
+      {!isMobile && <p className="vp-hint">Tocá una viga, un pallet o una columna para editarlo · arrastrá una viga para subirla o bajarla · arrastrá el fondo para apuntar · Adelante (o W) va hacia la cruz · la rueda avanza hacia el mouse · doble clic en una pieza para ir hasta ella</p>}
     </section>
   )
 }
