@@ -29,10 +29,13 @@ import { BakedRacks } from './BakedRacks'
 import { aisleGaps } from './PlanNotes'
 import { Door3D, Puerta3D } from './Door3D'
 import { doorEdge, doorKind, doorSpan, doorWall } from '../../shared/plan/doors'
-import { braceLines, loadTopOf } from '../../shared/plan/braces'
+import { braceLines, bracePoints, frameTop, loadTopOf, type BracePoint } from '../../shared/plan/braces'
+import { MATERIALS, paintMaterial } from '../three/materials'
+import { uprightGeometry } from '../three/geometry/upright'
+import { basePlateGeometry } from '../three/geometry/parts'
 import { backAt, backDir, spacersOn } from '../../shared/plan/wallTies'
 import { wallTieSpec } from '../../shared/rack/connectors'
-import { braceClick } from './braceTool'
+import { bracePlanClick, bracePointClick } from './braceTool'
 import { RackInstances, type InstanceStats } from './RackInstances'
 import { EYE_HEIGHT, Forklift, Person } from './Figures'
 import { usePlan, type DimKind } from './planStore'
@@ -501,9 +504,10 @@ function useDrag() {
       const s = usePlan.getState()
       // caminando a pie, o mirando solamente (link del cliente), no se agarra ni se mueve nada
       if (s.walk || s.viewOnly) return
-      // herramienta Arriostre: tocar un rack pone (o saca) un arriostre hasta el de enfrente
+      // herramienta Arriostre: tocar un rack elige la columna más cercana al toque; un arriostre que ya está se elige para editarlo
       if (s.tool === 'brace') {
-        if (select?.kind === 'rack' && sceneSize) { e.stopPropagation(); braceClick({ x: e.point.x * 1000, y: e.point.z * 1000 }, { racks: sceneRacks, size: sceneSize, tops: sceneTops }) }
+        if (select?.kind === 'brace') { e.stopPropagation(); s.select(select); return }
+        if (select?.kind === 'rack' && sceneSize) { e.stopPropagation(); bracePlanClick({ x: e.point.x * 1000, y: e.point.z * 1000 }, { racks: sceneRacks, size: sceneSize, tops: sceneTops }, 700) }
         return
       }
       // poniendo algo con un clic (pegar, un objeto, una figura): el clic es para el piso, no para agarrar lo que hay
@@ -859,6 +863,11 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
             s.commit((pl) => ({ ...pl, symbols: [...(pl.symbols ?? []), { id: newId('s'), ...at, kind: s.symbolKind }] }))
             s.setTool('select')
           }
+          // herramienta Arriostre: el piso cerca de una columna la elige; lejos de todo, con una punta elegida, busca la pared de enfrente
+          else if (s.tool === 'brace') {
+            e.stopPropagation()
+            if (size) bracePlanClick(at, { racks: sceneRacks, size, tops: sceneTops }, 700)
+          }
           // un clic en el piso vacío suelta lo elegido (con Ctrl o Shift no: se está sumando a la selección)
           // (sólo si lo primero que toca el clic es el piso: si hay un rack, una pared o algo delante, ese clic es suyo)
           else if (!e.ctrlKey && !e.shiftKey && !e.metaKey && (s.selection || s.piece) && !(e.intersections[0] && e.intersections[0].distance < e.distance - 0.05)) { s.select(null); s.setPiece(null) }
@@ -891,6 +900,8 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
             // si hay algo delante (un rack), el clic es de eso y no de la pared de atrás
             if (e.intersections[0] && e.intersections[0].distance < e.distance - 0.05) return
             e.stopPropagation()
+            // herramienta Arriostre: tocar la pared de enfrente lleva el arriostre hasta ella
+            if (s.tool === 'brace') { if (size) bracePlanClick({ x: Math.round(e.point.x * 1000), y: Math.round(e.point.z * 1000) }, { racks: sceneRacks, size, tops: sceneTops }, 700); return }
             s.select({ kind: 'edge', index: i })
           }} />
       ))}
@@ -1047,6 +1058,7 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
           {pickRack && <PickableRack key={pickRack.placement.id} rack={pickRack} showLoads={showLoads} all={racks} />}
         </>)}
       {!hidden.racks && shown === racks && size && <Braces plan={plan} racks={racks} size={size} />}
+      {!hidden.racks && shown === racks && size && <BracePoints plan={plan} racks={racks} size={size} tops={tops} />}
       {!hidden.racks && shown === racks && <WallTieStubs plan={plan} racks={racks} />}
       {/* viendo un rack solo no hay caja para agarrarlo: se tocan sus piezas (vigas y parantes) */}
       {!simple && !hidden.racks && shown === racks && shown.map(({ placement: p, structure }) => {
@@ -1064,39 +1076,91 @@ function Scene({ plan, racks = [], showLoads = true, issues = {}, size, span, on
   )
 }
 
-// el arriostre superior es un perfil galvanizado (un C de 100 × 50, de 3 a 6 m), no el conector rojo
-const BRACE_MAT = new THREE.MeshStandardMaterial({ color: '#c3c8cd', metalness: 0.75, roughness: 0.38 })
-const BRACE_SEL = new THREE.MeshStandardMaterial({ color: '#f2c200', metalness: 0.2, roughness: 0.5, emissive: '#f2c200', emissiveIntensity: 0.25 })
 const BRACE_HIT = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
-/** Arriostres sobre el pasillo: un perfil arriba de todo, de la columna de un rack a la del de enfrente. Se tocan para elegirlos. */
+const POINT_MAT = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.4, emissive: '#2f6fb8', emissiveIntensity: 0.35 })
+const PICK_MAT = new THREE.MeshStandardMaterial({ color: '#2f6fb8', roughness: 0.4, emissive: '#2f6fb8', emissiveIntensity: 0.6 })
+const UP = new THREE.Vector3(0, 1, 0)
+/**
+ * Arriostres superiores: literalmente una columna de rack (el parante del rack del que sale, con sus
+ * agujeros) acostada arriba de todo, de la columna de un pórtico a la del de enfrente (o a la columna del
+ * edificio, o a la pared), tomada en cada punta con una base roja como la del piso. Se tocan para elegirlos.
+ */
 function Braces({ plan, racks, size }: { plan: Plan; racks: PlacedRack[]; size: RackModuleSize }) {
   const lines = useMemo(() => braceLines(plan, racks, size), [plan, racks, size])
   const selection = usePlan((s) => s.selection)
   const drag = useDrag()
   return <>{lines.map((l) => {
-    const a = new THREE.Vector3(m(l.a.x), m(l.height) - 0.05, m(l.a.y)), b = new THREE.Vector3(m(l.b.x), m(l.height) - 0.05, m(l.b.y))
-    const mid = a.clone().add(b).multiplyScalar(0.5)
-    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), b.clone().sub(a).normalize())
+    // el eje del arriostre va 12 cm por debajo de la punta de la columna: la base (vertical, contra la cara de la columna) la toma en su tramo de arriba
+    const a = new THREE.Vector3(m(l.a.x), m(l.height) - 0.12, m(l.a.y)), b = new THREE.Vector3(m(l.b.x), m(l.height) - 0.12, m(l.b.y))
+    const L = a.distanceTo(b)
+    if (L < 0.05) return null
+    const q = new THREE.Quaternion().setFromUnitVectors(UP, b.clone().sub(a).normalize())
+    const profile = l.rack.structure.upright
+    const geo = uprightGeometry(profile, Math.max(100, Math.round(l.length / 10) * 10))
+    const plate = basePlateGeometry(profile)
     const sel = isPicked(selection, 'brace', l.brace.id)
+    const mat = sel ? MATERIALS.yellow : paintMaterial(l.rack.structure.accessories.uprightColor)
     return (
-      <group key={l.brace.id} position={mid} quaternion={q}>
-        {/* perfil C: alma vertical y dos alas, abierto hacia un costado */}
-        <mesh material={sel ? BRACE_SEL : BRACE_MAT} castShadow raycast={() => null} position={[0, 0, -0.023]}>
-          <boxGeometry args={[a.distanceTo(b) + 0.1, 0.1, 0.004]} />
-        </mesh>
-        <mesh material={sel ? BRACE_SEL : BRACE_MAT} castShadow raycast={() => null} position={[0, 0.048, 0]}>
-          <boxGeometry args={[a.distanceTo(b) + 0.1, 0.004, 0.05]} />
-        </mesh>
-        <mesh material={sel ? BRACE_SEL : BRACE_MAT} castShadow raycast={() => null} position={[0, -0.048, 0]}>
-          <boxGeometry args={[a.distanceTo(b) + 0.1, 0.004, 0.05]} />
-        </mesh>
+      <group key={l.brace.id} position={a} quaternion={q}>
+        {/* la columna acostada con la cara de las ranuras hacia arriba, y una base en cada punta */}
+        <group rotation-y={-Math.PI / 2}>
+          <mesh geometry={geo} material={mat} castShadow raycast={() => null} />
+          <mesh geometry={plate} material={sel ? MATERIALS.yellow : MATERIALS.painted} castShadow raycast={() => null} />
+          <group position={[0, L, 0]} rotation-z={Math.PI}><mesh geometry={plate} material={sel ? MATERIALS.yellow : MATERIALS.painted} castShadow raycast={() => null} /></group>
+        </group>
         {/* más gruesa e invisible: para tocarlo fácil */}
-        <mesh material={BRACE_HIT} {...drag({ kind: 'brace', id: l.brace.id })}>
-          <boxGeometry args={[a.distanceTo(b), 0.4, 0.4]} />
+        <mesh material={BRACE_HIT} position={[0, L / 2, 0]} {...drag({ kind: 'brace', id: l.brace.id })}>
+          <boxGeometry args={[0.4, L, 0.4]} />
         </mesh>
       </group>
     )
   })}</>
+}
+
+/** Herramienta Arriostre: los puntos donde puede apoyar (arriba de cada columna de cada pórtico, y de las columnas del edificio). Se tocan para elegir de cuál a cuál va. */
+function BracePoints({ plan, racks, size, tops }: { plan: Plan; racks: PlacedRack[]; size: RackModuleSize; tops: Record<string, number> }) {
+  const tool = usePlan((s) => s.tool)
+  const pick = usePlan((s) => s.bracePick)
+  const on = tool === 'brace'
+  const points = useMemo(() => (on ? bracePoints(plan, racks.map((r) => r.placement), size) : []), [on, plan, racks, size])
+  const ys = useMemo(() => {
+    const byId = new Map(racks.map((r) => [r.placement.id, r]))
+    const maxTop = Math.max(2000, ...racks.map((r) => Math.max(...r.structure.frames.flatMap((f) => f.columns))))
+    return points.map((p) => (p.kind === 'rack' ? frameTop(byId.get(p.rack)!, p.frame) : maxTop))
+  }, [points, racks])
+  const ref = useRef<THREE.InstancedMesh>(null)
+  const r = Math.max(0.09, Math.min(0.16, 0.012 * Math.sqrt(size.width / 100)))
+  useEffect(() => {
+    const im = ref.current
+    if (!im) return
+    const mtx = new THREE.Matrix4()
+    points.forEach((p, i) => { mtx.makeTranslation(m(p.x), m(ys[i]) + r, m(p.y)); im.setMatrixAt(i, mtx) })
+    im.count = points.length
+    im.instanceMatrix.needsUpdate = true
+    invalidate()
+  }, [points, ys, r])
+  if (!on || !points.length) return null
+  const layer = { racks: racks.map((x) => x.placement), size, tops }
+  const onDown = (e: ThreeEvent<PointerEvent>) => {
+    if (e.button !== 0 || e.instanceId === undefined) return
+    const p: BracePoint | undefined = points[e.instanceId]
+    if (!p) return
+    e.stopPropagation()
+    bracePointClick(p, layer)
+  }
+  const pickY = pick ? (points.findIndex((p) => (p.kind === 'rack' && pick.kind === 'rack' ? p.rack === pick.rack && p.frame === pick.frame && p.col === pick.col : p.kind === 'column' && pick.kind === 'column' && p.column === pick.column))) : -1
+  return (
+    <>
+      <instancedMesh key={points.length} ref={ref} args={[undefined, undefined, points.length]} material={POINT_MAT} onPointerDown={onDown} frustumCulled={false}>
+        <sphereGeometry args={[r, 12, 10]} />
+      </instancedMesh>
+      {pick && pickY >= 0 && (
+        <mesh position={[m(pick.x), m(ys[pickY]) + r, m(pick.y)]} material={PICK_MAT} raycast={() => null}>
+          <sphereGeometry args={[r * 1.8, 16, 12]} />
+        </mesh>
+      )}
+    </>
+  )
 }
 
 /** Cajas invisibles de todos los racks en una sola malla: el toque dice qué rack es (instanceId). */

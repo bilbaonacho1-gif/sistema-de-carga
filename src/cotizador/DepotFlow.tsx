@@ -36,6 +36,8 @@ import { CalcoPanel, ChecksPanel, ExportPanel, LayersPanel } from '../web/plan/P
 import { planChecks } from '../shared/plan/checks'
 import { FLOW, usePlan, type FlowStep } from '../web/plan/planStore'
 import { MultiRackEditor, PlanStage, RackEditor } from '../web/plan/PlanWorkspace'
+import { BraceStep } from '../web/plan/BraceStep'
+import type { PlanRackLayer } from '../web/plan/PlanEditor'
 import { StartProjectContext } from '../web/plan/startContext'
 import { useToast } from '../web/components/overlays'
 import { canEdit, clientLink, clientLinkCode, CloudError, deleteModule, listModules, saveModule, useAuth, type SavedModuleInfo } from './cloud'
@@ -53,6 +55,7 @@ const META: Record<FlowStep, { title: string; short: string; help: string }> = {
   deposito: { title: 'Tu depósito', short: 'Depósito', help: 'Dibujá el lugar: contorno, columnas, portones y las zonas donde no van racks. Si ya sabés dónde van los racks y los pasillos, marcalos con "Zona de racks" y "Pasillo". Todo lo demás se calcula a partir de este plano.' },
   rack: { title: 'Los módulos', short: 'Módulos', help: 'Acá creás los módulos del proyecto (A, B, C…), cada uno con sus medidas, sus vigas, sus pórticos, sus perfiles, su pallet y su carga (cada nivel puede llevar la suya). Quedan guardados en el proyecto. Después, en Distribución, elegís cuál va en cada lugar y los copiás.' },
   distribucion: { title: 'Cuántos racks entran', short: 'Distribución', help: 'Primero marcá la zona de racks: los racks sólo se ubican adentro de una. Después armalos desde un módulo inicial (lo ponés, le sumás módulos, lo copiás y pegás) o dejá que el sistema llene la zona solo.' },
+  arriostres: { title: 'Arriostres superiores', short: 'Arriostres', help: 'Los arriostres van arriba de todo: una columna de rack acostada, de la columna de un pórtico a la del rack de enfrente (o a una columna del edificio, o a la pared). El programa marca los puntos donde pueden apoyar: tocá uno y después el otro. También se reparten solos, uno cada tantos pórticos, y cada uno se edita desde la lista.' },
   resumen: { title: 'Resumen y materiales', short: 'Resumen', help: 'El depósito completo: racks, posiciones y todas las piezas. Acá se baja la lista de materiales; el plano sale del panel "Exportar".' },
 }
 
@@ -77,7 +80,10 @@ export function DepotFlow() {
   const { flowStep } = usePlan()
   // al cambiar de paso se vuelven a ver todos los racks
   useEffect(() => {
-    usePlan.getState().setIsolate(null)
+    const st = usePlan.getState()
+    st.setIsolate(null)
+    // en el paso Arriostres la herramienta ya está prendida; al salir, se apaga
+    if (flowStep === 'arriostres') st.setTool('brace'); else if (st.tool === 'brace') st.setTool('select')
     // cada paso arranca con sus paneles desde arriba
     for (const col of document.querySelectorAll('.dock-col__scroll')) col.scrollTo({ top: 0 })
   }, [flowStep])
@@ -180,7 +186,7 @@ export function DepotFlow() {
         <AccessoriesStep s={depot.sample} counts={depot.counts} multiRow={depot.layout.rows > 1} closed />
       </>}
       {m.id === 'paso' && <>
-        <StepBody step={flowStep} depot={depot} preview={preview} />
+        <StepBody step={flowStep} depot={depot} preview={preview} rackLayer={rackLayer} />
         {rackView && <Warnings warnings={preview.warnings.filter((w) => w.code !== 'free-positions')} />}
         {flowStep === 'resumen' && <>
           <p className="disclaimer">Simulación de referencia: no reemplaza el cálculo estructural. Toda configuración la valida el departamento técnico.</p>
@@ -246,6 +252,10 @@ const MODULES: Record<FlowStep, { id: string; title: string; collapsed?: boolean
     { id: 'herramientas', title: 'Herramientas', collapsed: true }, { id: 'capas', title: 'Capas', collapsed: true },
     { id: 'revision', title: 'Revisión del plano', collapsed: true }, { id: 'exportar', title: 'Exportar', collapsed: true },
   ],
+  arriostres: [
+    { id: 'paso', title: 'Arriostres' }, { id: 'capas', title: 'Capas', collapsed: true },
+    { id: 'revision', title: 'Revisión del plano', collapsed: true }, { id: 'exportar', title: 'Exportar', collapsed: true },
+  ],
   resumen: [{ id: 'paso', title: 'Resumen y materiales' }, { id: 'revision', title: 'Revisión del plano', collapsed: true }, { id: 'exportar', title: 'Exportar', collapsed: true }],
 }
 
@@ -292,11 +302,12 @@ function Steps() {
   )
 }
 
-function StepBody({ step, depot, preview }: { step: FlowStep; depot: Depot; preview: RackStructure }) {
+function StepBody({ step, depot, preview, rackLayer }: { step: FlowStep; depot: Depot; preview: RackStructure; rackLayer?: PlanRackLayer }) {
   switch (step) {
     case 'deposito': return null
     case 'rack': return <RackStep s={preview} />
     case 'distribucion': return <LayoutStep depot={depot} />
+    case 'arriostres': return <BraceStep rackLayer={rackLayer} racks={depot.racks} />
     case 'resumen': return <SummaryStep depot={depot} />
   }
 }

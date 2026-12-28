@@ -300,12 +300,16 @@ export interface Plan {
   braces?: PlanBrace[]
 }
 
-/** Una punta de arriostre en un rack: el rack y el número de pórtico (de 0). */
-export interface BraceRackEnd { rack: string; frame: number }
+/**
+ * Una punta de arriostre en un rack: el rack, el número de pórtico (de 0) y cuál de las dos columnas del
+ * pórtico (0 la del borde de arriba/izquierda del rack en el plano, 1 la del borde de abajo/derecha). Sin
+ * `col` (arriostres viejos), la columna del lado del pasillo: la que mira a la otra punta.
+ */
+export interface BraceRackEnd { rack: string; frame: number; col?: 0 | 1 }
 /** Una punta de arriostre en la pared: de qué lado del rack `a` está la pared (+1 hacia abajo/derecha del plano, −1 hacia arriba/izquierda). */
 export interface BraceWallEnd { wall: -1 | 1 }
-/** Una punta de arriostre en una columna del edificio: cuál, y de qué lado del rack `a` está. */
-export interface BraceColumnEnd { column: string; side: -1 | 1 }
+/** Una punta de arriostre en una columna del edificio: cuál (y, en los viejos, de qué lado del rack `a` estaba). */
+export interface BraceColumnEnd { column: string; side?: -1 | 1 }
 /** La punta de enfrente de un arriostre: otro rack, la pared o una columna del edificio. */
 export type BraceFarEnd = BraceRackEnd | BraceWallEnd | BraceColumnEnd
 export const isWallEnd = (e: BraceFarEnd): e is BraceWallEnd => 'wall' in e

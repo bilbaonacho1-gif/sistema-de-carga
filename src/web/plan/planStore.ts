@@ -4,6 +4,7 @@ import { createJSONStorage, persist } from 'zustand/middleware'
 import { emptyPlan } from '../../shared/plan/edit'
 import { DEFAULT_LAYOUT, type LayoutOptions } from '../../shared/plan/layout'
 import type { ObjectShape, Plan, PlanPoint, PlanSelection, SymbolKind, RackPlacement } from '../../shared/plan/types'
+import type { BracePoint } from '../../shared/plan/braces'
 
 /** Una pieza de un rack: los largueros de un nivel (plane = número de viga, de abajo hacia arriba) o los parantes. */
 /** Persona parada en el depósito: posición en el plano (mm), hacia dónde mira y cuánto levanta la vista. */
@@ -35,7 +36,7 @@ export type PlanLayer = 'grilla' | 'calco' | 'paredes' | 'zonas' | 'areas' | 'pa
 
 /** Pasos del cotizador de depósitos: primero el lugar, después el rack y su distribución. */
 // (el pallet y la carga van dentro de Módulos: cada módulo tiene los suyos)
-export const FLOW = ['deposito', 'rack', 'distribucion', 'resumen'] as const
+export const FLOW = ['deposito', 'rack', 'distribucion', 'arriostres', 'resumen'] as const
 export type FlowStep = (typeof FLOW)[number]
 
 /** El plano arranca vacío: el depósito se crea escribiendo sus medidas o dibujándolo. */
@@ -82,6 +83,9 @@ interface PlanState {
   tool: PlanTool
   /** Lo que pasó con el último toque de la herramienta Arriostre (se muestra arriba del plano). */
   braceNote: string | null
+  /** Herramienta Arriostre: la primera punta ya elegida (falta tocar la otra). */
+  bracePick: BracePoint | null
+  setBracePick(p: BracePoint | null): void
   /** Aviso corto arriba del plano (por ejemplo, por qué no se pudo poner un rack). Se borra solo. */
   notice: string | null
   setNotice(n: string | null): void
@@ -217,6 +221,8 @@ export const usePlan = create<PlanState>()(
       future: [],
       braceNote: null,
       setBraceNote: (braceNote) => set({ braceNote }),
+      bracePick: null,
+      setBracePick: (bracePick) => set({ bracePick }),
       notice: null,
       setNotice: (notice) => set({ notice }),
       tool: 'select',
@@ -251,7 +257,7 @@ export const usePlan = create<PlanState>()(
         const next = s.viewOnly ? undefined : s.future[0]
         return next ? { plan: next, future: s.future.slice(1), past: [...s.past, s.plan], selection: null } : s
       }),
-      setTool: (tool) => set((s) => (s.viewOnly ? s : { tool, draft: [], selection: null, areaType: null })),
+      setTool: (tool) => set((s) => (s.viewOnly ? s : { tool, draft: [], selection: null, areaType: null, bracePick: null, braceNote: null })),
       // la pieza elegida (una viga, un parante) sólo queda si sigue elegido su rack
       select: (selection) => set((s) => (s.viewOnly ? s : { selection, piece: s.piece && selection?.kind === 'rack' && selection.id === s.piece.rack ? s.piece : null })),
       setDraft: (draft) => set({ draft }),
@@ -315,7 +321,7 @@ export const usePlan = create<PlanState>()(
       resetView: () => set((s) => ({
         hidden: {}, showCotas: true, dimScale: 1, snap: true, snapStep: 1000, osnap: true, lock3d: true, view3d: false,
         tool: 'select', selection: null, draft: [], isolate: null, walk: null, piece: null, focusRack: null, multi: false,
-        rackType: null, areaType: null, rackDrawPair: true, placeObject: null, clipRacks: null, braceNote: null, notice: null,
+        rackType: null, areaType: null, rackDrawPair: true, placeObject: null, clipRacks: null, braceNote: null, bracePick: null, notice: null,
         fitTick: s.fitTick + 1,
       })),
     }),

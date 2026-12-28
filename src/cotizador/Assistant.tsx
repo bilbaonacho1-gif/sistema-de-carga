@@ -215,7 +215,7 @@ function answer(text: string): Msg {
 /** Preguntas a mano según el paso en el que se está. */
 const BY_STEP: Record<FlowStep, string[]> = {
   deposito: ['deposito', 'zonas'], rack: ['medidas', 'porticos', 'accesorios'],
-  distribucion: ['copiar', 'viga'], resumen: ['materiales', 'exportar'],
+  distribucion: ['copiar', 'viga'], arriostres: ['copiar', 'viga'], resumen: ['materiales', 'exportar'],
 }
 
 export function Assistant({ open, onClose }: { open: boolean; onClose(): void }) {

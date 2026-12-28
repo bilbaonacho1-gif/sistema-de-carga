@@ -45,7 +45,10 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
     const t = setTimeout(() => usePlan.getState().setNotice(null), 6000)
     return () => clearTimeout(t)
   }, [notice])
-  const braceTool = () => { usePlan.getState().setBraceNote(null); setTool(tool === 'brace' ? 'select' : 'brace'); setWalk(null) }
+  const braceTool = () => { setTool(tool === 'brace' ? 'select' : 'brace'); setWalk(null) }
+  // la herramienta Arriostre vive en el paso Arriostres (ahí arranca prendida)
+  const flowStep = usePlan((s) => s.flowStep)
+  const bracePick = usePlan((s) => s.bracePick)
   const place = (kind: 'persona' | 'autoelevador') => { if (placing === kind) setTool('select'); else { setSymbolKind(kind); setTool('symbol'); setWalk(null) } }
   // vista a pie: arranca en un lugar libre (un pasillo) cerca del centro, mirando a lo largo
   const startWalk = () => {
@@ -100,9 +103,9 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
             title="Poner un texto o un comentario: tocá donde va. Se ve en el plano y en el 3D.">
             <MessageSquare size={14} aria-hidden /> Texto
           </button>
-          {rackLayer && !!rackLayer.racks.length && (
+          {rackLayer && !!rackLayer.racks.length && flowStep === 'arriostres' && (
             <button type="button" className={`vp-btn${tool === 'brace' ? ' is-active' : ''}`} aria-pressed={tool === 'brace'} onClick={braceTool}
-              title="Arriostre superior: tocá un rack del lado del pasillo y se pone hasta el rack de enfrente (o hasta la pared, si no hay rack)">
+              title="Poner arriostres: tocá una columna (los puntos marcados) y después la otra punta. Apagado, se eligen y se mueven las cosas como siempre.">
               <Link2 size={14} aria-hidden /> Arriostre
             </button>
           )}
@@ -177,7 +180,7 @@ export function PlanStage({ rackLayer, racks, summary, reserveRight }: { rackLay
         </>}
         {placing && <p className="plan-stage__hint plan-stage__hint--place">Tocá el piso donde va {placing === 'persona' ? 'la persona' : 'el autoelevador'}{view3d ? '' : ' (después miralo en 3D)'} · Esc termina</p>}
         {notice && <p className="plan-stage__notice" role="alert"><AlertTriangle size={15} aria-hidden /> {notice}</p>}
-        {tool === 'brace' && <p className="plan-stage__hint plan-stage__hint--place">{braceNote ?? 'Tocá un rack del lado del pasillo, donde va el arriostre: se pone hasta el rack de enfrente (o hasta la pared, si de ese lado no hay rack). Tocá de nuevo ahí para sacarlo'} · Esc termina</p>}
+        {tool === 'brace' && <p className="plan-stage__hint plan-stage__hint--place">{braceNote ?? (bracePick ? 'Ahora tocá la otra punta: la columna de enfrente, una columna del edificio o la pared · Esc cancela' : 'Tocá una columna (los puntos marcados): de ahí sale el arriostre. Después tocá la otra punta')}</p>}
         {tool === 'text' && view3d && <p className="plan-stage__hint plan-stage__hint--place">Tocá el piso donde va el comentario: después escribís lo que dice en el panel "Editando" · Esc termina</p>}
         {tool === 'rackpaste' && view3d && <p className="plan-stage__hint plan-stage__hint--place">Tocá el piso donde va la copia · Esc termina</p>}
         {tool === 'object' && view3d && <p className="plan-stage__hint plan-stage__hint--place">Tocá el piso donde va el objeto (podés poner varios) · Esc termina</p>}

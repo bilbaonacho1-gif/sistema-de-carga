@@ -11,8 +11,8 @@
  *  - Racks (si están a la vista): se arrastran igual; Supr los borra.
  * Rueda o pellizco: zoom. Arrastrar el fondo: mover. Ctrl+Z / Ctrl+Y: deshacer / rehacer.
  */
-import { braceEnds } from '../../shared/plan/braces'
-import { braceClick } from './braceTool'
+import { braceEnds, bracePoints } from '../../shared/plan/braces'
+import { bracePlanClick } from './braceTool'
 import { moduleColor } from '../../shared/rack/modules'
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { StartProjectContext } from './startContext'
@@ -113,6 +113,7 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
   /** Parte del ancho que se deja libre a la derecha al encuadrar (sólo si el plano es bien ancho). */
   const reserveOf = (width: number) => (width >= 820 && reserveRef.current > 0 ? reserveRef.current / width : 0)
   const { plan, tool, selection, draft, snap, snapStep, showCotas: cotasPref, commit, begin, live, select, setDraft, setTool } = usePlan()
+  const bracePick = usePlan((s) => s.bracePick)
   // modo foto: sin la grilla ni las cotas, salvo que se las sume con los botones de la barrita
   const photo = usePlan((s) => s.photo), photoGrid = usePlan((s) => s.photoGrid), photoDims = usePlan((s) => s.photoDims)
   const showCotas = photo ? photoDims : cotasPref
@@ -340,7 +341,7 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
       if (drawing && e.key === 'Enter' && typedRef.current) { e.preventDefault(); placeTyped(); return }
       if (e.key === 'Escape') {
         setTyped(''); setMeasure(null); setTwoPoint(null); setCalib(null)
-        if (s.draft.length) s.setDraft([]); else if (s.tool === 'calibrate' || s.tool === 'measure' || s.tool === 'dim' || s.tool === 'rackdraw' || s.tool === 'rackpaste' || s.tool === 'brace') s.setTool('select'); else if (s.tool === 'object') s.setPlaceObject(null); else if (!s.selection && s.isolate) s.setIsolate(null); else s.select(null)
+        if (s.draft.length) s.setDraft([]); else if (s.tool === 'brace' && s.bracePick) { s.setBracePick(null); s.setBraceNote(null) } else if (s.tool === 'calibrate' || s.tool === 'measure' || s.tool === 'dim' || s.tool === 'rackdraw' || s.tool === 'rackpaste' || s.tool === 'brace') s.setTool('select'); else if (s.tool === 'object') s.setPlaceObject(null); else if (!s.selection && s.isolate) s.setIsolate(null); else s.select(null)
         return
       }
       // copiar, pegar, duplicar
@@ -465,6 +466,11 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
     const cal = useCalco.getState().calco
     if (tool === 'select' && cal?.moving && raw.x >= cal.x && raw.x <= cal.x + cal.w && raw.y >= cal.y && raw.y <= cal.y + cal.h) {
       drag.current = { type: 'calco', start: raw, x: cal.x, y: cal.y }
+      return
+    }
+    // herramienta Arriostre: el punto marcado más cercano (o la pared de enfrente, con una punta ya elegida)
+    if (tool === 'brace' && e.button === 0) {
+      if (rackLayer) bracePlanClick(raw, rackLayer, Math.max(px(18), 350))
       return
     }
     if (e.button === 1 || tool === 'select') {
@@ -930,7 +936,7 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
               select({ kind: 'rack', id: r.id })
               startDrag(e, { type: 'rack', id: r.id, dx: p.x - r.x, dy: p.y - r.y, started: false })
             })
-          } : tool === 'brace' ? (e) => { e.stopPropagation(); braceClick(toPlan(e.clientX, e.clientY), rackLayer) } : undefined} />}
+          } : tool === 'brace' ? (e) => { e.stopPropagation(); bracePlanClick(toPlan(e.clientX, e.clientY), rackLayer, Math.max(px(18), 350)) } : undefined} />}
         {rackLayer && selection?.kind === 'racks' && focusRack && selection.ids.includes(focusRack) && (() => {
           const r = rackLayer.racks.find((x) => x.id === focusRack)
           if (!r) return null
@@ -939,20 +945,37 @@ export function PlanEditor({ fitRequest, rackLayer, reserveRight = 0 }: { fitReq
             transform={placementAngle(r) ? `rotate(${placementAngle(r)} ${c.x} ${c.y})` : undefined} />
         })()}
         {rackLayer && showCotas && !hidden.numeros && !hidden.racks && <PlanRackNotes racks={rackLayer.racks} px={px} gone={plan.noDims} onRemove={tool === 'select' ? (key) => commit((p) => hideDim(p, key)) : undefined} />}
-        {/* arriostres superiores: de la columna de un rack a la del de enfrente, o a la pared */}
+        {/* arriostres superiores: de la columna de un rack a la del de enfrente, a una columna del edificio o a la pared */}
         {rackLayer && !hidden.racks && (plan.braces ?? []).map((br) => {
           const e = braceEnds(plan, rackLayer.racks, br, rackLayer.size)
           if (!e) return null
           const on = isSel('brace', br.id) || (selection?.kind === 'many' && selection.items.some((i) => i.kind === 'brace' && i.id === br.id))
+          const sq = px(4)
           return (
             <g key={br.id}>
               <line x1={e.a.x} y1={e.a.y} x2={e.b.x} y2={e.b.y} stroke={on ? '#d4a300' : RED} strokeWidth={px(on ? 4 : 2.5)} strokeDasharray={`${px(10)} ${px(4)} ${px(2)} ${px(4)}`} pointerEvents="none" />
+              {/* las bases (chapas rojas) con las que se toma en cada punta */}
+              <rect x={e.a.x - sq} y={e.a.y - sq} width={sq * 2} height={sq * 2} fill={on ? '#d4a300' : RED} pointerEvents="none" />
+              <rect x={e.b.x - sq} y={e.b.y - sq} width={sq * 2} height={sq * 2} fill={on ? '#d4a300' : RED} pointerEvents="none" />
               {/* más ancha e invisible: para tocarla fácil y elegir el arriostre */}
               {tool === 'select' && <line x1={e.a.x} y1={e.a.y} x2={e.b.x} y2={e.b.y} stroke="transparent" strokeWidth={px(14)} style={{ cursor: 'pointer' }}
                 onPointerDown={(ev) => { ev.stopPropagation(); grabItem(ev, { kind: 'brace', id: br.id }, () => select({ kind: 'brace', id: br.id })) }} />}
             </g>
           )
         })}
+        {/* herramienta Arriostre: los puntos donde puede apoyar (las columnas de cada pórtico y las del edificio), la punta ya elegida y el hilo hasta el cursor */}
+        {tool === 'brace' && rackLayer && !hidden.racks && (() => {
+          const r = px(4), pts = bracePoints(plan, rackLayer.racks, rackLayer.size)
+          const d = pts.map((p) => `M${p.x - r} ${p.y}a${r} ${r} 0 1 0 ${r * 2} 0a${r} ${r} 0 1 0 ${-r * 2} 0`).join('')
+          const pick = bracePick
+          return (
+            <g className="no-export" pointerEvents="none">
+              <path d={d} fill="#fff" stroke="#2f6fb8" strokeWidth={px(1.5)} />
+              {pick && cursor && <line x1={pick.x} y1={pick.y} x2={cursor.x} y2={cursor.y} stroke="#2f6fb8" strokeWidth={px(2)} strokeDasharray={`${px(8)} ${px(5)}`} />}
+              {pick && <circle cx={pick.x} cy={pick.y} r={px(7)} fill="#2f6fb8" stroke="#fff" strokeWidth={px(2)} />}
+            </g>
+          )
+        })()}
 
         {/* tabiques */}
         {!hidden.tabiques && plan.walls.map((w) => (
