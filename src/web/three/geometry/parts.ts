@@ -294,30 +294,6 @@ export function boxesGeometry(p: PalletType, s: { cols: number; rows: number; w:
   }, 120)
 }
 
-/**
- * Rollos acostados (uno por caja de la pila, con el mismo número): a lo largo del frente si la pila
- * está "girada", si no a lo largo del fondo. Misma malla fundida y mismo userData que las cajas.
- */
-export function rollsGeometry(p: PalletType, s: { cols: number; rows: number; w: number; d: number; rotated: boolean }, dia: number, rolls: { n: number; col: number; row: number; slot: number }[]) {
-  return cached(store, `rolls-${p.id}-${p.front}-${p.deep}-${s.cols}x${s.rows}-${s.w}x${s.d}x${dia}-${s.rotated ? 'f' : 'd'}-${rolls.map((b) => `${b.n}.${b.col}.${b.row}.${b.slot}`).join('_')}`, () => {
-    const W = m(s.w), D = m(s.d), H = m(dia)
-    const r = H / 2 - 0.004, len = (s.rotated ? W : D) - 0.01
-    const parts: THREE.BufferGeometry[] = []
-    const x0 = -(s.cols * W) / 2 + W / 2, z0 = -(s.rows * D) / 2 + D / 2
-    for (const b of rolls) {
-      const g = new THREE.CylinderGeometry(r, r, len, 28, 1)
-      // el cilindro nace parado: acostado a lo largo del frente (X) o del fondo (Z)
-      if (s.rotated) g.rotateZ(Math.PI / 2); else g.rotateX(Math.PI / 2)
-      g.translate(x0 + b.col * W, b.slot * H + H / 2, z0 + b.row * D)
-      parts.push(g.toNonIndexed())
-    }
-    const tris = parts.length ? parts[0].attributes.position.count / 3 : 0
-    const out = parts.length ? merge(parts) : new THREE.BufferGeometry()
-    out.userData = { numbers: rolls.map((b) => b.n), tris }
-    return out
-  }, 120)
-}
-
 /** Dónde queda el centro de una caja (para marcarla cuando está elegida). */
 export function boxCenter(s: { cols: number; rows: number; w: number; d: number }, boxH: number, b: { col: number; row: number; slot: number }): [number, number, number] {
   const W = m(s.w), D = m(s.d), H = m(boxH)

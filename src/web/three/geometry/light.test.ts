@@ -3,8 +3,9 @@ import { describe, expect, it } from 'vitest'
 import type { BeamProfile, PalletType } from '../../../shared/rack/types'
 import { shadowStamp } from '../../plan/ShadowKeeper'
 import { kindBeamGeometry } from './beams'
-import { lightBoxesGeometry, lightRollsGeometry } from './light'
-import { boxesGeometry, rollsGeometry } from './parts'
+import { lightBoxesGeometry } from './light'
+import { boxesGeometry } from './parts'
+import { rollsGeometry } from './rolls'
 
 const pallet = { id: 'arlog', name: 'ARLOG', front: 1000, deep: 1200, height: 145 } as PalletType
 const pile = { cols: 3, rows: 3, w: 330, d: 400, rotated: false }
@@ -50,10 +51,25 @@ describe('piezas livianas del depósito', () => {
   })
   it('los rollos ocupan lo mismo en los dos sentidos', () => {
     for (const rotated of [false, true]) {
-      const s = { ...pile, rotated }, all = units(3, 3, 4), full = rollsGeometry(pallet, s, 300, all), light = lightRollsGeometry(s, 300, all, all)
-      expect(tris(light)).toBeLessThan(tris(full) / 1.8)
-      expect(facing(light)).toBe(true)
-      expect(same(box(light), box(full), 0.004)).toBe(true)
+      const s = { ...pile, rotated }, all = units(3, 3, 4)
+      const [full, light] = [false, true].map((l) => (['tela', 'tubo'] as const).map((p) => rollsGeometry(p, s, 300, all, all, l)))
+      expect(tris(light[0]) + tris(light[1])).toBeLessThan((tris(full[0]) + tris(full[1])) / 3)
+      for (const g of [...full, ...light]) expect(facing(g)).toBe(true)
+      expect(same(box(light[0]), box(full[0]), 0.02)).toBe(true)
+      // el tubo asoma de la tela en las dos puntas, sin pasarse del largo del rollo
+      const axis = rotated ? 'x' : 'z', L = (rotated ? 3 * 0.33 : 3 * 0.4) / 2
+      expect(box(full[1]).max[axis]).toBeGreaterThan(box(full[0]).max[axis])
+      expect(box(full[1]).max[axis]).toBeLessThanOrEqual(L)
+      // y ningún rollo se sale de su lugar (el borde suelto no toca al de al lado)
+      const one = box(rollsGeometry('tela', s, 300, [all[0]]))
+      expect(one.max.y - one.min.y).toBeLessThanOrEqual(0.3)
+    }
+  })
+  it('tocando un rollo se sabe cuál es', () => {
+    const s = { ...pile, rotated: false }, all = units(3, 3, 4)
+    for (const p of ['tela', 'tubo'] as const) {
+      const g = rollsGeometry(p, s, 300, all)
+      expect(g.userData.tris * all.length).toBe(tris(g))
     }
   })
   it('las vigas miden igual y pesan menos', () => {

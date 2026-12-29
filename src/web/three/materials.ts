@@ -1,6 +1,9 @@
+import { invalidate } from '@react-three/fiber'
 import * as THREE from 'three'
 import { DEFAULT_LOAD_CARD, type LoadCardStyle } from '../../shared/rack/types'
 import { GALVANIZED, PAINT_COLORS } from '../../shared/rack/technicalSpecs'
+import clothUrl from './textures/tela.webp?url'
+import tubeUrl from './textures/tubo.webp?url'
 
 /** mm → metros (la escena 3D trabaja en metros). */
 export const m = (mm: number) => mm / 1000
@@ -73,12 +76,29 @@ export const PICK_BLUE = new THREE.MeshStandardMaterial({ color: '#2f8fff', meta
 const boxMats = new Map<number, THREE.MeshStandardMaterial>()
 /** Cartón con una etiqueta que dice cuánto pesa la caja (se ve en cada cara). Sin navegador (pruebas), cartón liso. */
 const rollMats = new Map<string, THREE.MeshStandardMaterial>()
-/** Tela enrollada: mate, del color elegido (sin color, gris azulado). */
+const pictures = new Map<string, THREE.Texture>()
+/** Una imagen de los rollos (se comparte entre todos los colores). Sin navegador (pruebas), ninguna. */
+function picture(url: string): THREE.Texture | null {
+  if (typeof document === 'undefined') return null
+  let t = pictures.get(url)
+  if (!t) {
+    // (el depósito se dibuja sólo cuando algo cambia: al llegar la imagen hay que pedirlo)
+    t = new THREE.TextureLoader().load(url, () => invalidate())
+    t.colorSpace = THREE.SRGBColorSpace
+    t.anisotropy = 8
+    pictures.set(url, t)
+  }
+  return t
+}
+let tube: THREE.MeshStandardMaterial | undefined
+/** El tubo de adentro de los rollos. */
+export const tubeMaterial = () => (tube ??= new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, map: picture(tubeUrl) }))
+/** Tela enrollada: mate, con su trama, del color elegido (sin color, gris azulado). */
 export function rollMaterial(hex?: string): THREE.MeshStandardMaterial {
   const key = hex && /^#[0-9a-fA-F]{6}$/.test(hex) ? hex.toLowerCase() : '#7d8fa6'
   const made = rollMats.get(key)
   if (made) return made
-  const mat = new THREE.MeshStandardMaterial({ color: key, roughness: 0.92, metalness: 0 })
+  const mat = new THREE.MeshStandardMaterial({ color: key, roughness: 0.95, metalness: 0, map: picture(clothUrl) })
   rollMats.set(key, mat)
   return mat
 }

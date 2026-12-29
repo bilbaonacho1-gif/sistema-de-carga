@@ -13,9 +13,10 @@ import * as THREE from 'three'
 import { DESIGN_RULES, VISUAL } from '../../shared/rack/technicalSpecs'
 import type { BeamProfile, DeckKind, FrameLayout, LevelLayout, ModuleLayout, PositionSlot, RackStructure, RowLayout, RowEnd, LoadCardStyle, PalletType } from '../../shared/rack/types'
 import { Animated, LightModel, StillModel } from './Animated'
-import { lightBoxesGeometry, lightRollsGeometry } from './geometry/light'
+import { lightBoxesGeometry } from './geometry/light'
+import { rollsGeometry } from './geometry/rolls'
 import {
-  basePlateGeometry, beamGeometry, bracingGeometry, connectorGeometry, boxCenter, boxesGeometry, loadGeometry, palletGeometry, protectorGeometry, rollsGeometry,
+  basePlateGeometry, beamGeometry, bracingGeometry, connectorGeometry, boxCenter, boxesGeometry, loadGeometry, palletGeometry, protectorGeometry,
 } from './geometry/parts'
 import { kindBeamGeometry, slatDrop } from './geometry/beams'
 import { slatGeometry } from './geometry/slats'
@@ -31,7 +32,7 @@ import { backOf, crossSpans, sheetsFor, SHELF_POST, SHELVING, sideOf } from '../
 import { backCrossGeometry, bundlesGeometry, postGeometry, sheetsGeometry, shelfBoltsGeometry, shelfGeometry, sideCrossGeometry } from './geometry/shelving'
 import { ARM, armsGeometry, laneGuidesGeometry, railsGeometry, type Arm } from './geometry/driveIn'
 import { cardFaces, cardTitle, DEFAULT_LOAD_CARD } from '../../shared/rack/types'
-import { rollMaterial, boxMaterial, braceMaterial, loadCard, looksYellow, MATERIALS, m, paintHex, paintMaterial, perforatedMaterial, PICK_BLUE, STEEL_DECK, wireMeshMaterial } from './materials'
+import { tubeMaterial, rollMaterial, boxMaterial, braceMaterial, loadCard, looksYellow, MATERIALS, m, paintHex, paintMaterial, perforatedMaterial, PICK_BLUE, STEEL_DECK, wireMeshMaterial } from './materials'
 import { useThree, type ThreeEvent } from '@react-three/fiber'
 import { Html } from '@react-three/drei'
 import { metros } from '../../shared/units'
@@ -958,17 +959,19 @@ function PalletLoad({ structure, loadHeight: fullHeight, plane, slot = 0, shelf,
     <group>
       {!manual && <mesh geometry={palletGeometry(pallet)} material={MATERIALS.wood} castShadow />}
       {stack && [...groups].map(([kg, list]) => {
-        const geo = still ? (shape === 'rolls' ? lightRollsGeometry : lightBoxesGeometry)(stack, unitH, list, drawn)
-          : shape === 'rolls' ? rollsGeometry(pallet, stack, unitH, list) : boxesGeometry(pallet, stack, unitH, list)
-        return (
-          <mesh key={kg} geometry={geo} material={unitMat(kg)} position={[0, m(pallet.height), 0]} castShadow
+        const rolls = shape === 'rolls'
+        const geos = rolls ? [rollsGeometry('tela', stack, unitH, list, drawn, still), rollsGeometry('tubo', stack, unitH, list, drawn, still)]
+          : [still ? lightBoxesGeometry(stack, unitH, list, drawn) : boxesGeometry(pallet, stack, unitH, list)]
+        // (los rollos son dos mallas: la tela, del color elegido, y el tubo de adentro)
+        return geos.map((geo, part) => (
+          <mesh key={`${kg}-${part}`} geometry={geo} material={part && kg >= 0 ? tubeMaterial() : unitMat(kg)} position={[0, m(pallet.height), 0]} castShadow={!part}
             onClick={pick ? (e) => {
               if (e.delta > 5 || e.faceIndex == null) return
               e.stopPropagation()
               const n = (geo.userData.numbers as number[])[Math.floor(e.faceIndex / (geo.userData.tris as number))]
               if (n !== undefined) pick.onPick({ plane, n }, e.point.clone())
             } : undefined} />
-        )
+        ))
       })}
       {stack && marked && (
         <mesh material={BOX_PICK} renderOrder={5} position={boxCenter(stack, unitH, marked).map((v, i) => (i === 1 ? v + m(pallet.height) : v)) as [number, number, number]} raycast={() => null}>

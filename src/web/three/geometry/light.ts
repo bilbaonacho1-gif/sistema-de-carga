@@ -82,37 +82,6 @@ export function lightBoxesGeometry(s: Pile, boxH: number, boxes: Unit[], all: Un
   }, 120)
 }
 
-/** Los rollos acostados con menos lados; del que está rodeado por los cuatro costados quedan sólo las puntas que dan para afuera. */
-export function lightRollsGeometry(s: Pile & { rotated: boolean }, dia: number, rolls: Unit[], all: Unit[]) {
-  const id = (l: Unit[]) => l.map((b) => keyOf(b.col, b.row, b.slot)).join('_')
-  return cached(store, `rolls-${s.cols}x${s.rows}-${s.w}x${s.d}x${dia}-${s.rotated ? 'f' : 'd'}-${id(rolls)}${rolls.length === all.length ? '' : `|${id(all)}`}`, () => {
-    const W = m(s.w), D = m(s.d), H = m(dia), r = H / 2 - 0.004, half = ((s.rotated ? W : D) - 0.01) / 2, N = 16
-    const taken = new Set(all.map((b) => keyOf(b.col, b.row, b.slot)))
-    const x0 = -(s.cols * W) / 2 + W / 2, z0 = -(s.rows * D) / 2 + D / 2
-    const pos: number[] = [], nor: number[] = [], uv: number[] = []
-    const ring = Array.from({ length: N + 1 }, (_, k) => { const a = (k / N) * Math.PI * 2; return [Math.cos(a), Math.sin(a)] })
-    for (const b of rolls) {
-      const c = [x0 + b.col * W, b.slot * H + H / 2, z0 + b.row * D]
-      // (a = a lo ancho del rollo, y = arriba, l = a lo largo)
-      const put = (a: number, y: number, l: number, n: [number, number, number], t: [number, number]) => {
-        if (s.rotated) { pos.push(c[0] + l, c[1] + y, c[2] - a); nor.push(n[2], n[1], -n[0]) } else { pos.push(c[0] + a, c[1] + y, c[2] + l); nor.push(...n) }
-        uv.push(...t)
-      }
-      const next = (across: number, up: number, along: number) => taken.has(s.rotated ? keyOf(b.col + along, b.row - across, b.slot + up) : keyOf(b.col + across, b.row + along, b.slot + up))
-      const buried = next(1, 0, 0) && next(-1, 0, 0) && next(0, 1, 0) && (b.slot === 0 || next(0, -1, 0))
-      if (!buried) for (let k = 0; k < N; k++) {
-        const [c0, s0] = ring[k], [c1, s1] = ring[k + 1], A = [c0, s0, -1], B = [c1, s1, -1], C = [c1, s1, 1], E = [c0, s0, 1]
-        for (const v of [A, B, C, A, C, E]) put(v[0] * r, v[1] * r, v[2] * half, [v[0], v[1], 0], [(v === A || v === E ? k : k + 1) / N, (v[2] + 1) / 2])
-      }
-      for (const e of [1, -1]) {
-        if (next(0, 0, e)) continue
-        for (let k = 1; k < N - 1; k++) for (const j of e > 0 ? [0, k, k + 1] : [0, k + 1, k]) put(ring[j][0] * r, ring[j][1] * r, e * half, [0, 0, e], [ring[j][0] / 2 + 0.5, ring[j][1] / 2 + 0.5])
-      }
-    }
-    return build(pos, nor, uv)
-  }, 120)
-}
-
 function build(pos: number[], nor: number[], uv: number[]) {
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
