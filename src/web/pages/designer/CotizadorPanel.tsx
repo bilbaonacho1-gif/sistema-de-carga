@@ -21,6 +21,7 @@ import { Colors, SurfaceColor, type ColorOption } from '../../components/Colors'
 import { NumberStepper, Switch } from '../../components/fields'
 import { Badge, Button, Field, KeyValue, Segmented, Select } from '../../components/ui'
 import { fmt, plural } from '../../lib/format'
+import { CardBasics, PickedCard } from './CardFields'
 import { STEPS, useDesigner, type StepId } from './designerStore'
 import { metros } from '../../../shared/units'
 import { profilesOf } from '../../../shared/rack/profiles'
@@ -269,7 +270,7 @@ export function LoadStep({ s }: { s: RackStructure }) {
         hint={config.palletWeight > OFFICIAL_REFERENCE.maxPalletWeight ? <span className="late">Supera la referencia de {kg(OFFICIAL_REFERENCE.maxPalletWeight)}.</span> : `Referencia publicada: hasta ${kg(OFFICIAL_REFERENCE.maxPalletWeight)} por pallet.`} />}
         <LevelWeights s={s} />
       </> : <LevelLoad s={s} plane={scope} />}
-      {scope === null && <LoadCardEditor />}
+      <LoadCardEditor />
       {scope === null && !manual && !lane && <Field label="Pallets por nivel" hint={`Cuántos pallets van uno al lado del otro en cada nivel del módulo · ${plural(s.palletsPerLevel, 'pallet', 'pallets')} por nivel en todo el rack. Tocá un nivel arriba para que uno lleve menos.`}>{() => (
         <Segmented label="Pallets por nivel" value={String(config.palletsPerModule)} onChange={(v) => update({ palletsPerModule: v === 'auto' ? 'auto' : Number(v) })}
           options={[{ value: 'auto', label: 'Auto' }, ...[1, 2, 3, 4].map((n) => ({ value: String(n), label: String(n) }))]} />
@@ -301,11 +302,8 @@ export function LoadCardEditor() {
   const colors = (k: keyof typeof CARD_COLORS, label: string) => <Colors label={label} colors={CARD_COLORS[k]} value={st[k]} onChange={(hex) => set({ [k]: hex })} />
   return (
     <AccGroup title="Cartel de peso" summary={custom ? 'a medida' : 'el de siempre'} defaultOpen={custom}>
-      <p className="muted small">El cartel que va pegado en cada carga con el peso y el comentario. Se ve con «Pesos» y «Nombres» prendidos en el 3D.</p>
-      <Field label="Qué dice arriba del número" hint="Vacío: sin título.">{(id) => (
-        <input id={id} className="input" type="text" value={st.title} maxLength={40} placeholder={cardTitle(config.shelving)} onChange={(e) => set({ title: e.target.value })} />
-      )}</Field>
-      <NumberStepper label="Tamaño" unit="%" value={Math.round(st.scale * 100)} min={30} max={250} step={10} onChange={(v) => set({ scale: v / 100 })} hint="100 % es el tamaño de siempre. No se pasa de la cara de la carga." />
+      <p className="muted small">El cartel que va pegado en cada carga con el peso y el comentario. Se ve con «Pesos» y «Nombres» prendidos en el 3D. También se cambia tocándolo ahí: se arrastra para moverlo.</p>
+      <CardBasics />
       <Field label="En qué caras" hint={faces.length === LOAD_CARD_FACES.length ? 'Va en las cuatro.' : 'Tocá cada cara para ponerlo o sacarlo. Izquierda y derecha, mirando el rack de frente.'}>{() => (
         <div className="face-picks" role="group" aria-label="En qué caras va el cartel">
           {LOAD_CARD_FACES.map((f) => {
@@ -318,16 +316,6 @@ export function LoadCardEditor() {
           })}
         </div>
       )}</Field>
-      <div className="acc__two">
-        <Field label="Ubicación: de izquierda a derecha">{() => (
-          <Segmented label="Ubicación horizontal" value={st.x <= 0.25 ? 'l' : st.x >= 0.75 ? 'r' : 'c'} onChange={(v) => set({ x: v === 'l' ? 0.05 : v === 'r' ? 0.95 : 0.5 })}
-            options={[{ value: 'l', label: 'Izq.' }, { value: 'c', label: 'Centro' }, { value: 'r', label: 'Der.' }]} />
-        )}</Field>
-        <Field label="Ubicación: de abajo a arriba">{() => (
-          <Segmented label="Ubicación vertical" value={st.y <= 0.25 ? 'b' : st.y >= 0.75 ? 't' : 'm'} onChange={(v) => set({ y: v === 'b' ? 0.05 : v === 't' ? 0.95 : 0.5 })}
-            options={[{ value: 'b', label: 'Abajo' }, { value: 'm', label: 'Medio' }, { value: 't', label: 'Arriba' }]} />
-        )}</Field>
-      </div>
       {colors('bg', 'Color del cartel')}
       {colors('band', 'Franja del costado y unidad')}
       {colors('ink', 'Color del número')}
@@ -602,6 +590,7 @@ function PickedLoadHeight({ s, plane }: { s: RackStructure; plane: number }) {
   const levels = s.rows[0]?.modules[0]?.levels ?? []
   const lv = plane >= 0 ? levels.filter((l) => l.hasBeam)[plane] : levels.find((l) => !l.hasBeam)
   if (!lv || load.mode === 'manual') return null
+  if (load.mode === 'rolls') return null
   if (load.mode === 'boxes') return <p className="muted small">Con cajas, la altura de la carga sale de las cajas apiladas (en «Pallet y carga»).</p>
   const free = Math.max(0, Math.round(lv.clearHeight - s.pallet.height))
   const set = (height: number) => {
@@ -677,11 +666,12 @@ export function PickedBox({ s }: { s: RackStructure }) {
     if (config.shelving) return (
       <div className="plan-sel picked-box">
         <h2 className="section-label">Lo del estante {p + 1}</h2>
-        <p className="muted small">Lo que cambies acá es sólo de este estante; los demás quedan como están.</p>
+        <p className="muted small">El peso y lo que hay son sólo de este estante; los demás quedan como están.</p>
         <NumberStepper label="Peso en este estante" unit="kg" value={own?.kg ?? base} min={L.palletWeight.min} max={L.palletWeight.max} step={10} typedStep={1}
           onChange={(v) => setPalletOwn(p, slot, { kg: v === base ? undefined : v })}
           hint={own?.kg !== undefined ? <>Propio de este estante. <button type="button" className="link-btn" onClick={() => setPalletOwn(p, slot, { kg: undefined })}>Como los demás ({kg(base)})</button></> : `Como los demás (${kg(base)}).`} />
         <PalletName key={`${p}-${slot}`} plane={p} slot={slot} shelf />
+        <PickedCard key={`c${p}-${slot}`} plane={p} slot={slot} shelf />
         <Button size="sm" icon={Trash2} onClick={removePicked}>Dejar este estante vacío (o Supr)</Button>
         <button type="button" className="link-btn" onClick={() => pickBox(null)}>Listo (soltar)</button>
       </div>
@@ -689,11 +679,12 @@ export function PickedBox({ s }: { s: RackStructure }) {
     return (
       <div className="plan-sel picked-box">
         <h2 className="section-label">Pallet elegido · {where} · lugar {slot + 1}</h2>
-        <p className="muted small">Lo que cambies acá es sólo de este pallet; los demás quedan como están.</p>
+        <p className="muted small">El peso y el nombre son sólo de este pallet; los demás quedan como están.</p>
         <NumberStepper label="Peso de este pallet" unit="kg" value={own?.kg ?? base} min={L.palletWeight.min} max={L.palletWeight.max} step={50} typedStep={1}
           onChange={(v) => setPalletOwn(p, slot, { kg: v === base ? undefined : v })}
           hint={own?.kg !== undefined ? <>Propio de este pallet. <button type="button" className="link-btn" onClick={() => setPalletOwn(p, slot, { kg: undefined })}>Como los demás ({kg(base)})</button></> : `Como los demás de ${p >= 0 ? 'su nivel' : 'el piso'} (${kg(base)}).`} />
         <PalletName key={`${p}-${slot}`} plane={p} slot={slot} />
+        <PickedCard key={`c${p}-${slot}`} plane={p} slot={slot} />
         <PickedLoadHeight s={s} plane={p} />
         <Button size="sm" icon={Trash2} onClick={removePicked}>Sacar este pallet (o Supr)</Button>
         <button type="button" className="link-btn" onClick={() => pickBox(null)}>Listo (soltar el pallet)</button>

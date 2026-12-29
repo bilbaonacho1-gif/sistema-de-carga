@@ -45,7 +45,7 @@ export interface RackConfiguration {
    */
   /** El nombre de los pallets de cada plano de vigas (de abajo hacia arriba; null = el de todo el módulo). */
   levelNotes?: (string | null)[]
-  palletLoads?: Record<string, { kg?: number; note?: string; /** Ese pallet se sacó: el lugar queda vacío. */ off?: boolean }>
+  palletLoads?: Record<string, { kg?: number; note?: string; /** Ese pallet se sacó: el lugar queda vacío. */ off?: boolean; /** Lo que tiene distinto su cartel (lo demás, como el de todos). */ card?: LoadCardStyle }>
   /**
    * Para qué es el rack. Sin valor: para pallets. 'manual': estantería de carga manual (sin pallets):
    * cada nivel es un estante con piso (de chapa, salvo que se elija otro) y la carga se da por estante.
@@ -240,22 +240,27 @@ export function cardFaces(style: { faces?: unknown } | undefined): LoadCardFace[
 /** El título de siempre del cartel, según lo que se carga: un pallet o un estante de estantería. */
 export const cardTitle = (shelving: unknown): string => (shelving ? 'PESO POR ESTANTE' : DEFAULT_LOAD_CARD.title)
 export const DEFAULT_LOAD_CARD = { title: 'PESO POR PALLET', scale: 1, x: 0.5, y: 0.5, bg: '#ffffff', band: '#be1e30', ink: '#0d0f11', text: '#4b5563' } as const satisfies LoadCardStyle
-/** Sólo lo que se cambió, dentro de lo razonable (o nada). */
-export function sanitizeLoadCard(c: unknown): LoadCardStyle | undefined {
+/** Hasta dónde se achica y se agranda. */
+export const LOAD_CARD_SCALE = { min: 0.3, max: 2.5 }
+/**
+ * Sólo lo que se cambió, dentro de lo razonable (o nada). `own`: es el de un pallet solo, así que también se
+ * guarda lo que es igual al de siempre (si no, ganaría lo elegido para todos).
+ */
+export function sanitizeLoadCard(c: unknown, own = false): LoadCardStyle | undefined {
   if (!c || typeof c !== 'object') return undefined
   const x = c as Record<string, unknown>
   const out: LoadCardStyle = {}
   const hex = (v: unknown) => (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v.toLowerCase() : undefined)
   const unit = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, Math.round(v * 100) / 100)) : undefined)
-  if (typeof x.title === 'string' && x.title.trim() !== DEFAULT_LOAD_CARD.title) out.title = x.title.trim().slice(0, 40)
-  if (typeof x.scale === 'number' && Number.isFinite(x.scale) && x.scale !== 1) out.scale = Math.min(2.5, Math.max(0.3, Math.round(x.scale * 20) / 20))
+  if (typeof x.title === 'string' && (own || x.title.trim() !== DEFAULT_LOAD_CARD.title)) out.title = x.title.trim().slice(0, 40)
+  if (typeof x.scale === 'number' && Number.isFinite(x.scale) && (own || Math.round(x.scale * 100) !== 100)) out.scale = Math.min(LOAD_CARD_SCALE.max, Math.max(LOAD_CARD_SCALE.min, Math.round(x.scale * 100) / 100))
   const faces = cardFaces(x)
-  if (faces.join() !== 'front,back') out.faces = faces
+  if (own ? x.faces !== undefined : faces.join() !== 'front,back') out.faces = faces
   const px = unit(x.x), py = unit(x.y)
-  if (px !== undefined && px !== 0.5) out.x = px
-  if (py !== undefined && py !== 0.5) out.y = py
-  for (const k of ['bg', 'band', 'ink', 'text'] as const) { const v = hex(x[k]); if (v && v !== DEFAULT_LOAD_CARD[k]) out[k] = v }
-  if (x.noBorder === true) out.noBorder = true
+  if (px !== undefined && (own || px !== 0.5)) out.x = px
+  if (py !== undefined && (own || py !== 0.5)) out.y = py
+  for (const k of ['bg', 'band', 'ink', 'text'] as const) { const v = hex(x[k]); if (v && (own || v !== DEFAULT_LOAD_CARD[k])) out[k] = v }
+  if (x.noBorder === true || (own && x.noBorder === false)) out.noBorder = x.noBorder
   return Object.keys(out).length ? out : undefined
 }
 

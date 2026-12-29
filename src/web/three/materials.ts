@@ -169,13 +169,14 @@ export function wireMeshMaterial(w: number, h: number, cell = WIRE_CELL): THREE.
 
 /* ---------- Tarjeta de una carga: su peso y su comentario ---------- */
 
-const cardCache = new Map<string, { mat: THREE.Material; aspect: number }>()
+interface Card { mat: THREE.Material; aspect: number; /** El mismo, para dibujarlo arriba del amarillo de lo elegido. */ readonly top: THREE.Material }
+const cardCache = new Map<string, Card>()
 /**
  * La etiqueta de una carga, como la de un bulto: una franja roja al costado, «PESO POR PALLET» y el
  * peso bien grande; debajo, el comentario (si tiene). Sin peso (cajas), sólo el comentario.
  * `aspect` = ancho / alto.
  */
-export function loadCard(weight: string, note: string, style?: LoadCardStyle): { mat: THREE.Material; aspect: number } | null {
+export function loadCard(weight: string, note: string, style?: LoadCardStyle): Card | null {
   const st = { ...DEFAULT_LOAD_CARD, ...(style ?? {}) }
   const title = (style?.title ?? DEFAULT_LOAD_CARD.title).trim()
   const key = `${weight}|${note}|${title}|${st.bg}|${st.band}|${st.ink}|${st.text}|${st.noBorder ? 'nb' : ''}`
@@ -214,7 +215,9 @@ export function loadCard(weight: string, note: string, style?: LoadCardStyle): {
   notes.forEach((t, i) => g.fillText(t, 60, head + 28 + 44 + i * 56, W - 84))
   const map = new THREE.CanvasTexture(cv)
   map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8
-  const out = { mat: new THREE.MeshBasicMaterial({ map, alphaTest: 0.5, side: THREE.DoubleSide, toneMapped: false }), aspect: W / H }
+  const mat = new THREE.MeshBasicMaterial({ map, alphaTest: 0.5, side: THREE.DoubleSide, toneMapped: false })
+  let top: THREE.Material | undefined
+  const out: Card = { mat, aspect: W / H, get top() { if (!top) { top = mat.clone(); top.transparent = true } return top } }
   if (cardCache.size > 200) cardCache.clear()
   cardCache.set(key, out)
   return out

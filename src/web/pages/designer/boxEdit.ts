@@ -6,7 +6,7 @@
 import { DEFAULT_LOAD, loadAt, PALLET_TARE, palletKey, shapeOf, shelfArea, stackOf, WHOLE_LOAD, type LoadSpec } from '../../../shared/rack/load'
 import { calculateRackStructure } from '../../../shared/rack/calculateRackStructure'
 import { DESIGN_RULES } from '../../../shared/rack/technicalSpecs'
-import type { RackConfiguration } from '../../../shared/rack/types'
+import type { LoadCardStyle, RackConfiguration } from '../../../shared/rack/types'
 import { useDesigner } from './designerStore'
 
 const L = DESIGN_RULES.limits
@@ -78,7 +78,7 @@ export function setPickedBoxKg(kg: number | null) {
 }
 
 /** Lo propio de UN pallet (su peso, su comentario): lo que se pasa vacío vuelve a ser como los demás. */
-export function setPalletOwn(plane: number, slot: number, patch: { kg?: number; note?: string; off?: boolean }) {
+export function setPalletOwn(plane: number, slot: number, patch: { kg?: number; note?: string; off?: boolean; card?: LoadCardStyle }) {
   const st = useDesigner.getState()
   const all = { ...st.config.palletLoads }
   const key = palletKey(plane, slot)

@@ -929,3 +929,11 @@ section.plan-stage.plan-stage--photo, section.designer__view.designer__view--pho
 .face-pick:hover:not(:disabled) { border-color: var(--ink-2); }
 .face-pick.is-on { border-color: var(--red); background: #fdecee; color: var(--ink); }
 .face-pick:disabled { cursor: default; }
+/* dónde va el cartel: la cara de la carga, con sus puntas, bordes y centro */
+.card-spots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 5px; border: 1px solid var(--line); border-radius: 8px; background: #d9b483; }
+.card-spot { display: grid; place-items: center; min-height: 34px; padding: 0; border: 1px dashed rgba(90, 58, 20, .45); border-radius: 5px; background: transparent; cursor: pointer; }
+.card-spot span { width: 24px; height: 11px; border-radius: 2px; background: rgba(255, 255, 255, .5); }
+.card-spot:hover { background: rgba(255, 255, 255, .35); }
+.card-spot.is-on { border: 2px solid var(--red); background: rgba(255, 255, 255, .5); }
+.card-spot.is-on span { background: #fff; border-left: 4px solid var(--red); box-shadow: 0 0 0 1px #1b1e22; }
+.picked-card { display: grid; gap: 10px; padding-top: 10px; border-top: 1px solid var(--line); }

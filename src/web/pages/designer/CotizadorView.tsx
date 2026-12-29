@@ -23,6 +23,7 @@ import { useIsMobile } from '../../lib/useMediaQuery'
 import { sceneLabels, bindLabel } from '../../three/labels'
 import { RackScene } from '../../three/RackScene'
 import type { CameraPreset } from '../../three/types'
+import { patchCard } from './CardFields'
 import { useDesigner } from './designerStore'
 import { metros } from '../../../shared/units'
 
@@ -54,6 +55,8 @@ export function Viewport({ s }: { s: RackStructure }) {
         // la cámara se acerca a lo elegido (un pallet, de más lejos que una caja)
         if (at) drone.current?.goTo?.(at, b.n === WHOLE_LOAD ? 5.5 : 3) }
     },
+    // el cartel movido o agrandado con la mano
+    onCard: (plane: number, slot: number, spot: { x?: number; y?: number; scale?: number }) => patchCard(spot, { plane, slot }),
   }), [pickedBox])
   // modo foto: sin cotas ni grilla, salvo que se las sume con los botones de la barrita
   const [photo, setPhoto] = useState(false)

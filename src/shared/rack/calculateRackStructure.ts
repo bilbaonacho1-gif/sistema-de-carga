@@ -53,12 +53,12 @@ const paint = <T extends string>(v: unknown, fallback: T): PaintColor | T =>
 function sanitizePalletLoads(v: unknown): RackConfiguration['palletLoads'] {
   if (!v || typeof v !== 'object') return undefined
   const out: NonNullable<RackConfiguration['palletLoads']> = {}
-  for (const [k, raw] of Object.entries(v as Record<string, { kg?: unknown; note?: unknown; off?: unknown }>).slice(0, 200)) {
+  for (const [k, raw] of Object.entries(v as Record<string, { kg?: unknown; note?: unknown; off?: unknown; card?: unknown }>).slice(0, 200)) {
     if (!/^-?\d+:\d+$/.test(k) || !raw || typeof raw !== 'object') continue
     const kg = Number.isFinite(raw.kg) && (raw.kg as number) > 0 ? Math.min(DESIGN_RULES.limits.palletWeight.max, Math.round(raw.kg as number)) : undefined
     const note = typeof raw.note === 'string' && raw.note.trim() ? raw.note.trim().slice(0, 80) : undefined
-    const off = raw.off === true
-    if (kg !== undefined || note !== undefined || off) out[k] = { ...(kg !== undefined ? { kg } : {}), ...(note !== undefined ? { note } : {}), ...(off ? { off } : {}) }
+    const off = raw.off === true, card = sanitizeLoadCard(raw.card, true)
+    if (kg !== undefined || note !== undefined || off || card) out[k] = { ...(kg !== undefined ? { kg } : {}), ...(note !== undefined ? { note } : {}), ...(off ? { off } : {}), ...(card ? { card } : {}) }
   }
   return Object.keys(out).length ? out : undefined
 }
