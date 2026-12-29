@@ -49,7 +49,7 @@ export const NOTE_TOOLS: { id: PlanTool; label: string; icon: LucideIcon; help: 
   { id: 'symbol', label: 'Símbolo', icon: Shapes, help: 'Elegí el símbolo de abajo y hacé clic donde va cada uno: matafuegos, salidas de emergencia, baños, tablero, carga de autoelevadores… Con "Pintura de piso" dibujás líneas en el piso.' },
 ]
 const PAINT = { id: 'paint' as PlanTool, label: 'Pintura de piso', icon: PaintRoller, help: 'Elegí el color, el ancho y si va llena o punteada, y tocá el piso punto por punto, en el plano o en el 3D. Enter, doble clic o "Terminar" la deja lista; tocando el primer punto se cierra. Con Shift va derecha y con Ctrl+Z sacás el último punto.' }
-const STAIRS = { label: 'Escalera', icon: StairsIcon, help: 'Tocá dónde va, en el plano o en el 3D. Queda elegida para cambiarle el largo, el ancho, el alto, los peldaños, si es cerrada o con vacío abajo y los colores. Se mueve arrastrándola.' }
+const STAIRS = { label: 'Escalera', icon: StairsIcon, help: 'Tocá dónde va, en el plano o en el 3D. Queda elegida para cambiarle el largo, el ancho, el alto, los peldaños, si es abierta o cerrada y los colores. Se mueve arrastrándola.' }
 const OBJECT = { label: 'Objeto', icon: Box, help: 'Tocá dónde va el objeto que elegiste en "Mis piezas". Podés poner varios; Esc termina.' }
 const CALIBRATE = { id: 'calibrate' as PlanTool, label: 'Escala del fondo', icon: Ruler, help: 'Clic en dos puntos de una medida que conozcas del plano de fondo y escribí cuánto mide en la realidad.' }
 
@@ -452,7 +452,7 @@ export function Selection({ racks: layerRacks = [] }: { racks?: RackPlacement[] 
       <div className="plan-sel">
         <h2 className="section-label">Objeto</h2>
         <Field label="Nombre">{(id) => <Input id={id} value={o.name} maxLength={40} onChange={(e) => upd({ name: e.target.value })} />}</Field>
-        <ObjectFields o={o} onChange={upd} />
+        <ObjectFields o={o} onChange={upd} placed />
         <NumberStepper label="Altura desde el piso" meters value={o.z} min={0} max={20_000} step={100} typedStep={10} onChange={(z) => upd({ z })} hint={o.z ? undefined : 'Apoyado en el piso'} />
         <NumberStepper label="Giro" unit="°" value={o.rot} min={0} max={345} step={15} typedStep={1} onChange={(rot) => upd({ rot })} />
         <div className="plan-xy">
@@ -614,14 +614,21 @@ export function MarkTools() {
   )
 }
 
-/** Forma, medidas y color de un objeto propio (se usa acá y en "Mis piezas"). */
-export function ObjectFields({ o, onChange }: { o: ObjectShape; onChange(patch: Partial<ObjectShape>): void }) {
+/**
+ * Forma, medidas y color de un objeto propio (se usa acá y en "Mis piezas"). `placed`: ya está en el
+ * depósito; ahí una escalera no ofrece ser caja o cilindro (parecían otros tipos de escalera).
+ */
+export function ObjectFields({ o, onChange, placed = false }: { o: ObjectShape; onChange(patch: Partial<ObjectShape>): void; placed?: boolean }) {
   const stairs = o.shape === 'escalera'
   return <>
-    <Field label="Forma">{() => (
+    {!(placed && stairs) && <Field label="Forma">{() => (
       <Segmented label="Forma" value={o.shape} onChange={(shape) => onChange(shape === 'escalera' ? { shape, w: Math.max(o.w, 1500), d: Math.min(o.d, 1500), h: Math.max(o.h, 1000), color2: o.color2 ?? '#30353c' } : { shape })}
         options={[{ value: 'caja', label: 'Caja' }, { value: 'cilindro', label: 'Cilindro' }, { value: 'escalera', label: 'Escalera' }]} />
-    )}</Field>
+    )}</Field>}
+    {stairs && <Field label="Tipo de escalera" hint={o.open ? 'Sólo los peldaños sobre las zancas: se ve a través.' : 'Un bloque escalonado, sin vacío abajo.'}>{() => (
+      <Segmented label="Tipo de escalera" value={o.open ? 'abierta' : 'cerrada'} onChange={(v) => onChange({ open: v === 'abierta' })}
+        options={[{ value: 'abierta', label: 'Abierta' }, { value: 'cerrada', label: 'Cerrada' }]} />
+    )}</Field>}
     <div className="plan-xy">
       <NumberStepper label={o.shape === 'cilindro' ? 'Diámetro' : stairs ? 'Largo (lo que avanza)' : 'Largo'} meters value={o.w} min={50} max={30_000} step={100} typedStep={10} onChange={(w) => onChange({ w })} />
       {o.shape !== 'cilindro' && <NumberStepper label="Ancho" meters value={o.d} min={50} max={30_000} step={100} typedStep={10} onChange={(d) => onChange({ d })} />}
@@ -630,7 +637,6 @@ export function ObjectFields({ o, onChange }: { o: ObjectShape; onChange(patch: 
     {stairs && <>
       <NumberStepper label="Peldaños" value={stairSteps(o)} min={2} max={80} step={1} onChange={(steps) => onChange({ steps })}
         hint={`Cada peldaño sube ${Math.round(o.h / stairSteps(o))} mm y avanza ${Math.round(o.w / stairSteps(o))} mm.${o.steps !== undefined ? '' : ' Automático: uno cada 18 cm.'}`} />
-      <Switch label="Vacío abajo" checked={!!o.open} onChange={(open) => onChange({ open })} hint={o.open ? 'Sólo los peldaños sobre las zancas: se ve a través.' : 'Cerrada: un bloque escalonado.'} />
     </>}
     <Colors label={stairs ? 'Color de los peldaños' : 'Color'} colors={OBJECT_COLORS} value={o.color} onChange={(color) => onChange({ color })} />
     {stairs && <Colors label="Color de la estructura (zancas, baranda)" colors={OBJECT_COLORS} value={o.color2 ?? '#30353c'} onChange={(color2) => onChange({ color2 })} />}

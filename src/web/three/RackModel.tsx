@@ -882,9 +882,10 @@ const fmtKg = (kg: number) => Math.round(kg).toLocaleString('es-AR')
 /**
  * La tarjeta de una carga: el peso y, si tiene, el comentario. Va pegada en las dos caras, la del
  * frente y la de atrás, así se lee también desde el otro lado de la fila (una fila simple vista
- * desde la espalda, o desde el pasillo de atrás). Medidas en mm; `z` es la mitad del fondo.
+ * desde la espalda, o desde el pasillo de atrás). Medidas en mm; `z` es la mitad del fondo y `x`, la
+ * del ancho (si la carga sobresale del ancho `w` que tiene el cartel).
  */
-function LoadCard({ weight, note, y, z, w, h, style }: { weight: string; note: string; y: number; z: number; w: number; h: number; style?: LoadCardStyle }) {
+function LoadCard({ weight, note, y, z, w, x = w / 2, h, style }: { weight: string; note: string; y: number; z: number; w: number; x?: number; h: number; style?: LoadCardStyle }) {
   // sin peso ni nombre a la vista, no hay cartel
   if (!weight && !note) return null
   const card = loadCard(weight, note, style)
@@ -895,15 +896,17 @@ function LoadCard({ weight, note, y, z, w, h, style }: { weight: string; note: s
   const height = width / card.aspect
   // dónde queda en la cara: 0,5 = al medio; corrido hasta el borde sin salirse
   const dx = (st.x - 0.5) * Math.max(0, m(w) - width), dy = (st.y - 0.5) * Math.max(0, m(h) - height)
-  const Y = m(y) + dy, Z = m(z) + 0.006, X = m(w) / 2 + 0.006
+  const Y = m(y) + dy, Z = m(z) + 0.006, X = m(x) + 0.006
   const geo = <planeGeometry args={[width, height]} />
+  // en los costados el cartel tampoco se pasa del fondo de la carga
+  const side = Math.min(1, (m(z) * 2 * 0.96) / width), sideX = (st.x - 0.5) * Math.max(0, m(z) * 2 - width * side)
   const faces = cardFaces(style)
   return (
     <>
       {faces.includes('front') && <mesh material={card.mat} position={[dx, Y, Z]} raycast={() => null}>{geo}</mesh>}
       {faces.includes('back') && <mesh material={card.mat} position={[-dx, Y, -Z]} rotation-y={Math.PI} raycast={() => null}>{geo}</mesh>}
-      {faces.includes('right') && <mesh material={card.mat} position={[X, Y, -dx]} rotation-y={Math.PI / 2} raycast={() => null}>{geo}</mesh>}
-      {faces.includes('left') && <mesh material={card.mat} position={[-X, Y, dx]} rotation-y={-Math.PI / 2} raycast={() => null}>{geo}</mesh>}
+      {faces.includes('right') && <mesh material={card.mat} position={[X, Y, -sideX]} rotation-y={Math.PI / 2} scale={side} raycast={() => null}>{geo}</mesh>}
+      {faces.includes('left') && <mesh material={card.mat} position={[-X, Y, sideX]} rotation-y={-Math.PI / 2} scale={side} raycast={() => null}>{geo}</mesh>}
     </>
   )
 }
@@ -976,8 +979,9 @@ function PalletLoad({ structure, loadHeight: fullHeight, plane, slot = 0, shelf,
         <mesh geometry={c.shelving ? bundlesGeometry(pallet.front, pallet.deep, loadHeight) : loadGeometry(pallet, loadHeight, still)} material={!manual && loadHeight > free ? LOAD_OVER : MATERIALS.cardboard} position={[0, m(pallet.height), 0]} castShadow
           onClick={pick ? (e) => { if (e.delta > 5) return; e.stopPropagation(); pick.onPick({ plane, n: WHOLE_LOAD, slot }, new THREE.Box3().setFromObject(e.object).getCenter(new THREE.Vector3())) } : undefined} />
       )}
+      {/* (con rollos el cartel va pegado a los rollos, no al pallet: si son más largos sobresalen y lo atravesaban) */}
       {/* el bloque dice cuánto pesa y lleva su comentario; con cajas, sólo el comentario (cada caja ya dice su peso) */}
-      {cards && show && (!stack || shape === 'rolls') && (stack ? stack.height : loadHeight) > 0 && <LoadCard weight={showW ? `${fmtKg(palletKg(c, plane, slot))} kg` : ''} note={showN ? palletNote(c, plane, slot) : ''} y={pallet.height + (stack ? stack.height : loadHeight) / 2} z={pallet.deep / 2} w={pallet.front} h={stack ? stack.height : loadHeight} style={cardStyle} />}
+      {cards && show && (!stack || shape === 'rolls') && (stack ? stack.height : loadHeight) > 0 && <LoadCard weight={showW ? `${fmtKg(palletKg(c, plane, slot))} kg` : ''} note={showN ? palletNote(c, plane, slot) : ''} y={pallet.height + (stack ? stack.height : loadHeight) / 2} z={(stack ? stack.rows * stack.d : pallet.deep) / 2} w={stack ? Math.min(pallet.front, stack.cols * stack.w) : pallet.front} x={(stack ? stack.cols * stack.w : pallet.front) / 2} h={stack ? stack.height : loadHeight} style={cardStyle} />}
       {cards && show && stack && shape === 'boxes' && showN && !!palletNote(c, plane, slot) && <LoadCard weight="" note={palletNote(c, plane, slot)} y={pallet.height + stack.height + 140} z={pallet.deep / 2} w={pallet.front} h={400} style={cardStyle} />}
       {!stack && wholePicked && loadHeight > 0 && (
         <mesh material={BOX_PICK} renderOrder={5} position={[0, m(pallet.height) + m(loadHeight) / 2, 0]} raycast={() => null}>
